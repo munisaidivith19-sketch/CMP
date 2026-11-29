@@ -136,8 +136,6 @@ object Api {
     suspend fun messages(id: String, params: Params? = null) = Http.request("GET", "/chat/conversations/${oid(id)}/messages", params)
     suspend fun sendMessage(id: String, body: JsonElement) = post("/chat/conversations/${oid(id)}/messages", body)
     suspend fun deleteMessage(id: String, msgId: String) = delete("/chat/conversations/${oid(id)}/messages/${oid(msgId)}")
-    @Composable fun groupRequests(params: Params? = null, skip: Boolean = false) = get("/chat/requests", "ChatRequest", params = params, skip = skip)
-    suspend fun reviewGroupRequest(id: String, body: JsonElement) = patch("/chat/requests/${oid(id)}", body, "ChatRequest", "Chat", "Notification")
     // HOD group builder: own-department years/sections, and every student of one class.
     @Composable fun peopleFilters(skip: Boolean = false) = get("/users/people-filters", "User", skip = skip)
     @Composable fun groupClass(params: Params, skip: Boolean = false) = get("/chat/group-class", "User", params = params, skip = skip)
@@ -167,6 +165,9 @@ object Api {
     // Faculty: today's timetable periods with live UPCOMING / ACTIVE / COMPLETED, holiday and exam state.
     @Composable fun myPeriods(pollMs: Long = 0, skip: Boolean = false) = get("/attendance/my-periods", "Attendance", "Timetable", "Exam", skip = skip, pollMs = pollMs)
     suspend fun markClassAttendance(body: JsonElement) = post("/attendance/mark", body, "Attendance", "StaffAttendance")
+    // College-wide attendance flow: "period" (per period) or "day" (morning period copied to the day). Principal changes it.
+    @Composable fun attendanceFlow(skip: Boolean = false) = get("/attendance/flow", "AttendanceFlow", skip = skip)
+    suspend fun setAttendanceFlow(flow: String) = put("/attendance/flow", jsonOf("flow" to flow), "AttendanceFlow", "Attendance")
     @Composable fun attendanceSummary(params: Params? = null, skip: Boolean = false, pollMs: Long = 0) = get("/attendance/summary", "Attendance", "StaffAttendance", params = params, skip = skip, pollMs = pollMs)
     @Composable fun summaryStudents(params: Params?, skip: Boolean = false) = get("/attendance/summary/students", "Attendance", params = params, skip = skip)
     @Composable fun summaryFaculty(params: Params?, skip: Boolean = false) = get("/attendance/summary/faculty", "StaffAttendance", params = params, skip = skip)
@@ -233,6 +234,8 @@ object Api {
     suspend fun revokeGatePass(id: String, reason: String) = patch("/gate-pass/${oid(id)}/revoke", jsonOf("reason" to reason), "GatePass")
     suspend fun verifyGatePass(code: String) = post("/gate-pass/verify", jsonOf("code" to code))
     suspend fun recordGateOut(id: String, code: String) = patch("/gate-pass/${oid(id)}/out", jsonOf("code" to code), "GatePass")
+    // Fast scan: one call verifies AND records (exit or return — the QR decides). Idempotent per scanId.
+    suspend fun submitGateScan(scanId: String, payload: String) = send("POST", "/gate-scanner/scans", jsonOf("scanId" to scanId, "payload" to payload, "source" to "camera"), timeoutMs = 10_000)
     suspend fun createEmergencyGatePass(body: JsonElement) = post("/gate-pass/emergency", body, "GatePass")
     suspend fun emergencyReviewGatePass(id: String, body: JsonElement) = patch("/gate-pass/${oid(id)}/emergency-review", body, "GatePass")
     suspend fun recordGateIn(id: String, code: String) = patch("/gate-pass/${oid(id)}/in", jsonOf("code" to code), "GatePass")

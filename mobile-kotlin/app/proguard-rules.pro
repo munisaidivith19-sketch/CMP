@@ -14,3 +14,9 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# Crashlytics: keep file names and line numbers so stack traces are readable
+# (the mapping file uploaded at build time turns the obfuscated names back).
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+-keep public class * extends java.lang.Exception

@@ -63,6 +63,8 @@ import com.vexon.campus.core.get
 import com.vexon.campus.core.bool
 import com.vexon.campus.core.Auth
 import com.vexon.campus.core.Connection
+import com.vexon.campus.core.CrashReporter
+import com.vexon.campus.core.str
 import com.vexon.campus.core.QueryClient
 import com.vexon.campus.core.RefreshResult
 import com.vexon.campus.core.Realtime
@@ -171,6 +173,12 @@ fun AppRoot() {
             // Coming back online: refetch everything that may have changed meanwhile.
             if (event.name == "connect") QueryClient.invalidate(Realtime.LIVE_TAGS.values.flatten().toSet())
         }
+    }
+
+    // Crash reports carry the internal account id and role only (no name, email or phone).
+    LaunchedEffect(userId) {
+        CrashReporter.setUserId(userId)
+        CrashReporter.setCustomKey("role", auth.user["role"].str ?: "signed_out")
     }
 
     // Push registration, once notifications are allowed (again after a re-grant).

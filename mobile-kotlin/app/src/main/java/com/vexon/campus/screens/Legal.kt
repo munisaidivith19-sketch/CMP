@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.vexon.campus.BuildConfig
 import com.vexon.campus.core.Api
+import com.vexon.campus.core.CrashReporter
 import com.vexon.campus.core.Legal
 import com.vexon.campus.core.get
 import com.vexon.campus.core.int
@@ -93,5 +94,9 @@ fun AboutAppScreen() {
         }
         Button("Terms and Conditions", { Nav.push("/terms") }, Wide, variant = Variant.Outline, icon = Icons.Rounded.Description)
         Button("Privacy Policy", { Nav.push("/privacy-policy") }, Wide, variant = Variant.Outline, icon = Icons.Rounded.Policy)
+        // Debug builds only (BuildConfig.DEBUG is a constant, so R8 removes this from release).
+        if (BuildConfig.DEBUG && CrashReporter.enabled) {
+            Button("Test Crash", { CrashReporter.testCrash() }, Wide, variant = Variant.Ghost)
+        }
     }
 }

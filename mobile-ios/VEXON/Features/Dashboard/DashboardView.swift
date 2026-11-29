@@ -258,7 +258,8 @@ struct FeatureDestination: View {
 
     var body: some View {
         switch feature {
-        case .attendance: AttendanceView(user: user)
+        case .attendance:
+            if FeatureAccess.isStudent(user.role) { AttendanceView(user: user) } else { StaffAttendanceView(user: user) }
         case .timetable: TimetableView(user: user)
         case .exams: ExamsView()
         case .studyMaterials: StudyMaterialsView()

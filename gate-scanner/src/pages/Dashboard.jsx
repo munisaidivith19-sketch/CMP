@@ -70,7 +70,7 @@ export default function Dashboard({ connection, guard, settings }) {
               {data.recent.length === 0 ? (
                 <p className="text-sm muted">No scans recorded from your account yet.</p>
               ) : (
-                <ul className="divide-y divide-white/60 dark:divide-white/10">
+                <ul className="divide-y divide-line">
                   {data.recent.map((s) => (
                     <li key={s.scanId} className="flex items-center gap-3 py-2">
                       <span className="w-24 shrink-0 whitespace-nowrap text-sm tabular-nums muted">{fmtTime(s.receivedAt)}</span>

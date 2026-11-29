@@ -61,6 +61,8 @@ export const updatePreferences = asyncHandler(async (req, res) => {
  * it is signed in with. A token that was registered by another account on the
  * same phone moves to this one (the phone now belongs to whoever signed in on
  * it) — a token can never be attached to any account but the caller's own.
+ * A new token replaces any older one from the same session (FCM rotated it, or
+ * the app moved to another Firebase project), so the phone gets each push once.
  */
 export const registerDevice = asyncHandler(async (req, res) => {
   const { token, deviceName, appVersion } = req.body;
@@ -72,6 +74,7 @@ export const registerDevice = asyncHandler(async (req, res) => {
     },
     { upsert: true }
   );
+  if (req.sessionId) await DeviceToken.deleteMany({ session: req.sessionId, token: { $ne: token } });
   res.json({ ok: true });
 });
 

@@ -23,6 +23,35 @@ public enum API {
         Endpoint(.get, "/attendance/records", query: ["page": String(page), "limit": String(limit), "semester": semester.map(String.init)])
     }
 
+    // MARK: Staff attendance (faculty / HOD / admin) and the Principal's flow
+    /// Faculty / HOD / admin: today's periods (+ day-wise: yesterday's, correctable until 3 PM).
+    public static func myPeriods() -> Endpoint<MyPeriodsResponse> { Endpoint(.get, "/attendance/my-periods") }
+
+    /// A class sheet by timetable period (`slotId`, optional day-wise `date`) or by subject + date + period.
+    public static func attendanceRoster(slotId: String? = nil, subjectId: String? = nil, date: String? = nil, period: Int? = nil, section: String? = nil) -> Endpoint<AttendanceRoster> {
+        Endpoint(.get, "/attendance/roster", query: [
+            "slotId": slotId, "subjectId": subjectId, "date": date, "period": period.map(String.init), "section": section,
+        ])
+    }
+
+    public static func markAttendance(_ request: MarkAttendanceRequest) -> Endpoint<MarkAttendanceResponse> {
+        Endpoint(.post, "/attendance/mark", body: request)
+    }
+
+    /// The college-wide attendance flow (readable by everyone).
+    public static func attendanceFlow() -> Endpoint<AttendanceFlowState> { Endpoint(.get, "/attendance/flow") }
+
+    /// Principal only: choose the flow (it starts on the next class day).
+    public static func setAttendanceFlow(_ flow: AttendanceFlow) -> Endpoint<AttendanceFlowState> {
+        struct Body: Encodable, Sendable { let flow: AttendanceFlow }
+        return Endpoint(.put, "/attendance/flow", body: Body(flow: flow))
+    }
+
+    /// Subjects for the HOD / admin class picker (`department` narrows; the server scopes the rest).
+    public static func subjects(department: String?) -> Endpoint<[SubjectOption]> {
+        Endpoint(.get, "/subjects", query: ["department": department])
+    }
+
     // MARK: Study materials
     /// Every material the account may read; each argument narrows it (nil = all).
     public static func studyMaterials(semester: Int?, subjectId: String?, category: String?) -> Endpoint<StudyMaterialsPage> {

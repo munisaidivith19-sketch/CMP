@@ -1,5 +1,5 @@
 /**
- * End-to-end encrypted chat in the browser (docs/chat-e2e.md).
+ * End-to-end encrypted chat in the browser (docs/05-technical-reference/chat-e2e.md).
  *
  * Each browser profile is one device: its private key is a non-extractable
  * CryptoKey kept in IndexedDB (per signed-in user), so even this page's own

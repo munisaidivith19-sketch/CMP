@@ -5,11 +5,20 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-// Push notifications need Firebase. Like the Expo app (GOOGLE_SERVICES_JSON), the
-// plugin is applied only when a google-services.json is present, so the app
-// builds and runs without it — pushes are simply disabled.
+// Push notifications and Crashlytics need Firebase. Like the Expo app
+// (GOOGLE_SERVICES_JSON), both plugins are applied only when app/google-services.json
+// is present, so the app builds and runs without it: push and crash reporting are
+// simply off (core/CrashReporter.kt and push/Push.kt check FIREBASE_ENABLED).
 val hasGoogleServices = file("google-services.json").exists()
-if (hasGoogleServices) apply(plugin = libs.plugins.google.services.get().pluginId)
+if (hasGoogleServices) {
+    apply(plugin = libs.plugins.google.services.get().pluginId)
+    apply(plugin = libs.plugins.firebase.crashlytics.get().pluginId)
+}
+
+// Crashlytics in debug builds: on by default, so the debug-only "Test Crash" button
+// reaches the console. Build with -Pvexon.crashlytics.debug=false to keep debug
+// crashes out of the console. Release builds always report.
+val crashlyticsInDebug = (findProperty("vexon.crashlytics.debug") as String?)?.toBoolean() ?: true
 
 /** -Pvexon.apiUrl=… > VEXON_API_URL > EXPO_PUBLIC_API_URL > gradle.properties. */
 fun setting(prop: String, vararg envs: String): String =
@@ -49,13 +58,15 @@ android {
         applicationId = (findProperty("ANDROID_PACKAGE") as String?) ?: "com.vexon.campus"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.0.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "API_URL", "\"$apiUrl\"")
         buildConfigField("String", "EAS_PROJECT_ID", "\"$easProjectId\"")
         buildConfigField("boolean", "PUSH_ENABLED", hasGoogleServices.toString())
+        buildConfigField("boolean", "FIREBASE_ENABLED", hasGoogleServices.toString())
+        manifestPlaceholders["crashlyticsCollection"] = "true"
         manifestPlaceholders["usesCleartextTraffic"] = allowCleartext.toString()
     }
 
@@ -78,6 +89,7 @@ android {
             // The emulator reaches the computer running `npm run dev` at 10.0.2.2.
             if (apiUrl.isEmpty()) buildConfigField("String", "API_URL", "\"http://10.0.2.2:5000\"")
             manifestPlaceholders["usesCleartextTraffic"] = "true"
+            manifestPlaceholders["crashlyticsCollection"] = crashlyticsInDebug.toString()
         }
         release {
             isMinifyEnabled = true
@@ -86,8 +98,27 @@ android {
             // Release builds are signed with the real release key only — never
             // the debug key. Without one, checkReleaseSigning fails the build.
             if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
+            // Upload the R8 mapping file so Crashlytics shows readable stack traces
+            // (the plugin's default for minified builds; set explicitly so it stays on).
+            if (hasGoogleServices) {
+                (this as ExtensionAware).extensions.configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
+                    mappingFileUploadEnabled = true
+                }
+            }
             // QA only: `-Pvexon.appIdSuffix=.qa` installs a minified build beside the store app.
             (findProperty("vexon.appIdSuffix") as String?)?.let { applicationIdSuffix = it }
+        }
+    }
+
+    // Sideloaded release APKs: one per phone CPU type (app-arm64-v8a-release.apk is the
+    // one almost every phone needs). Only for assemble*Release — the Play bundle (.aab)
+    // is split by Google per device, and debug builds keep one APK for the emulator.
+    splits {
+        abi {
+            isEnable = gradle.startParameter.taskNames.any { it.contains("assemble", true) && it.contains("Release", true) }
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
         }
     }
 
@@ -161,7 +192,10 @@ dependencies {
     implementation(libs.camerax.view)
     implementation(libs.mlkit.barcode)
     implementation(libs.play.location)
+    implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.firebase.crashlytics)
+    implementation(libs.firebase.analytics)
     // Live bus map (vector tiles from the style URL the server configures).
     implementation(libs.maplibre.android)
 

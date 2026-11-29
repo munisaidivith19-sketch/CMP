@@ -49,13 +49,13 @@ object ReturnLocation {
     const val APPROXIMATE_M = 500f
 
     const val PERMISSION = "Location permission is required to verify your return to campus. Tap Allow location and choose \"While using the app\"."
-    const val PERMISSION_BLOCKED = "Location permission is turned off for Vexon. Open Settings → Permissions → Location, choose \"Allow only while using the app\" and turn on \"Use precise location\", then come back and try again."
+    const val PERMISSION_BLOCKED = "Location permission is turned off for JNN. Open Settings → Permissions → Location, choose \"Allow only while using the app\" and turn on \"Use precise location\", then come back and try again."
     const val SERVICES_OFF = "Your phone's Location is switched off. Turn on Location (quick settings or Settings → Location), then try again."
     const val UNAVAILABLE = "Your phone could not provide a location right now. Make sure Location is on and Google Location Accuracy is enabled (Settings → Location → Location services), then try again."
     const val TIMEOUT = "Finding your location took too long. Move outdoors or near a window, keep the app open, and try again."
     const val STALE = "Your phone only returned an old location reading. Please try again."
     const val MOCKED = "A mock-location app appears to be active. Turn it off and try again."
-    const val APPROXIMATE = "Vexon has only approximate location, which cannot confirm you are on campus. Tap Allow precise location (or Settings → Permissions → Location → \"Use precise location\"), then try again."
+    const val APPROXIMATE = "JNN has only approximate location, which cannot confirm you are on campus. Tap Allow precise location (or Settings → Permissions → Location → \"Use precise location\"), then try again."
     const val NETWORK = "Your location was read, but it could not be sent — check your internet connection and try again."
     const val FAILED = "Could not verify your location. Please try again."
 

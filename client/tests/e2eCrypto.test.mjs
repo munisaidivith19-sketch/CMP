@@ -30,8 +30,8 @@ test('the ciphertext is bound to its conversation and cannot be altered', async 
 });
 
 test('reads the shared test vector made by an independent node:crypto implementation', async () => {
-  // docs/chat-e2e-vector.json pins the wire format for the Android and iOS apps too.
-  const v = JSON.parse(readFileSync(new URL('../../docs/chat-e2e-vector.json', import.meta.url), 'utf8'));
+  // docs/05-technical-reference/chat-e2e-vector.json pins the wire format for the Android and iOS apps too.
+  const v = JSON.parse(readFileSync(new URL('../../docs/05-technical-reference/chat-e2e-vector.json', import.meta.url), 'utf8'));
   const privateKey = await crypto.subtle.importKey('pkcs8', b64ToBytes(v.devicePrivatePkcs8), { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
   assert.equal(await decryptMessage(v.conversationId, v.envelope, { deviceId: v.deviceId, privateKey }), v.text);
 });

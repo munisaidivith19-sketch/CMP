@@ -1,6 +1,6 @@
 /**
  * Regression tests for the Skill Wallet defects found in the 2026-10 security
- * audit (docs/recent-features/SECURITY_AUDIT_AND_BUGFIX_REPORT.md):
+ * audit (docs/06-security-reports/SECURITY_AUDIT_AND_BUGFIX_REPORT.md):
  *
  *  SW-1  A later reviewer's "reject" / "request changes" left the earlier
  *        approval in place, so a rejected revision could still go public.

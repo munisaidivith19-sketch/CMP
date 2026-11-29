@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -255,7 +256,7 @@ fun PassQr(pass: JsonElement) {
         else -> Column(Wide, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             QrImage(data["qr"].str, "Gate pass code")
             T(data["code"].str, Type.code)
-            Small("Tell this code to security at the gate · valid until ${Fmt.dateTime(data["expiresAt"])}", align = TextAlign.Center)
+            Small("Tell this code to security at the gate · valid until you use it", align = TextAlign.Center)
         }
     }
 }
@@ -630,6 +631,7 @@ private fun SecurityConsole() {
     val dash = q.data
     var code by rememberSaveable { mutableStateOf("") }
     var scanOpen by remember { mutableStateOf(false) }
+    var fastOpen by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Verify?>(null) }
     val verify = rememberMutation()
     val out = rememberMutation()
@@ -658,10 +660,13 @@ private fun SecurityConsole() {
             H3("Verify a gate pass")
             Small("Scan the student’s QR code, or enter their 4-character code.")
             Button("Scan QR code", { scanOpen = true }, Wide, icon = Icons.Rounded.QrCodeScanner)
+            Button("Fast scan (no taps)", { fastOpen = true }, Wide, variant = Variant.Success, icon = Icons.Rounded.Bolt)
+            Small("Fast scan keeps the camera on and records each student’s exit or return as soon as their QR is seen.")
             OrDivider()
             Input(code, { code = it.uppercase() }, placeholder = "A4G5", maxLength = 4, onSubmit = { check() })
             Button("Verify", { check() }, Wide, icon = Icons.Rounded.Shield, loading = verify.isLoading)
         }
+        FastGateScan(fastOpen) { fastOpen = false; q.refetch() }
         QrScanner(scanOpen, { scanOpen = false }, { value ->
             scanOpen = false
             val problem = GateQr.scanProblem(value, "exit")
@@ -701,6 +706,7 @@ fun GateVerifyScreen(direction: String) {
     val isReturn = direction == "in"
     var code by rememberSaveable { mutableStateOf("") }
     var scanOpen by remember { mutableStateOf(false) }
+    var fastOpen by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Verify?>(null) }
     val verify = rememberMutation()
     val record = rememberMutation()
@@ -732,6 +738,8 @@ fun GateVerifyScreen(direction: String) {
         )
         Card(Wide, gap = 10.dp) {
             Button("Scan QR code", { scanOpen = true }, Wide, icon = Icons.Rounded.QrCodeScanner)
+            Button("Fast scan (no taps)", { fastOpen = true }, Wide, variant = Variant.Success, icon = Icons.Rounded.Bolt)
+            Small("Fast scan keeps the camera on and records each student’s exit or return as soon as their QR is seen.")
             OrDivider()
             Input(
                 code, { v -> code = if (isReturn && v.startsWith("ccrt:", ignoreCase = true)) v else v.uppercase() },
@@ -739,6 +747,7 @@ fun GateVerifyScreen(direction: String) {
             )
             Button("Verify", { check() }, Wide, icon = Icons.Rounded.Shield, loading = verify.isLoading)
         }
+        FastGateScan(fastOpen) { fastOpen = false }
         QrScanner(scanOpen, { scanOpen = false }, { value ->
             scanOpen = false
             val problem = GateQr.scanProblem(value, if (isReturn) "return" else "exit")

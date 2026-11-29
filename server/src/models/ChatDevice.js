@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 const { Schema } = mongoose;
 
 /**
- * A device's public key for end-to-end encrypted chat (docs/chat-e2e.md).
+ * A device's public key for end-to-end encrypted chat (docs/05-technical-reference/chat-e2e.md).
  * The private key never reaches the server.
  */
 const chatDeviceSchema = new Schema(

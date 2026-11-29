@@ -502,7 +502,7 @@ function Recovery() {
       <Card>
         <CardHeader title="Backups" subtitle="Reported by the server's backup job (BACKUP_STATUS_FILE)." />
         {!backup.configured ? (
-          <EmptyState icon={HardDriveDownload} title="Backup status not configured" text="Have your backup job write its status file and set BACKUP_STATUS_FILE on the server. See docs/CONSOLE.md." />
+          <EmptyState icon={HardDriveDownload} title="Backup status not configured" text="Have your backup job write its status file and set BACKUP_STATUS_FILE on the server. See docs/05-technical-reference/CONSOLE.md." />
         ) : !backup.readable ? (
           <p className="text-sm font-semibold text-rose-600">The backup status file could not be read. Check the backup job on the server.</p>
         ) : (

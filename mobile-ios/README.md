@@ -159,6 +159,7 @@ Screens do not draw their own backgrounds, blurs or shadows.
 |---|---|---|
 | Sign-in | Email/password, validation, lockout + remaining-attempts messages, revoked-session notice, offline launch, server address | `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/me` |
 | Dashboard | Role-aware modules, today's current/next class, student overall attendance; each card fails independently | `/timetable/current`, `/attendance/my` |
+| Attendance (staff) | Faculty: today's periods, day-wise labels, "correct yesterday" until 3 PM. HOD / admin: subject + section + period + date sheet. Present / Absent sheet with OD locks and day-wise copy notes. Principal: Attendance Flow (period-wise / day-wise) with history | `/attendance/my-periods`, `/attendance/roster`, `/attendance/mark`, `/attendance/flow`, `/subjects` |
 | Attendance (students) | Semester dropdown (current semester by default; week / month / whole semester within it), subject-wise %, can-miss / must-attend, paged records, live refresh | `/attendance/my?semester=`, `/attendance/records?semester=`, socket `attendance:updated` |
 | Study materials | Every readable material by default; semester, subject and category dropdowns; opens the file | `/study-materials`, `/study-materials/filters` |
 | Timetable + exams | Week by day, current period, exam timetable | `/timetable`, `/exams`, sockets `timetable:updated`, `exam:updated` |
@@ -257,8 +258,8 @@ found while inspecting the backend — **not simulated in the app**:
    the college's tracker vendor is connected (server-side, see the root README
    / `server/.env.example`), live positions exist only when staff share a trip
    from a phone. **Live tracking is therefore not complete end-to-end.**
-3. **Not yet on iOS** (they exist on web / Android): staff attendance marking
-   and reports, gate pass, OD/leave, correction requests, transport
+3. **Not yet on iOS** (they exist on web / Android): staff attendance
+   reports, gate pass, OD/leave, correction requests, transport
    administration, complaint authority actions and attachments, creating
    chats / groups, chat attachments, profile editing, password change, session
    management, deep links from notification `link`s.
@@ -338,7 +339,7 @@ this code.
 2. Device test of bus tracking with the server's labelled synthetic simulator
    (`server/scripts/simulate-bus.mjs`) and with real staff trip sharing.
 3. Backend: iOS push support (see gap 1), then enable push in the app.
-4. Port the remaining staff workflows (attendance marking, gate pass, OD/leave)
+4. Port the remaining staff workflows (attendance reports, gate pass, OD/leave)
    and notification deep links.
 5. App icon (1024×1024, no transparency — the slot is empty), launch branding,
    localisation, and an accessibility pass with VoiceOver and the largest

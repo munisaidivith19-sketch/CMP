@@ -315,7 +315,7 @@ fun NewSwProjectScreen() {
             Small("No end date while the project is developing.")
         }
         Input(github, { github = it }, Wide, label = "GitHub repository (optional)", placeholder = "https://github.com/owner/repository", error = errors["github"])
-        Input(drive, { drive = it }, Wide, label = "Google Drive link (optional)", placeholder = "https://drive.google.com/…", error = errors["drive"], hint = "Check the sharing settings — VEXON does not open Drive links.")
+        Input(drive, { drive = it }, Wide, label = "Google Drive link (optional)", placeholder = "https://drive.google.com/…", error = errors["drive"], hint = "Check the sharing settings — JNN does not open Drive links.")
         Small("Add a project image from the web.")
         Button("Create project", {
             val e = validate()

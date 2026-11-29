@@ -5,6 +5,11 @@
     <!-- Only what the app uses: notifications, foreground location for the gate pass
          return check, and the camera for the security gate-pass QR scanner. Photos are
          chosen with the system photo picker, which needs no storage permission. -->
+    <!-- Firebase Analytics adds these for advertising; this app shows no ads and never
+         uses the advertising ID, so they are removed (no Play "Advertising ID" declaration). -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -44,6 +49,13 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="updates" />
+        <!-- Analytics: no advertising ID, no ad personalisation. -->
+        <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_personalization_signals" android:value="false" />
+        <!-- Crashlytics: always on in release; in debug set by -Pvexon.crashlytics.debug (build.gradle.kts). -->
+        <meta-data
+            android:name="firebase_crashlytics_collection_enabled"
+            android:value="${crashlyticsCollection}" />
         <!-- ML Kit downloads the barcode model with the app install, not on first scan. -->
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"

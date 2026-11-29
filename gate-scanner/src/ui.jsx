@@ -1,4 +1,4 @@
-// Small UI pieces in the web portal's style (class names from client/src/index.css).
+// Small UI pieces for the gate console (class names from src/styles.css).
 import { Loader2 } from 'lucide-react';
 
 export const cn = (...c) => c.filter(Boolean).join(' ');
@@ -21,18 +21,28 @@ export function Card({ className, children, ...props }) {
 }
 
 const TONES = {
-  success: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  error: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
-  warning: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
-  pending: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
-  neutral: 'bg-slate-500/10 text-ink-soft',
-  primary: 'bg-primary-500/15 text-primary-700 dark:text-primary-300',
+  success: 'bg-emerald-500/12 text-emerald-800 ring-1 ring-inset ring-emerald-600/20 dark:text-emerald-300 dark:ring-emerald-400/25',
+  error: 'bg-rose-500/12 text-rose-800 ring-1 ring-inset ring-rose-600/20 dark:text-rose-300 dark:ring-rose-400/25',
+  warning: 'bg-amber-500/15 text-amber-900 ring-1 ring-inset ring-amber-600/25 dark:text-amber-300 dark:ring-amber-400/25',
+  pending: 'bg-sky-500/12 text-sky-800 ring-1 ring-inset ring-sky-600/20 dark:text-sky-300 dark:ring-sky-400/25',
+  neutral: 'bg-slate-500/10 text-ink-soft ring-1 ring-inset ring-slate-500/15',
+  primary: 'bg-primary-500/12 text-primary-800 ring-1 ring-inset ring-primary-600/20 dark:text-primary-200 dark:ring-primary-400/25',
 };
 export const toneClass = (tone) => TONES[tone] || TONES.neutral;
 
+/** Full-strength fills for the scan result — white text, readable from across the gate (≥4.5:1). */
+const SOLID = {
+  success: 'bg-emerald-700 text-white',
+  error: 'bg-rose-700 text-white',
+  warning: 'bg-amber-500 text-slate-950',
+  pending: 'bg-sky-700 text-white',
+  neutral: 'bg-slate-700 text-white',
+};
+export const solidClass = (tone) => SOLID[tone] || SOLID.neutral;
+
 export function Badge({ tone = 'neutral', icon: Icon, children, className }) {
   return (
-    <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold', toneClass(tone), className)}>
+    <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-bold', toneClass(tone), className)}>
       {Icon && <Icon className="h-3.5 w-3.5" aria-hidden />}
       {children}
     </span>
@@ -41,7 +51,7 @@ export function Badge({ tone = 'neutral', icon: Icon, children, className }) {
 
 /** A status pill with a coloured dot (server / scanner state). */
 export function StatusDot({ tone = 'neutral', label, detail }) {
-  const dot = { success: 'bg-emerald-500', error: 'bg-rose-500', warning: 'bg-amber-500', pending: 'bg-sky-500 animate-pulse', neutral: 'bg-slate-400' }[tone];
+  const dot = { success: 'bg-emerald-500 shadow-[0_0_0_3px_rgb(16_185_129/0.2)]', error: 'bg-rose-500 shadow-[0_0_0_3px_rgb(244_63_94/0.2)]', warning: 'bg-amber-500 shadow-[0_0_0_3px_rgb(245_158_11/0.2)]', pending: 'bg-sky-500 animate-pulse', neutral: 'bg-slate-400' }[tone];
   return (
     <span className="inline-flex min-w-0 items-center gap-2 text-sm" title={detail || label}>
       <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', dot)} aria-hidden />
@@ -66,15 +76,15 @@ export function Stat({ icon: Icon, label, value, hint, tone = 'primary', onClick
       }
     : {};
   return (
-    <Card className={cn('flex items-start gap-4', onClick && 'cursor-pointer transition hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500')} {...press}>
-      <span className={cn('flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl', toneClass(tone))}>
-        <Icon className="h-6 w-6" aria-hidden />
-      </span>
-      <div className="min-w-0">
-        <p className="text-xs font-semibold uppercase tracking-wide muted">{label}</p>
-        <p className="text-3xl font-extrabold tabular-nums leading-tight">{value ?? '—'}</p>
-        {hint && <p className="mt-0.5 text-xs muted">{hint}</p>}
+    <Card className={cn('flex flex-col gap-3', onClick && 'cursor-pointer transition-colors duration-150 hover:border-primary-400/60 hover:bg-raised')} {...press}>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs font-bold uppercase tracking-[0.08em] muted">{label}</p>
+        <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', toneClass(tone))}>
+          <Icon className="h-5 w-5" aria-hidden />
+        </span>
       </div>
+      <p className="text-4xl font-extrabold tabular-nums leading-none tracking-tight">{value ?? '—'}</p>
+      {hint && <p className="text-xs muted">{hint}</p>}
     </Card>
   );
 }
@@ -91,7 +101,7 @@ export function Initials({ name, className }) {
     .map((p) => p[0])
     .join('')
     .toUpperCase();
-  return <span className={cn('flex shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-primary-400 to-primary-600 font-extrabold text-white', className)}>{text}</span>;
+  return <span className={cn('flex shrink-0 items-center justify-center rounded-2xl bg-primary-600 font-extrabold text-white dark:bg-primary-500', className)}>{text}</span>;
 }
 
 export const YEAR_LABELS = { 1: 'I Year', 2: 'II Year', 3: 'III Year', 4: 'IV Year' };

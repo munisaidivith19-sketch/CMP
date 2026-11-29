@@ -211,4 +211,27 @@ object GateQr {
             fired = false
         }
     }
+
+    /**
+     * Fast (supermarket-style) scanning: every NEW QR fires at once, while the
+     * same QR held in view is ignored until it has been out of frame for
+     * [windowMs] — one student is sent once, the next can follow immediately.
+     */
+    class RepeatGate(private val windowMs: Long = 3000, private val now: () -> Long = { android.os.SystemClock.elapsedRealtime() }, private val onScan: (String) -> Unit) {
+        private val lastSeen = HashMap<String, Long>()
+
+        @Synchronized
+        fun handle(data: String?): Boolean {
+            if (data.isNullOrEmpty()) return false
+            val t = now()
+            val seen = lastSeen.put(data, t)
+            lastSeen.entries.removeAll { t - it.value > windowMs * 4 }
+            if (seen != null && t - seen < windowMs) return false
+            onScan(data)
+            return true
+        }
+    }
+
+    /** A fresh id for POST /gate-scanner/scans (the server processes each id once). */
+    fun newScanId(): String = java.util.UUID.randomUUID().toString()
 }

@@ -32,6 +32,10 @@ public enum FeatureAccess {
     static let transportView: Set<Role> = [.student, .clubAdmin, .faculty, .hod, .principal, .admin, .security, .dean, .ao, .chairman, .warden, .transport]
     /// STUDY_MATERIAL_BLOCKED_ROLES.
     static let studyMaterialsBlocked: Set<Role> = [.warden, .security, .alumni, .ao, .coe, .office, .transport]
+    /// Staff with an iOS attendance module: markers plus the Principal (Attendance Flow).
+    public static let attendanceStaff: Set<Role> = [.faculty, .hod, .admin, .principal]
+    /// Roles that mark classes (`STAFF` in routes/index.js).
+    public static let attendanceMarkers: Set<Role> = [.faculty, .hod, .admin]
     /// Confined roles (coeGuard.js): only their own module plus account / notifications.
     static let confined: Set<Role> = [.coe, .office, .transport]
 
@@ -50,9 +54,10 @@ public enum FeatureAccess {
             if case .other = role { return false }
             return !studyMaterialsBlocked.contains(role)
         case .attendance:
-            // The iOS attendance module is the student's own record (GET /attendance/my);
-            // staff marking and reports remain on the web and Android apps for now.
-            return isStudent(role)
+            // Students: their own record (GET /attendance/my). Faculty / HOD /
+            // admin: mark classes. Principal: the college-wide Attendance Flow.
+            // Other staff reports remain on the web and Android apps.
+            return isStudent(role) || attendanceStaff.contains(role)
         case .complaints:
             // Students file and track grievances; authority review is not in this phase.
             return isStudent(role)

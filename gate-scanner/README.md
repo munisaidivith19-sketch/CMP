@@ -2,7 +2,7 @@
 
 Desktop app for Security staff that records gate-pass exits and returns from a QR scanner. It uses the existing J.N.N Campus Connect backend and accounts.
 
-Full documentation (architecture, API, scanner setup, troubleshooting, update and rollback): [../docs/GATE_SCANNER.md](../docs/GATE_SCANNER.md)
+Full documentation (architecture, API, scanner setup, troubleshooting, update and rollback): [../docs/05-technical-reference/GATE_SCANNER.md](../docs/05-technical-reference/GATE_SCANNER.md)
 
 ```bash
 npm install

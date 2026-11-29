@@ -26,7 +26,7 @@ export const POLICY_TITLES = {
 
 // Only the Terms are accepted. The Privacy Policy is shown and linked during
 // acceptance but agreeing to the Terms is not consent to every kind of
-// processing (see docs/LEGAL_POLICIES.md).
+// processing (see docs/05-technical-reference/LEGAL_POLICIES.md).
 export const ACCEPTABLE_POLICY_IDS = ['terms'];
 
 // The affirmative statement recorded with each acceptance. Changing it is a

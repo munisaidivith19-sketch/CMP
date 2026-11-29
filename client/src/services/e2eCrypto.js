@@ -1,5 +1,5 @@
 /**
- * End-to-end encryption for chat, protocol v1 (docs/chat-e2e.md). Pure
+ * End-to-end encryption for chat, protocol v1 (docs/05-technical-reference/chat-e2e.md). Pure
  * WebCrypto, no storage or network: runs in the browser and in Node tests.
  * The Android and iOS apps implement the same steps byte for byte.
  */

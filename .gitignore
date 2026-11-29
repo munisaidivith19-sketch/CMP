@@ -30,9 +30,22 @@ mobile-kotlin/app/google-services.json
 .claude/
 skills-lock.json
 error_handling/
-docs/GATE_SCANNER.md
-docs/LEGAL_POLICIES.md
-docs/*.pdf
-docs/vps-guide/
+docs/05-technical-reference/GATE_SCANNER.md
+docs/05-technical-reference/LEGAL_POLICIES.md
+docs/01-user-manuals/*.pdf
+docs/02-mobile-apps/*.pdf
+docs/03-server-setup/*.pdf
+docs/09-pdf-generators/vps-guide/
 # AI Doubts emergency-stop lock file (server state, never committed).
 server/ai/.emergency-stop.json
+
+# Named app builds (APK / AAB copies for sharing), never committed.
+app-builds/
+
+# Documentation stays local (removed from GitHub in d34bb3b).
+docs/
+
+# Personal notes and editor settings.
+cluade.md
+PROMPT.MD
+.vscode/

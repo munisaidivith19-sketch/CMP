@@ -1,6 +1,6 @@
 /**
  * End-to-end encrypted chat: device registry and envelope checks
- * (protocol: docs/chat-e2e.md). The server never sees message keys or text;
+ * (protocol: docs/05-technical-reference/chat-e2e.md). The server never sees message keys or text;
  * it only checks the envelope's shape and that every active device of every
  * participant got a copy of the message key.
  */

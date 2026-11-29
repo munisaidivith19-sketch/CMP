@@ -6,7 +6,7 @@ import { serialSupported } from '../lib/serialReader.js';
 import { Badge, Button, Card, cn, fmtTime } from '../ui.jsx';
 
 const ICON = { ok: CheckCircle2, warn: AlertTriangle, fail: XCircle, wait: CircleDashed };
-const TONE = { ok: 'text-emerald-600', warn: 'text-amber-600', fail: 'text-rose-600', wait: 'text-sky-600' };
+const TONE = { ok: 'text-emerald-700 dark:text-emerald-300', warn: 'text-amber-700 dark:text-amber-300', fail: 'text-rose-700 dark:text-rose-300', wait: 'text-sky-700 dark:text-sky-300' };
 
 /**
  * Automatic troubleshooting for this gate PC: each check says what is wrong
@@ -81,7 +81,7 @@ export default function Diagnostics({ info, connection, settings, saveSettings, 
         </Button>
       </div>
       <Card>
-        <ul className="divide-y divide-white/60 dark:divide-white/10">
+        <ul className="divide-y divide-line">
           {checks.map((c) => {
             const Icon = ICON[c.state];
             return (
@@ -108,7 +108,7 @@ export default function Diagnostics({ info, connection, settings, saveSettings, 
           </Button>
         </div>
         <p className="mb-2 text-xs muted">Event types and codes only — no QR contents, passwords or tokens are logged.</p>
-        <div className="max-h-64 overflow-y-auto rounded-2xl bg-white/50 p-3 font-mono text-xs dark:bg-white/5">
+        <div className="max-h-64 overflow-y-auto rounded-2xl bg-raised p-3 font-mono text-xs ">
           {log.length === 0 ? 'No events yet.' : log.slice().reverse().map((e, i) => (
             <div key={`${e.at}-${i}`} className="whitespace-pre-wrap break-all">
               {e.at.slice(11, 19)} {Object.entries(e).filter(([k]) => k !== 'at').map(([k, v]) => `${k}=${v}`).join(' ')}
@@ -184,7 +184,7 @@ function ScannerSetup({ settings, saveSettings }) {
         </>
       ) : (
         <>
-          {!serialSupported() && <p className="text-sm text-rose-600">Serial ports are not available on this PC.</p>}
+          {!serialSupported() && <p className="text-sm text-rose-700 dark:text-rose-300">Serial ports are not available on this PC.</p>}
           <div>
             <label className="label" htmlFor="baud">Baud rate (from the scanner's manual)</label>
             <select id="baud" className="input" value={settings.serialBaudRate} onChange={(e) => save({ serialBaudRate: Number(e.target.value) })}>
@@ -222,22 +222,22 @@ function ScannerTest() {
         {scanner.testMode ? 'Stop testing' : 'Start test (nothing is recorded)'}
       </Button>
       {scanner.testMode && (
-        <div className="rounded-2xl bg-white/50 p-3 text-sm dark:bg-white/5" aria-live="polite">
+        <div className="rounded-2xl bg-raised p-3 text-sm " aria-live="polite">
           {!c ? (
             <p>Waiting for a scan…</p>
           ) : (
             <dl className="grid grid-cols-[140px_minmax(0,1fr)] gap-y-1">
               <dt className="muted">Received</dt><dd>{fmtTime(c.at)} via {c.source === 'serial' ? 'USB serial' : 'keyboard mode'}</dd>
-              <dt className="muted">Recognised as</dt><dd className={c.direction ? 'font-bold text-emerald-700' : 'font-bold text-rose-600'}>{c.label}</dd>
+              <dt className="muted">Recognised as</dt><dd className={c.direction ? 'font-bold text-emerald-700 dark:text-emerald-300' : 'font-bold text-rose-700 dark:text-rose-300'}>{c.label}</dd>
               <dt className="muted">Length</dt><dd>{c.length} characters</dd>
               {c.durationMs != null && <><dt className="muted">Typed in</dt><dd>{c.durationMs} ms</dd></>}
               <dt className="muted">Caps Lock</dt><dd>{c.capsLock ? 'ON — turn it off' : 'off'}</dd>
             </dl>
           )}
-          {c && !c.direction && <p className="mt-2 text-rose-600">Not recognised as a gate pass QR. If you scanned a gate pass, check the keyboard layout (Windows → English (United States)) and the scanner's suffix setting.</p>}
+          {c && !c.direction && <p className="mt-2 text-rose-700 dark:text-rose-300">Not recognised as a gate pass QR. If you scanned a gate pass, check the keyboard layout (Windows → English (United States)) and the scanner's suffix setting.</p>}
         </div>
       )}
-      {scanner.inputProblem && <p className="text-sm text-amber-700">Last input problem: {scanner.inputProblem.title} — {scanner.inputProblem.action}</p>}
+      {scanner.inputProblem && <p className="text-sm text-amber-700 dark:text-amber-300">Last input problem: {scanner.inputProblem.title} — {scanner.inputProblem.action}</p>}
     </Card>
   );
 }

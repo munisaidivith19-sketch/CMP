@@ -434,7 +434,7 @@ export const api = createApi({
     sendMessage: b.mutation({ query: ({ id, ...body }) => ({ url: `/chat/conversations/${id}/messages`, method: 'POST', body }) }),
     // `body` (plain) or `e2e` (end-to-end encrypted envelope, services/e2e.js).
     editMessage: b.mutation({ query: ({ id, msgId, ...body }) => ({ url: `/chat/conversations/${id}/messages/${msgId}`, method: 'PATCH', body }) }),
-    // End-to-end encryption (docs/chat-e2e.md).
+    // End-to-end encryption (docs/05-technical-reference/chat-e2e.md).
     registerChatDevice: b.mutation({ query: (body) => ({ url: '/chat/e2e/devices', method: 'POST', body }) }),
     getChatKeys: b.query({ query: (id) => `/chat/conversations/${id}/e2e-keys`, keepUnusedDataFor: 30 }),
     deleteMessage: b.mutation({ query: ({ id, msgId }) => ({ url: `/chat/conversations/${id}/messages/${msgId}`, method: 'DELETE' }) }),

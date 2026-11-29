@@ -21,6 +21,9 @@ import { captureRateLimited } from './middleware/error.js';
 import { forceHttpsEnabled, httpsOnly, trustProxySetting } from './middleware/https.js';
 import { turnstileEnabled } from './services/turnstile.js';
 import { createStudyDoubtsRouter } from '../ai/router.js';
+import { downloadPrivateDocument } from './services/privateDocuments.js';
+
+const PUBLIC_IMAGE_EXT = /\.(jpe?g|png|webp|gif)$/i;
 
 /**
  * Origins the bus map may load its style, tiles, glyphs and sprites from: the
@@ -139,14 +142,22 @@ export function createApp({ forceHttps = forceHttpsEnabled() } = {}) {
 
   if (!env.isProd && process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 
-  // Uploaded files
+  // Private documents (gate-pass, OD/leave, grievance attachments, study
+  // materials): a signed, short-lived, viewer-bound link only. Registered
+  // before the public folder and always answers itself — never falls through.
+  app.get('/uploads/private/:name', downloadPrivateDocument);
+  app.use('/uploads/private', (_req, res) => res.status(404).set('Cache-Control', 'no-store').send('Not found'));
+
+  // Uploaded files (public images). Documents uploaded before private storage
+  // existed may still be here: those are never cached by a browser or proxy.
   app.use(
     '/uploads',
     express.static(UPLOAD_ROOT, {
       maxAge: '7d',
-      setHeaders: (res) => {
+      setHeaders: (res, filePath) => {
         res.set('X-Content-Type-Options', 'nosniff');
         res.set('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'");
+        if (!PUBLIC_IMAGE_EXT.test(filePath)) res.set('Cache-Control', 'private, no-store');
       },
     })
   );
@@ -158,7 +169,7 @@ export function createApp({ forceHttps = forceHttpsEnabled() } = {}) {
       if (!file) return next();
       res.set({
         'Content-Type': file.mimeType,
-        'Cache-Control': 'public, max-age=604800, immutable',
+        'Cache-Control': file.mimeType.startsWith('image/') ? 'public, max-age=604800, immutable' : 'private, no-store',
         'X-Content-Type-Options': 'nosniff',
         'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'",
       });

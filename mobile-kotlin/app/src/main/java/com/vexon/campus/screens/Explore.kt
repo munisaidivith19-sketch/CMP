@@ -127,8 +127,8 @@ import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 
 fun openUrl(context: Context, url: String?) {
-    if (url.isNullOrBlank()) return
-    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    val safe = com.vexon.campus.core.ExternalLink.safe(url) ?: return
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safe)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 /* ── Person ─────────────────────────────────────────────────────── */

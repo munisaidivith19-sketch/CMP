@@ -6,7 +6,7 @@ A full-stack campus management platform for a college. It covers academics, atte
 
 | Dark mode | Analytics | Mobile app |
 |---|---|---|
-| ![Dark mode](docs/screenshots/dashboard-dark.png) | ![Analytics](docs/screenshots/analytics.png) | ![Mobile app](docs/screenshots/mobileui.png) |
+| ![Dark mode](docs/07-diagrams-and-screenshots/screenshots/dashboard-dark.png) | ![Analytics](docs/07-diagrams-and-screenshots/screenshots/analytics.png) | ![Mobile app](docs/07-diagrams-and-screenshots/screenshots/mobileui.png) |
 
 ---
 
@@ -110,7 +110,7 @@ Details for the more complex modules are in [Module reference](#14-module-refere
 
 Roles are defined in [server/src/constants.js](server/src/constants.js): `student`, `club_admin`, `faculty`, `hod`, `principal`, `admin`, `security`, `dean`, `ao`, `chairman`, `warden`, `alumni`, `coe`, `office`, `transport` and `super_admin`.
 
-- **IT support** can only be created with `server/scripts/create-IT support.mjs`. No API creates or promotes one. See [docs/CONSOLE.md](docs/CONSOLE.md).
+- **IT support** can only be created with `server/scripts/create-IT support.mjs`. No API creates or promotes one. See [docs/05-technical-reference/CONSOLE.md](docs/05-technical-reference/CONSOLE.md).
 - **Admins** are created by IT support. Policy-managed admins can use only the modules and actions ticked in their policies (deny by default).
 - **College-wide academic visibility** is limited to `admin`, `principal`, `chairman`, `dean` and `ao`. Everyone else sees only their own department (HOD), their own teaching assignments (faculty) or their own class (student).
 - **Confined roles** (`coe`, `office`, `super_admin` and others) go through a deny-by-default route guard.
@@ -255,7 +255,7 @@ Client-side and mobile builds contain **no secrets**. CI checks the built bundle
 - [ ] MongoDB: a dedicated database user with least privilege, network access restricted where the host allows it, automated backups enabled and a restore tested
 - [ ] Cloudinary configured if the host's disk is not persistent
 - [ ] IT support provisioned with `create-IT support.mjs`, and **no seed/demo accounts** in the production database
-- [ ] The placeholders in the Terms and Conditions and Privacy Policy completed by the College ([docs/LEGAL_POLICIES.md](docs/LEGAL_POLICIES.md))
+- [ ] The placeholders in the Terms and Conditions and Privacy Policy completed by the College ([docs/05-technical-reference/LEGAL_POLICIES.md](docs/05-technical-reference/LEGAL_POLICIES.md))
 - [ ] SMS gateway credentials set if `OTP_SMS_ENABLED=true`. Use an `https://` vendor endpoint where one exists
 - [ ] `CHAT_ENCRYPTION_KEY` stored in a password manager or vault (losing it loses all chat history)
 - [ ] The health check at `GET /api/health` is monitored
@@ -275,7 +275,7 @@ Client-side and mobile builds contain **no secrets**. CI checks the built bundle
 
 ### Option B: VPS (Ubuntu + Nginx)
 
-Step-by-step guides: [docs/VPS_Deployment_Guide.pdf](docs/VPS_Deployment_Guide.pdf) and [docs/VEXON_VPS_Setup_Guide_Ubuntu24.pdf](docs/VEXON_VPS_Setup_Guide_Ubuntu24.pdf). In short:
+Step-by-step guides: [docs/03-server-setup/1_VPS_Deployment_Guide.pdf](docs/03-server-setup/1_VPS_Deployment_Guide.pdf) and [docs/03-server-setup/2_VPS_Production_Setup_Hostinger_Ubuntu24.pdf](docs/03-server-setup/2_VPS_Production_Setup_Hostinger_Ubuntu24.pdf). In short:
 
 ```bash
 git clone <repo> /opt/campusconnect && cd /opt/campusconnect
@@ -338,7 +338,7 @@ Set `TRUST_PROXY=1`. The server handles `SIGTERM` and `SIGINT` and shuts down gr
 | Android (Kotlin) | `cd mobile-kotlin && ./gradlew assembleRelease` | Signed only with the release keystore (`vexon.release.*` Gradle properties or `VEXON_RELEASE_*` env vars). Never falls back to the debug key. Backend URL: `vexon.apiUrl`, default `https://jnn.onrender.com`. Details: [mobile-kotlin/README.md](mobile-kotlin/README.md) |
 | Android (Expo) | `cd mobile && eas build -p android --profile preview` | Set `EXPO_PUBLIC_API_URL` in `eas.json`. Push needs FCM v1 credentials (`eas credentials`) |
 | iOS | Xcode 16 on macOS | Not production-ready. See [mobile-ios/README.md](mobile-ios/README.md) |
-| Gate Scanner | `cd gate-scanner && npm run dist` | Produces `release/JNN-Gate-Scanner-Setup-<version>.exe`. See [docs/GATE_SCANNER.md](docs/GATE_SCANNER.md) |
+| Gate Scanner | `cd gate-scanner && npm run dist` | Produces `release/JNN-Gate-Scanner-Setup-<version>.exe`. See [docs/05-technical-reference/GATE_SCANNER.md](docs/05-technical-reference/GATE_SCANNER.md) |
 
 Users can repoint either Android app at a different server from the login screen (**Server → Test & save**) without rebuilding. Production builds must use **HTTPS**. Plain HTTP is accepted only when the configured URL is `http://` (for a campus LAN).
 
@@ -349,7 +349,7 @@ Users can repoint either Android app at a different server from the login screen
 ### Health and monitoring
 
 - `GET /api/health` returns `{ "status": "ok", "time": "…" }`. Point your uptime monitor at it.
-- **SOC / error tracking:** server errors are captured into MongoDB and shown in the console with diagnostics and fix verification (`SOC_*` variables). See [docs/SOC.md](docs/SOC.md).
+- **SOC / error tracking:** server errors are captured into MongoDB and shown in the console with diagnostics and fix verification (`SOC_*` variables). See [docs/05-technical-reference/SOC.md](docs/05-technical-reference/SOC.md).
 - Every API request carries a correlation ID, and request metrics are recorded.
 - **Security & Logs** (Admin) and the audit log record sign-ins, session and password events, admin actions and gate-pass security events. Passwords, hashes, tokens and OTP values are never recorded. The audit trail is kept for 180 days (TTL index).
 
@@ -375,7 +375,7 @@ Also back up the secrets (`CHAT_ENCRYPTION_KEY` especially), local `uploads/` an
 |---|---|
 | Create or reset IT support | `cd server && SUPER_ADMIN_EMAIL=… SUPER_ADMIN_NAME="…" SUPER_ADMIN_PASSWORD='…' node scripts/create-IT support.mjs [--reset-password] [--force-change]` |
 | Show or force the platform mode | `node server/scripts/platform-mode.mjs [normal]`, or set `PLATFORM_MODE_OVERRIDE=normal` (break-glass) |
-| Emergency mode / recovery | console. See [docs/CONSOLE.md](docs/CONSOLE.md) |
+| Emergency mode / recovery | console. See [docs/05-technical-reference/CONSOLE.md](docs/05-technical-reference/CONSOLE.md) |
 | Reset a user's password | The student's Class In-Charge or an Admin: `POST /api/users/:id/reset-password`. This signs the user out on every device |
 | Data migrations | `npm run migrate:* --prefix server`. Run a dry run first and back up before `--apply`. The break-period fix also runs automatically at startup and is safe to repeat |
 | Realtime smoke test | `node server/scripts/realtime-smoke.mjs` against a running server |
@@ -407,7 +407,7 @@ If a secret leaks into git, **rotate it first**, then purge it from history (`gi
 - **Data:** chat messages are encrypted at rest (AES-256-GCM). Contact details are visible only to the owner and authorised staff. Gate-pass OTPs go only to the parent number on record. The gate-pass QR is an opaque code that contains no student data.
 - **Supply chain:** dependencies are audited and GitHub Actions are pinned to commit SHAs. gitleaks scans the full git history, and the built bundle is scanned for secrets.
 
-Security reviews and fixes are documented in [docs/security/](docs/security/) and [docs/recent-features/SECURITY_AUDIT_AND_BUGFIX_REPORT.md](docs/recent-features/SECURITY_AUDIT_AND_BUGFIX_REPORT.md). **Report vulnerabilities privately to the maintainers, not in a public issue.**
+Security reviews and fixes are documented in [docs/06-security-reports/](docs/06-security-reports/) and [docs/06-security-reports/SECURITY_AUDIT_AND_BUGFIX_REPORT.md](docs/06-security-reports/SECURITY_AUDIT_AND_BUGFIX_REPORT.md). **Report vulnerabilities privately to the maintainers, not in a public issue.**
 
 ---
 
@@ -535,15 +535,15 @@ Email password reset is retired: `/api/auth/forgot-password` and `/api/auth/rese
 
 ### Skill Wallet
 
-Students keep a project portfolio with team invitations, NPTEL certificates (verified manually, re-encoded to WebP) and profile links. Faculty review projects against a versioned rubric. The **Innovation Gallery** (`/gallery`) shows only projects the owner has explicitly published. Projects are private by default. See [docs/SKILL_WALLET.md](docs/SKILL_WALLET.md).
+Students keep a project portfolio with team invitations, NPTEL certificates (verified manually, re-encoded to WebP) and profile links. Faculty review projects against a versioned rubric. The **Innovation Gallery** (`/gallery`) shows only projects the owner has explicitly published. Projects are private by default. See [docs/05-technical-reference/SKILL_WALLET.md](docs/05-technical-reference/SKILL_WALLET.md).
 
 ### Terms and Conditions and Privacy Policy
 
-The policies are public at `/terms` and `/privacy-policy`. Only the Windows Gate Scanner requires acceptance (`403 TERMS_ACCEPTANCE_REQUIRED`), and each acceptance is stored append-only against the exact policy version. Versions are published from [server/src/legal/registry.js](server/src/legal/registry.js) and are immutable. See [docs/LEGAL_POLICIES.md](docs/LEGAL_POLICIES.md).
+The policies are public at `/terms` and `/privacy-policy`. Only the Windows Gate Scanner requires acceptance (`403 TERMS_ACCEPTANCE_REQUIRED`), and each acceptance is stored append-only against the exact policy version. Versions are published from [server/src/legal/registry.js](server/src/legal/registry.js) and are immutable. See [docs/05-technical-reference/LEGAL_POLICIES.md](docs/05-technical-reference/LEGAL_POLICIES.md).
 
 ### Gate Scanner for Windows
 
-An Electron app for Security staff, used with USB or Bluetooth QR scanners in keyboard mode, or USB virtual-COM scanners. Its session type is `gate_desktop`, which can reach only `/api/gate-scanner`. Exits and returns run through the same server code as the web Security screen. Every scan is idempotent. See [docs/GATE_SCANNER.md](docs/GATE_SCANNER.md).
+An Electron app for Security staff, used with USB or Bluetooth QR scanners in keyboard mode, or USB virtual-COM scanners. Its session type is `gate_desktop`, which can reach only `/api/gate-scanner`. Exits and returns run through the same server code as the web Security screen. Every scan is idempotent. See [docs/05-technical-reference/GATE_SCANNER.md](docs/05-technical-reference/GATE_SCANNER.md).
 
 ### College bus tracking
 
@@ -581,7 +581,7 @@ The map style comes from `MAP_STYLE_URL` (default OpenFreeMap, no key needed). A
 | First request takes about 30 seconds on Render | The free instance was asleep. See [keep-alive](#option-a-render-current-deployment) |
 | Electron starts as plain Node in the VS Code terminal | Run `unset ELECTRON_RUN_AS_NODE` before `npm run dev` in `gate-scanner/` |
 
-A detailed error catalogue is in [error_handling/](error_handling/) and [docs/developer-handbook/](docs/developer-handbook/).
+A detailed error catalogue is in [error_handling/](error_handling/) and [docs/04-developer-handbook/](docs/04-developer-handbook/).
 
 ---
 
@@ -589,13 +589,13 @@ A detailed error catalogue is in [error_handling/](error_handling/) and [docs/de
 
 | Document | Topic |
 |---|---|
-| [docs/CONSOLE.md](docs/CONSOLE.md) | IT support, admin policies, emergency and recovery modes, backup status |
-| [docs/SOC.md](docs/SOC.md) | Error capture, diagnostics, fix verification |
-| [docs/SKILL_WALLET.md](docs/SKILL_WALLET.md) | Skill Wallet design, permissions, API |
-| [docs/GATE_SCANNER.md](docs/GATE_SCANNER.md) | Gate Scanner architecture, setup, update and rollback |
-| [docs/LEGAL_POLICIES.md](docs/LEGAL_POLICIES.md) | Terms and Privacy Policy versioning |
-| [docs/security/](docs/security/) | Security reports and audit fixes |
-| [docs/developer-handbook/](docs/developer-handbook/) | Developer handbook, deployment and maintenance guides |
+| [docs/05-technical-reference/CONSOLE.md](docs/05-technical-reference/CONSOLE.md) | IT support, admin policies, emergency and recovery modes, backup status |
+| [docs/05-technical-reference/SOC.md](docs/05-technical-reference/SOC.md) | Error capture, diagnostics, fix verification |
+| [docs/05-technical-reference/SKILL_WALLET.md](docs/05-technical-reference/SKILL_WALLET.md) | Skill Wallet design, permissions, API |
+| [docs/05-technical-reference/GATE_SCANNER.md](docs/05-technical-reference/GATE_SCANNER.md) | Gate Scanner architecture, setup, update and rollback |
+| [docs/05-technical-reference/LEGAL_POLICIES.md](docs/05-technical-reference/LEGAL_POLICIES.md) | Terms and Privacy Policy versioning |
+| [docs/06-security-reports/](docs/06-security-reports/) | Security reports and audit fixes |
+| [docs/04-developer-handbook/](docs/04-developer-handbook/) | Developer handbook, deployment and maintenance guides |
 | [mobile-kotlin/README.md](mobile-kotlin/README.md) · [mobile-ios/README.md](mobile-ios/README.md) · [gate-scanner/README.md](gate-scanner/README.md) | Client-specific setup |
 
 ---

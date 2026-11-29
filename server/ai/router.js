@@ -2,6 +2,7 @@ import { Router } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import mongoose from 'mongoose';
 import { protect, authorize } from '../src/middleware/auth.js';
+import { signLinksInJson, signPrivateDocumentLinks } from '../src/services/privateDocuments.js';
 import { body } from 'express-validator';
 import { STUDY_MATERIAL_VIEW_ROLES, SUPER_ADMIN_ROLE } from '../src/constants.js';
 import { requireRecentReauth } from '../src/middleware/platform.js';
@@ -90,7 +91,8 @@ export function createStudyDoubtsRouter() {
     if (!localAi.enabled) return res.status(503).json({ success: false, code: 'AI_DISABLED', message: 'The AI doubts assistant is not enabled.' });
     return next();
   };
-  const base = [gate, protect, authorize(...STUDY_MATERIAL_VIEW_ROLES)];
+  // Study-material links in answers are private documents: signed for this viewer.
+  const base = [gate, protect, signPrivateDocumentLinks, authorize(...STUDY_MATERIAL_VIEW_ROLES)];
 
   router.post(
     '/ai/study-doubts/chat',
@@ -126,7 +128,7 @@ export function createStudyDoubtsRouter() {
           res.flushHeaders();
           open = true;
         }
-        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        res.write(`event: ${event}\ndata: ${signLinksInJson(JSON.stringify(data), req.user?._id)}\n\n`);
         res.flush?.();
       };
       try {

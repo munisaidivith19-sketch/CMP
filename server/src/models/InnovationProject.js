@@ -20,7 +20,7 @@ const contentFields = {
 /**
  * A student's Skill Wallet project.
  *
- * Privacy model (see docs/SKILL_WALLET.md):
+ * Privacy model (see docs/05-technical-reference/SKILL_WALLET.md):
  *  - `visibility` is private by default. College-only and public are separate,
  *    explicit choices; review approval never changes visibility.
  *  - The gallery shows ONLY the `published` copy — a snapshot taken when the

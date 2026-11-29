@@ -137,7 +137,7 @@ function EventsTable({ items }) {
       </thead>
       <tbody>
         {items.map((e) => (
-          <tr key={e.id} className="table-row border-t border-white/60 dark:border-white/10">
+          <tr key={e.id} className="table-row border-t border-line">
             <Td className="whitespace-nowrap tabular-nums">{fmtDateTime(e.at)}</Td>
             <Td><Badge tone={e.type === 'out' ? 'primary' : 'success'}>{e.type === 'out' ? 'OUT' : 'IN'}</Badge></Td>
             <Td>
@@ -162,7 +162,7 @@ function AttemptsTable({ items }) {
       </thead>
       <tbody>
         {items.map((a) => (
-          <tr key={a.scanId} className="table-row border-t border-white/60 dark:border-white/10">
+          <tr key={a.scanId} className="table-row border-t border-line">
             <Td className="whitespace-nowrap tabular-nums">{fmtDateTime(a.receivedAt)}</Td>
             <Td>
               <Badge tone={OUTCOME_TONE[a.outcome] || 'neutral'}>{SCAN_CODES[a.code]?.title || a.code}</Badge>

@@ -126,4 +126,24 @@ object Journey {
         val done = stops.filter { it.status in setOf("departed", "arrived", "not_recorded") }.map { it.stopId }.toSet()
         return routeStops.filter { it.first in done }.map { it.second }.toSet()
     }
+
+    /** "850 m", "2.2 km", "124 km" (same rules as the web); "" when unknown. */
+    fun distanceText(meters: Double?): String {
+        if (meters == null || meters.isNaN()) return ""
+        val v = maxOf(0.0, meters)
+        return when {
+            v < 1000 -> "${(Math.round(v / 10) * 10)} m"
+            v < 100000 -> String.format(Locale.ENGLISH, "%.1f km", v / 1000)
+            else -> "${Math.round(v / 1000)} km"
+        }
+    }
+
+    /** A planned run is approximate without a road line or when timed only by an assumed speed. */
+    fun planApproximate(exact: Boolean?, method: String?): Boolean = exact == false || method == "assumed_speed"
+
+    /** "12.4 km · about 45 min", "~" first when approximate. */
+    fun planSummary(distanceM: Double?, minutes: Int?, approximate: Boolean): String {
+        if (distanceM == null) return ""
+        return "${if (approximate) "~" else ""}${distanceText(distanceM)} · about ${durationText(minutes?.toDouble())}"
+    }
 }

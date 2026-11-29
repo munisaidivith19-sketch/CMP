@@ -23,6 +23,7 @@ import com.vexon.campus.R
 import com.vexon.campus.core.Api
 import com.vexon.campus.core.ApiPath
 import com.vexon.campus.core.Auth
+import com.vexon.campus.core.CrashReporter
 import com.vexon.campus.core.QueryClient
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -129,7 +130,16 @@ object Push {
      */
     suspend fun register(context: Context) {
         val token = getPushToken(context, askPermission = false) ?: return
-        runCatching { Api.registerDevice(token) }
+        try {
+            Api.registerDevice(token)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Non-fatal: the app works without push and retries on the next launch.
+            // The breadcrumb names the step only; the token itself is never logged.
+            CrashReporter.log("push: device registration failed")
+            CrashReporter.recordException(e)
+        }
     }
 
     /** FCM rotated the token: re-register it if someone is signed in. */
@@ -185,7 +195,7 @@ object Push {
         // What the lock screen shows instead of the real text.
         val public = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("VEXON")
+            .setContentTitle("JNN")
             .setContentText("New notification")
             .build()
         val notification = NotificationCompat.Builder(context, channel)
@@ -203,7 +213,11 @@ object Push {
             .setAutoCancel(true)
             .setContentIntent(pending)
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify((notificationId ?: "$title|$text").hashCode(), notification) }
+        // permissionGranted() was checked above; a revoke in between throws SecurityException, caught here.
+        try {
+            NotificationManagerCompat.from(context).notify((notificationId ?: "$title|$text").hashCode(), notification)
+        } catch (_: SecurityException) {
+        }
     }
 }
 

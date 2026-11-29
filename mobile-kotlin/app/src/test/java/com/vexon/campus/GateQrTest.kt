@@ -64,4 +64,19 @@ class GateQrTest {
         GateQr.ScanGate { sent += it }.handle("CCRT:AbC-dEf_123xYz789QrStUv")
         assertEquals("CCRT:AbC-dEf_123xYz789QrStUv", sent[0])
     }
+
+    @Test
+    fun `fast scan sends each new QR at once and ignores the same QR held in view`() {
+        var t = 0L
+        val sent = mutableListOf<String>()
+        val gate = GateQr.RepeatGate(3000, { t }) { sent += it }
+        assertTrue(gate.handle("CCGP:AB12"))
+        while (t < 2000) { t += 100; assertFalse(gate.handle("CCGP:AB12")) }
+        t = 2050; assertTrue("next student straight away", gate.handle("CCGP:CD34"))
+        t = 2100; assertTrue(gate.handle("CCGP:EF56"))
+        t = 9000; assertTrue("shown again after leaving view", gate.handle("CCGP:AB12"))
+        assertFalse(gate.handle(""))
+        assertEquals(listOf("CCGP:AB12", "CCGP:CD34", "CCGP:EF56", "CCGP:AB12"), sent)
+        assertTrue(Regex("^[A-Za-z0-9-]{8,64}$").matches(GateQr.newScanId()))
+    }
 }

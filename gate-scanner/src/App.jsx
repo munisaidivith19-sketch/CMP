@@ -4,7 +4,7 @@ import { applyTheme, readTheme, saveTheme } from './lib/theme.js';
 import { useConnection } from './hooks/useConnection.js';
 import { ScannerProvider, useScanner } from './hooks/useScanner.jsx';
 import { explainProblem } from './lib/explain.js';
-import { Button, Card, Spinner, StatusDot, cn } from './ui.jsx';
+import { Button, Card, Initials, Spinner, StatusDot, cn } from './ui.jsx';
 import Login from './pages/Login.jsx';
 import Terms from './pages/Terms.jsx';
 import Dashboard from './pages/Dashboard.jsx';
@@ -151,17 +151,19 @@ function Shell({ info, guard, settings, saveSettings, onTerms, onSignedOut }) {
   return (
     <ScannerProvider settings={settings} connection={connection} onAuthProblem={onAuthProblem} notify={notify}>
       <div className="flex h-screen min-h-0">
-        <aside className="glass flex w-60 shrink-0 flex-col gap-1 rounded-none border-y-0 border-l-0 p-4">
-          <div className="mb-4 flex items-center gap-2 px-1">
-            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-primary-400 to-primary-600 text-white">
+        {/* The sidebar follows the chosen theme (Light / System / Dark) like the rest of the app. */}
+        <aside className="flex w-64 shrink-0 flex-col gap-1 border-r border-line bg-surface p-3 text-fg">
+          <div className="mb-5 flex items-center gap-3 px-2 pt-2">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-600 text-white dark:bg-primary-500 dark:text-slate-950">
               <ShieldCheck className="h-5 w-5" aria-hidden />
             </span>
             <div className="min-w-0">
               <p className="truncate text-sm font-extrabold leading-tight">J.N.N Gate Scanner</p>
-              <p className="text-xs muted">Security</p>
+              <p className="truncate text-xs muted">{settings.gateName || 'Security console'}</p>
             </div>
           </div>
-          <nav aria-label="Main" className="flex flex-col gap-1">
+          <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-[0.1em] muted">Station</p>
+          <nav aria-label="Main" className="flex flex-col gap-0.5 pl-3">
             {NAV.map(({ id, label, icon: Icon }) => (
               <button key={id} type="button" onClick={() => setPage(id)} className={cn('nav-link', page === id && 'nav-link-active')} aria-current={page === id ? 'page' : undefined}>
                 <Icon className="h-5 w-5" aria-hidden />
@@ -169,10 +171,13 @@ function Shell({ info, guard, settings, saveSettings, onTerms, onSignedOut }) {
               </button>
             ))}
           </nav>
-          <div className="mt-auto space-y-2 border-t border-white/60 pt-3 dark:border-white/10">
-            <div className="px-1">
-              <p className="truncate text-sm font-bold" title={guard?.name}>{guard?.name}</p>
-              <p className="text-xs muted">Security · {settings.gateName || 'Gate not named'}</p>
+          <div className="mt-auto space-y-3 border-t border-line pt-3">
+            <div className="flex items-center gap-3 px-2">
+              <Initials name={guard?.name} className="h-9 w-9 rounded-xl text-xs" />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold" title={guard?.name}>{guard?.name}</p>
+                <p className="truncate text-xs muted">On duty · Security</p>
+              </div>
             </div>
             <ThemeSwitch />
             <GuardActions guard={guard} onSignedOut={onSignedOut} />
@@ -180,7 +185,7 @@ function Shell({ info, guard, settings, saveSettings, onTerms, onSignedOut }) {
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
           <StatusBar connection={connection} info={info} />
-          <main className="min-h-0 flex-1 overflow-y-auto p-6">
+          <main className="min-h-0 flex-1 overflow-y-auto p-6 2xl:p-8">
             {page === 'scanner' && <ScannerPage connection={connection} />}
             {page === 'dashboard' && <Dashboard connection={connection} guard={guard} settings={settings} />}
             {page === 'history' && <History />}
@@ -190,7 +195,7 @@ function Shell({ info, guard, settings, saveSettings, onTerms, onSignedOut }) {
       </div>
       <SerialChooser />
       {toast && (
-        <div role="status" className="glass-strong fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold">
+        <div role="status" className="dark fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 animate-row-in items-center gap-3 rounded-xl border border-line bg-slate-900 px-4 py-3 text-sm font-semibold text-white shadow-pop">
           {toast}
           <button type="button" className="btn-ghost rounded-lg p-1" onClick={() => setToast(null)} aria-label="Dismiss">
             <X className="h-4 w-4" />
@@ -209,12 +214,36 @@ function StatusBar({ connection }) {
       ? { tone: 'pending', label: 'Checking server…' }
       : { tone: 'error', label: explainProblem(connection.kind).title };
   return (
-    <header className="glass flex flex-wrap items-center gap-x-6 gap-y-2 rounded-none border-x-0 border-t-0 px-6 py-3">
-      <StatusDot tone={server.tone} label={server.label} />
-      <StatusDot tone={scanner.status.tone} label={scanner.status.label} detail={scanner.status.detail} />
-      {scanner.armed ? <StatusDot tone="success" label="Recording scans" /> : <StatusDot tone="neutral" label="Not recording — open Scanner" />}
-      {connection.status === 'offline' && <span className="text-sm font-semibold text-rose-600">Scans are NOT recorded while offline — use the manual gate register.</span>}
+    <header className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-6 py-2.5">
+      <StatusChip tone={server.tone} label={server.label} />
+      <StatusChip tone={scanner.status.tone} label={scanner.status.label} detail={scanner.status.detail} />
+      <StatusChip tone={scanner.armed ? 'success' : 'neutral'} label={scanner.armed ? 'Recording scans' : 'Not recording — open Scanner'} />
+      {connection.status === 'offline' && <span className="ml-auto text-sm font-bold text-rose-700 dark:text-rose-300">Scans are NOT recorded while offline — use the manual gate register.</span>}
+      <Clock />
     </header>
+  );
+}
+
+function StatusChip({ tone, label, detail }) {
+  return (
+    <span className="inline-flex min-w-0 items-center rounded-lg border border-line bg-raised px-2.5 py-1">
+      <StatusDot tone={tone} label={label} detail={detail} />
+    </span>
+  );
+}
+
+/** Wall clock: the guard compares it with the time on the result card. */
+function Clock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <time className="ml-auto text-right leading-tight" dateTime={now.toISOString()}>
+      <span className="block text-lg font-extrabold tabular-nums">{now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+      <span className="block text-[11px] font-semibold uppercase tracking-wide muted">{now.toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short' })}</span>
+    </time>
   );
 }
 
@@ -230,9 +259,9 @@ function GuardActions({ guard, onSignedOut }) {
   };
   if (confirm) {
     return (
-      <div className="space-y-2 rounded-2xl bg-white/60 p-2 text-xs dark:bg-white/5">
+      <div className="space-y-2 rounded-xl border border-line bg-raised p-2.5 text-xs">
         <p className="font-semibold">{confirm === 'switch_guard' ? `Hand over from ${guard?.name}?` : 'Sign out of the Gate Scanner?'}</p>
-        {pending > 0 && <p className="text-amber-700">{pending} scan(s) still being confirmed. Wait for them first.</p>}
+        {pending > 0 && <p className="text-amber-700 dark:text-amber-300">{pending} scan(s) still being confirmed. Wait for them first.</p>}
         <div className="flex gap-1">
           <Button className="flex-1 !px-2 !py-1.5 text-xs" variant="danger" disabled={pending > 0} onClick={() => go(confirm)}>
             Yes
@@ -271,7 +300,7 @@ function ThemeSwitch() {
     applyTheme(id);
   };
   return (
-    <div role="radiogroup" aria-label="Colour theme" className="flex gap-1 rounded-2xl bg-white/60 p-1 dark:bg-white/5">
+    <div role="radiogroup" aria-label="Colour theme" className="flex gap-1 rounded-xl border border-line bg-raised p-1">
       {THEME_OPTIONS.map(({ id, label, icon: Icon }) => (
         <button
           key={id}
@@ -280,7 +309,7 @@ function ThemeSwitch() {
           aria-checked={choice === id}
           title={label}
           onClick={() => pick(id)}
-          className={cn('flex flex-1 items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-xs font-semibold', choice === id ? 'nav-link-active' : 'nav-link')}
+          className={cn('flex min-h-[32px] flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors duration-150', choice === id ? 'bg-primary-600 text-white dark:bg-primary-500 dark:text-slate-950' : 'text-ink-soft hover:bg-surface hover:text-fg')}
         >
           <Icon className="h-4 w-4" aria-hidden />
           <span className="sr-only">{label}</span>
@@ -300,7 +329,7 @@ function SerialChooser() {
     setPorts(null);
   };
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-6" role="dialog" aria-modal="true" aria-label="Choose scanner port">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-6" role="dialog" aria-modal="true" aria-label="Choose scanner port">
       <Card className="glass-strong w-full max-w-md">
         <p className="mb-3 flex items-center gap-2 font-extrabold">
           <Usb className="h-5 w-5" aria-hidden /> Choose the scanner's COM port

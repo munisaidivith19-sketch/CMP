@@ -384,7 +384,7 @@ export const getConversation = asyncHandler(async (req, res) => {
   res.json(withPresence(conv, req.user._id, await myDeviceIds(req.user)));
 });
 
-// ── End-to-end encryption: device keys (docs/chat-e2e.md) ──────────
+// ── End-to-end encryption: device keys (docs/05-technical-reference/chat-e2e.md) ──────────
 
 export const registerChatDevice = asyncHandler(async (req, res) => {
   const { deviceId, created } = await registerDevice(req.user, { publicKey: req.body.publicKey, platform: req.body.platform });

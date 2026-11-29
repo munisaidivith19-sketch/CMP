@@ -73,6 +73,10 @@ services:
         generateValue: true
       - key: CHAT_ENCRYPTION_KEY
         generateValue: true
+      # Signs the short-lived links to private documents (gate-pass, OD/leave,
+      # grievance attachments). Changing it only expires links already handed out.
+      - key: PRIVATE_DOCUMENT_URL_SECRET
+        generateValue: true
       # Old chat keys (comma-separated), only for reading messages saved with them.
       - key: CHAT_ENCRYPTION_KEYS_OLD
         sync: false

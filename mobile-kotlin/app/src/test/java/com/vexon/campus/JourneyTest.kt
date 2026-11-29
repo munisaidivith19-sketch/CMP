@@ -77,4 +77,17 @@ class JourneyTest {
         // A reverse run: the route's own sequence numbers are the other way round.
         assertEquals(setOf(2, 3), Journey.passedSequences(stops, listOf("c" to 1, "b" to 2, "a" to 3)))
     }
+
+    @Test
+    fun routeDistanceAndTimeText() {
+        assertEquals("850 m", Journey.distanceText(847.0))
+        assertEquals("2.2 km", Journey.distanceText(2224.0))
+        assertEquals("123 km", Journey.distanceText(123456.0))
+        assertEquals("", Journey.distanceText(null))
+        assertEquals("7 min", Journey.durationText(7.0))
+        assertEquals("1 h 25 min", Journey.durationText(85.0))
+        assertEquals("2 h", Journey.durationText(120.0))
+        assertEquals("12.4 km · about 45 min", Journey.planSummary(12400.0, 45, false))
+        assertEquals("~12.4 km · about 45 min", Journey.planSummary(12400.0, 45, Journey.planApproximate(true, "assumed_speed")))
+    }
 }

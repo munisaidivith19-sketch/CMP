@@ -138,4 +138,78 @@ struct DecodingTests {
         #expect(APIError.from(status: 503, body: Data()).userMessage == "The server had a problem. Please try again shortly.")
         #expect(APIError.from(status: 409, body: Data(#"{"message":"This trip is no longer active","code":"trip_not_active"}"#.utf8)).body?.code == "trip_not_active")
     }
+
+    // MARK: Staff attendance / day-wise flow (attendanceController.js)
+
+    @Test("My periods with day-wise info and yesterday's corrections")
+    func myPeriodsDayWise() throws {
+        let r = try decode(MyPeriodsResponse.self, """
+        {"date":"2026-09-29","weekday":"tuesday","time":"10:00","flow":"day",
+         "periods":[
+           {"holiday":null,"examBlocked":null,"examTrigger":null,"slotId":"p1","period":1,"startTime":"09:00","endTime":"09:50",
+            "subject":{"_id":"s1","name":"Networks","code":"CS501"},"department":"CSE","section":"A","semester":5,"year":3,
+            "room":"LH-1","status":"COMPLETED","marked":true,"cover":null,
+            "dayWise":{"isMorning":true,"canEdit":false,"note":"Morning attendance — copied to every period of this class today"}},
+           {"holiday":null,"examBlocked":null,"slotId":"p2","period":2,"startTime":"10:00","endTime":"10:50",
+            "subject":{"_id":"s2","name":"Crypto","code":"CS502"},"department":"CSE","section":"A","semester":5,
+            "status":"ACTIVE","marked":true,"cover":null,
+            "dayWise":{"isMorning":false,"canEdit":false,"note":"Filled from the morning attendance · corrections open at 3:00 PM"}}],
+         "previousDay":{"date":"2026-09-28","weekday":"monday","editUntil":"15:00",
+           "periods":[{"slotId":"p2","period":2,"startTime":"10:00","endTime":"10:50","subject":{"_id":"s2","name":"Crypto","code":"CS502"},
+                       "status":"COMPLETED","marked":true,"cover":null,"dayWise":{"isMorning":false,"canEdit":true,"note":"Correction open until 3:00 PM today"}}]}}
+        """)
+        #expect(r.flow == .day)
+        #expect(r.periods[1].canTake == false, "day-wise: not live before 3 PM even while ACTIVE")
+        #expect(r.periods[1].stateLabel == "From morning")
+        #expect(r.previousDay?.periods.first?.canTake == true)
+        #expect(r.previousDay?.periods.first?.stateLabel == "Correct")
+    }
+
+    @Test("Period-wise periods keep the ACTIVE rule")
+    func myPeriodsPeriodWise() throws {
+        let r = try decode(MyPeriodsResponse.self, """
+        {"date":"2026-09-29","flow":"period","previousDay":null,
+         "periods":[{"slotId":"p1","period":1,"startTime":"09:00","endTime":"09:50","status":"ACTIVE","marked":false,"cover":null,
+                     "coveredBy":null,"holiday":null,"examBlocked":null}]}
+        """)
+        #expect(r.periods[0].dayWise == nil)
+        #expect(r.periods[0].canTake)
+        #expect(r.periods[0].stateLabel == "In progress")
+    }
+
+    @Test("Roster with day-wise copies, and the mark request leaves out nil fields")
+    func rosterAndMark() throws {
+        let r = try decode(AttendanceRoster.self, """
+        {"subject":{"_id":"s2","name":"Crypto","code":"CS502","department":"CSE","semester":5,"sections":["A"]},
+         "section":"A","date":"2026-09-28","period":2,"slot":{"startTime":"10:00","endTime":"10:50","faculty":{"_id":"f","name":"Fac B"}},
+         "sessionId":"x","alreadyMarked":true,"markedBy":{"name":"Fac A"},"flow":"day",
+         "dayWise":{"isMorning":false,"morningPeriod":1,"copiedCount":2,"editFrom":"15:00"},
+         "editable":false,"lockedReason":"Day-wise attendance: this period is filled from the morning attendance.",
+         "holiday":null,"examBlocked":null,"examTrigger":null,"cover":null,
+         "students":[{"_id":"u1","name":"Stu 1","rollNo":"01","status":"present","lockedStatus":false,"badge":null},
+                     {"_id":"u2","name":"Stu 2","rollNo":"02","status":"od","lockedStatus":true,"badge":"OD"}]}
+        """)
+        #expect(r.dayWiseNote?.contains("2 marks were copied from the morning period (P1)") == true)
+        #expect(r.students[1].lockedStatus == true)
+
+        let body = MarkAttendanceRequest(slotId: "p2", date: "2026-09-28", records: [.init(student: "u1", status: "absent")])
+        let json = String(decoding: try VEXONJSON.encoder().encode(body), as: UTF8.self)
+        #expect(json.contains("\"slotId\":\"p2\""))
+        #expect(!json.contains("subjectId"))
+        #expect(!json.contains("period\""))
+    }
+
+    @Test("Attendance flow state")
+    func flowState() throws {
+        let s = try decode(AttendanceFlowState.self, """
+        {"current":"period","today":"2026-09-27","upcoming":{"flow":"day","from":"2026-09-28"},
+         "rules":{"editFrom":"15:00","facultyHours":24,"hodHours":48},
+         "history":[{"flow":"day","from":"2026-09-28","setAt":"2026-09-27T12:30:00.000Z","setBy":{"_id":"p","name":"Principal"}}],
+         "changed":true}
+        """)
+        #expect(s.next == .day)
+        #expect(s.history.first?.setBy?.name == "Principal")
+        #expect(formatClockTime(s.rules.editFrom) == "3:00 PM")
+        #expect(formatClockTime("09:05") == "9:05 AM")
+    }
 }

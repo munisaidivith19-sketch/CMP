@@ -1,0 +1,149 @@
+/*
+ * J.N.N Gate Scanner — "gate control console".
+ * Flat, high-contrast surfaces; the scan result is the loudest thing on screen.
+ * Tokens are RGB triplets so Tailwind can apply opacity (bg-surface/80).
+ */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --canvas: 241 245 249; /* slate-100 */
+    --surface: 255 255 255;
+    --raised: 248 250 252; /* slate-50 */
+    --line: 226 232 240; /* slate-200 */
+    --fg: 15 23 42; /* slate-900 — 17:1 on surface */
+    --fg-soft: 51 65 85; /* slate-700 — 10:1 */
+    --fg-muted: 71 85 105; /* slate-600 — 7.5:1 */
+    --focus: 79 70 229;
+  }
+  .dark {
+    color-scheme: dark;
+    --canvas: 2 6 23; /* slate-950 */
+    --surface: 15 23 42; /* slate-900 */
+    --raised: 30 41 59; /* slate-800 */
+    --line: 51 65 85; /* slate-700 */
+    --fg: 248 250 252; /* 17:1 on surface */
+    --fg-soft: 203 213 225; /* slate-300 — 12:1 */
+    --fg-muted: 148 163 184; /* slate-400 — 6.9:1 */
+    --focus: 129 140 248;
+  }
+  html,
+  body {
+    @apply bg-canvas font-sans text-fg antialiased;
+    font-feature-settings: 'tnum' 0;
+  }
+  ::selection {
+    @apply bg-primary-200 text-primary-900;
+  }
+  :focus-visible {
+    outline: 2px solid rgb(var(--focus));
+    outline-offset: 2px;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--line)) transparent;
+  }
+  button:not(:disabled),
+  [role='button'] {
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 1ms !important;
+      transition-duration: 1ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* Surfaces */
+  .card {
+    @apply rounded-2xl border border-line bg-surface p-5 shadow-card;
+  }
+  .glass {
+    @apply border border-line bg-surface;
+  }
+  .glass-strong {
+    @apply border border-line bg-surface shadow-pop;
+  }
+  .divider {
+    @apply border-t border-line;
+  }
+
+  /* Text */
+  .muted {
+    @apply text-ink-muted;
+  }
+  .section-title {
+    @apply text-xs font-bold uppercase tracking-[0.08em] text-ink-muted;
+  }
+  .label {
+    @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-ink-soft;
+  }
+  .kbd {
+    @apply rounded-md border border-line bg-raised px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ink-soft;
+  }
+
+  /* Buttons — 40px tall, one primary per screen */
+  .btn {
+    @apply inline-flex min-h-[40px] select-none items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold
+      transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply bg-primary-600 text-white hover:bg-primary-700 active:bg-primary-800 dark:bg-primary-500 dark:hover:bg-primary-400 dark:text-slate-950;
+  }
+  .btn-soft {
+    @apply bg-primary-500/10 text-primary-700 hover:bg-primary-500/20 dark:text-primary-200;
+  }
+  .btn-ghost {
+    @apply text-ink-soft hover:bg-raised hover:text-fg;
+  }
+  .btn-outline {
+    @apply border border-line bg-surface text-fg hover:bg-raised;
+  }
+  .btn-danger {
+    @apply bg-rose-600 text-white hover:bg-rose-700;
+  }
+  .btn-success {
+    @apply bg-emerald-600 text-white hover:bg-emerald-700;
+  }
+
+  /* Form controls */
+  .input {
+    @apply w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-fg placeholder:text-ink-muted/70
+      transition-colors duration-150 hover:border-slate-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/25;
+  }
+  select.input {
+    @apply cursor-pointer;
+  }
+
+  /* Chips / segmented */
+  .chip {
+    @apply inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink-soft
+      transition-colors duration-150 hover:bg-raised hover:text-fg;
+  }
+  .chip-active {
+    @apply border-primary-600 bg-primary-600 text-white hover:bg-primary-700 hover:text-white dark:border-primary-500 dark:bg-primary-500 dark:text-slate-950;
+  }
+
+  /* Navigation */
+  .nav-link {
+    @apply relative flex min-h-[40px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-ink-soft transition-colors duration-150 hover:bg-raised hover:text-fg;
+  }
+  .nav-link-active {
+    @apply bg-primary-500/10 text-primary-700 hover:bg-primary-500/15 hover:text-primary-700 dark:text-primary-200 dark:hover:text-primary-200;
+  }
+  .nav-link-active::before {
+    content: '';
+    @apply absolute -left-3 top-2 bottom-2 w-1 rounded-r-full bg-primary-600 dark:bg-primary-400;
+  }
+
+  .table-row {
+    @apply transition-colors duration-150 hover:bg-raised;
+  }
+}

@@ -84,6 +84,8 @@ object ServerConfig {
     fun assetUrl(path: String?): String? = when {
         path.isNullOrBlank() -> null
         path.startsWith("http://") || path.startsWith("https://") || path.startsWith("data:") -> path
+        // Only server-relative paths: "evil.com/x" or "//evil.com/x" must not change the host.
+        !path.startsWith("/") || path.startsWith("//") -> null
         else -> "$current$path"
     }
 }

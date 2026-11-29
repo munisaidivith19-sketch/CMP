@@ -36,6 +36,7 @@ function stubFcm() {
       const msg = JSON.parse(opts.body).message;
       fcm.sent.push(msg);
       if (fcm.mode === 'unregistered') return new Response(JSON.stringify({ error: { status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] } }), { status: 404 });
+      if (fcm.mode === 'mismatch') return new Response(JSON.stringify({ error: { status: 'PERMISSION_DENIED', details: [{ errorCode: 'SENDER_ID_MISMATCH' }] } }), { status: 403 });
       if (fcm.mode === 'down') return new Response('{}', { status: 503 });
       return new Response(JSON.stringify({ name: 'projects/x/messages/1' }), { status: 200 });
     }
@@ -111,6 +112,19 @@ test('device registration needs a signed-in user and binds the token to that acc
   await register(fac, TOKEN_A);
 });
 
+test('a new token from the same session replaces the old one', async () => {
+  const s = await ctx.createUser({ role: 'faculty', name: 'Rotator', department: 'CSE', employeeId: 'F10' });
+  const m = await ctx.loginMobile(s);
+  const OLD = `fcm-token-old:${'o'.repeat(40)}`;
+  const NEW = `fcm-token-new:${'n'.repeat(40)}`;
+  const reg = (token) => ctx.request('POST', '/devices', { token: m.token, body: { token }, headers: { 'x-client-platform': 'mobile' } });
+  assert.equal((await reg(OLD)).status, 200);
+  assert.equal((await reg(NEW)).status, 200);
+  const rows = await ctx.models.DeviceToken.find({ user: s._id }).lean();
+  assert.deepEqual(rows.map((r) => r.token), [NEW], 'only the newest token is kept for this session');
+  assert.equal(await ctx.models.DeviceToken.countDocuments({ token: TOKEN_A }), 1, 'other users’ devices are untouched');
+});
+
 test('signing out stops pushes to that device', async () => {
   const s = await ctx.createUser({ role: 'faculty', name: 'Leaver', department: 'CSE', employeeId: 'F9' });
   const m = await ctx.loginMobile(s);
@@ -150,6 +164,16 @@ test('push failure never loses the notification; invalid tokens are removed', as
   await wait();
   assert.equal(await ctx.models.DeviceToken.countDocuments({ user: fac.u._id }), 0, 'token cleaned up');
   assert.ok(await ctx.models.Notification.exists({ _id: dead._id }));
+  fcm.mode = 'ok';
+  await register(fac, TOKEN_A);
+});
+
+test('tokens from another Firebase project (SENDER_ID_MISMATCH) are removed', async () => {
+  fcm.mode = 'mismatch';
+  const [n] = await notifyUsers([fac.u._id], { title: 'After project move', message: 'z' });
+  await wait();
+  assert.equal(await ctx.models.DeviceToken.countDocuments({ user: fac.u._id }), 0, 'old-project token cleaned up');
+  assert.ok(await ctx.models.Notification.exists({ _id: n._id }), 'history kept');
   fcm.mode = 'ok';
   await register(fac, TOKEN_A);
 });

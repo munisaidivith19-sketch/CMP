@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 
 const { Schema } = mongoose;
 
-/** End-to-end encrypted text (docs/chat-e2e.md): only participants' devices can open it. */
+/** End-to-end encrypted text (docs/05-technical-reference/chat-e2e.md): only participants' devices can open it. */
 export const e2eSchema = new Schema(
   {
     v: { type: Number, required: true },

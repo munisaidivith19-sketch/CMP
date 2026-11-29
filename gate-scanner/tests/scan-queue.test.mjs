@@ -2,7 +2,7 @@
 // de-duplication, uncertain-result settling and offline refusal.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createScanQueue } from '../src/lib/scanQueue.js';
+import { MAX_CONCURRENT, createScanQueue } from '../src/lib/scanQueue.js';
 import { explainJob } from '../src/lib/explain.js';
 
 const tick = () => new Promise((r) => setImmediate(r));
@@ -36,12 +36,12 @@ function fakeServer({ delay = 0, outcomeFor = () => 'success' } = {}) {
 test('rapid scans of different students are all sent, in parallel, each with its own scanId', async () => {
   const server = fakeServer({ delay: 20 });
   const q = createScanQueue({ submit: server.submit, checkStatus: server.checkStatus });
-  const codes = ['A4G5', 'B7K2', 'Z9Q3', 'M3N4', 'P5R6', 'T7U8'];
+  const codes = ['A4G5', 'B7K2', 'Z9Q3', 'M3N4', 'P5R6', 'T7U8', 'C2D3', 'E4F5', 'G6H7', 'J8K9', 'L2M3', 'N4P5'];
   codes.forEach((c) => q.enqueue({ payload: `CCGP:${c}` }));
   await until(() => q.pending === 0);
-  assert.equal(server.calls.length, 6);
-  assert.equal(new Set(server.calls.map((c) => c.scanId)).size, 6);
-  assert.ok(server.maxInFlight > 1 && server.maxInFlight <= 4, `bounded parallelism (${server.maxInFlight})`);
+  assert.equal(server.calls.length, codes.length);
+  assert.equal(new Set(server.calls.map((c) => c.scanId)).size, codes.length);
+  assert.ok(server.maxInFlight > 4 && server.maxInFlight <= MAX_CONCURRENT, `bounded parallelism (${server.maxInFlight})`);
   assert.ok(q.jobs.every((j) => j.state === 'success'));
 });
 

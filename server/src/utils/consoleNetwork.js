@@ -19,7 +19,10 @@ import { trustProxySetting } from '../middleware/https.js';
  * proxy is trusted is refused: a local reverse proxy is hiding the real
  * visitor, and a client could otherwise claim to be 127.0.0.1.
  */
-const FORWARD_HEADERS = ['x-forwarded-for', 'forwarded', 'x-real-ip'];
+// Headers a reverse proxy or tunnel (nginx, IIS, Cloudflare Tunnel, Akamai …)
+// adds to say who the real visitor is. Any of them on a loopback connection
+// means the request was relayed from outside, not typed on the server.
+const FORWARD_HEADERS = ['x-forwarded-for', 'forwarded', 'x-real-ip', 'cf-connecting-ip', 'true-client-ip', 'x-client-ip', 'x-forwarded-host'];
 
 export const normalizeIp = (ip) => {
   const s = String(ip || '').trim();

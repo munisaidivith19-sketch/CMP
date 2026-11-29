@@ -74,7 +74,7 @@ export const UNCLASSIFIED_DEFINITION = {
   severityReason: 'Severity is derived from where the error happened (for example a 500 response or a crashed background job) — not from an understanding of the cause.',
   repair: null,
   verification: { tests: ['errors.recurrence'], criteria: 'The error does not occur again during the observation window after a change is made.' },
-  docs: ['docs/SOC.md#unclassified-errors'],
+  docs: ['docs/05-technical-reference/SOC.md#unclassified-errors'],
 };
 
 // ── Signal helpers ────────────────────────────────────────────────────
@@ -115,7 +115,7 @@ defineError({
   match: (s) => s.source === 'express' && isDbDriverName(s.errName),
   repair: dbRepair,
   verification: { tests: ['db.connectivity', 'errors.recurrence'], criteria: 'Database connectivity passes and the error does not occur again during the observation window.' },
-  docs: ['docs/SOC.md#database', 'server/.env.example'],
+  docs: ['docs/05-technical-reference/SOC.md#database', 'server/.env.example'],
 });
 
 defineError({
@@ -136,7 +136,7 @@ defineError({
   match: (s) => s.source === 'database',
   repair: dbRepair,
   verification: { tests: ['db.connectivity', 'db.connection_history', 'errors.recurrence'], criteria: 'Connected now, no new disconnects during the observation window.' },
-  docs: ['docs/SOC.md#database'],
+  docs: ['docs/05-technical-reference/SOC.md#database'],
 });
 
 defineError({
@@ -165,7 +165,7 @@ defineError({
     ],
   },
   verification: { tests: ['db.connectivity', 'db.indexes', 'errors.recurrence'], criteria: 'Connectivity and indexes pass; no new timeouts in the observation window.' },
-  docs: ['docs/SOC.md#database'],
+  docs: ['docs/05-technical-reference/SOC.md#database'],
 });
 
 defineError({
@@ -196,7 +196,7 @@ defineError({
     rollback: 'No change is made by these steps.',
   },
   verification: { tests: ['db.connectivity', 'errors.recurrence'], criteria: 'No new occurrences after the change.' },
-  docs: ['docs/SOC.md#database'],
+  docs: ['docs/05-technical-reference/SOC.md#database'],
 });
 
 defineError({
@@ -227,7 +227,7 @@ defineError({
     rollback: 'Remove the added policy from the Admin account.',
   },
   verification: { tests: ['security.authz_denials'], criteria: 'Refusals return to the normal background level.' },
-  docs: ['docs/CONSOLE.md'],
+  docs: ['docs/05-technical-reference/CONSOLE.md'],
 });
 
 defineError({
@@ -258,7 +258,7 @@ defineError({
     rollback: 'No change is made.',
   },
   verification: { tests: ['config.cors', 'errors.recurrence'], criteria: 'No further rejections for this route in the observation window.' },
-  docs: ['docs/SOC.md#authentication'],
+  docs: ['docs/05-technical-reference/SOC.md#authentication'],
 });
 
 defineError({
@@ -289,7 +289,7 @@ defineError({
     rollback: 'Restore the previous CLIENT_URL and restart.',
   },
   verification: { tests: ['config.cors', 'errors.recurrence'], criteria: 'No new blocks from the legitimate origin.' },
-  docs: ['docs/SOC.md#authentication'],
+  docs: ['docs/05-technical-reference/SOC.md#authentication'],
 });
 
 defineError({
@@ -307,7 +307,7 @@ defineError({
   match: (s) => s.httpStatus === 403 && s.dataCode === 'REAUTH_REQUIRED',
   repair: null,
   verification: { tests: [], criteria: 'No action needed.' },
-  docs: ['docs/CONSOLE.md'],
+  docs: ['docs/05-technical-reference/CONSOLE.md'],
 });
 
 defineError({
@@ -452,7 +452,7 @@ defineError({
     rollback: 'No change is made.',
   },
   verification: { tests: ['jobs.heartbeats', 'errors.recurrence'], criteria: 'The job\'s latest run succeeded and no new failures occur.' },
-  docs: ['docs/SOC.md#background-jobs'],
+  docs: ['docs/05-technical-reference/SOC.md#background-jobs'],
 });
 
 defineError({
@@ -525,7 +525,7 @@ const clientDef = (code, title, kind, extra) =>
     affected: ['The page the user was on (see route)'],
     match: (s) => s.source === 'client_web' && s.clientKind === kind,
     verification: { tests: ['errors.recurrence'], criteria: 'No new reports from that page after the fix is deployed.' },
-    docs: ['docs/SOC.md#web-client'],
+    docs: ['docs/05-technical-reference/SOC.md#web-client'],
     ...extra,
   });
 

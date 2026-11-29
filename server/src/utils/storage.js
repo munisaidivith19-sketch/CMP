@@ -6,6 +6,7 @@ import { fileTypeFromBuffer } from 'file-type';
 import { env } from '../config/env.js';
 import { ApiError } from './http.js';
 import StoredFile from '../models/StoredFile.js';
+import { storePrivateDocument } from '../services/privateDocuments.js';
 
 export const UPLOAD_ROOT = path.resolve(process.cwd(), env.uploadDir);
 
@@ -85,6 +86,14 @@ export async function persistFile(file, kind = 'image', { owner } = {}) {
   const mimeType = isPlainText ? 'text/plain' : detected.mime;
   const ext = isPlainText ? 'txt' : detected.ext;
   const meta = { name: safeName(file.originalname), mimeType, size: file.size };
+
+  // Documents (medical certificates, gate-pass and grievance attachments,
+  // study materials) are never public: private storage, opened only through
+  // short-lived signed links (services/privateDocuments.js). Not Cloudinary
+  // either — its URLs are public to anyone who has them.
+  if (kind === 'document') {
+    return storePrivateDocument({ buffer: file.buffer, ext, mimeType, size: file.size, originalName: meta.name, owner });
+  }
 
   if (env.cloudinary.enabled) {
     const cloudinary = await getCloudinary();

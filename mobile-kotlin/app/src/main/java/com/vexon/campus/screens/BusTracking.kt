@@ -61,6 +61,7 @@ import com.vexon.campus.core.LocationRead
 import com.vexon.campus.core.QueryClient
 import com.vexon.campus.core.Realtime
 import com.vexon.campus.core.bool
+import com.vexon.campus.core.boolOrNull
 import com.vexon.campus.core.dbl
 import com.vexon.campus.core.errMsg
 import com.vexon.campus.core.get
@@ -119,6 +120,18 @@ private fun stopOf(s: JsonElement): Journey.Stop = Journey.Stop(
     manual = s["arrivalSource"].str == "manual" || s["departureSource"].str == "manual",
     isCollege = s["isCollege"].bool,
 )
+
+/** "1.1 km away" for a live ETA, "" without a distance. */
+private fun awayText(eta: JsonElement?): String =
+    if (eta["status"].str == "ok") eta["distanceMeters"].dbl?.let { "${if (eta["approximate"].bool) "~" else ""}${Journey.distanceText(it)} away" }.orEmpty() else ""
+
+/** A stop's place in the planned run: "2.2 km from start · 1.1 km from previous · usually 7 min". */
+private fun legText(fromStartM: Double?, fromPrevM: Double?, minutes: Int?, first: Boolean, approximate: Boolean): String? {
+    if (fromStartM == null) return null
+    if (first) return "Start"
+    val a = if (approximate) "~" else ""
+    return "$a${Journey.distanceText(fromStartM)} from start · $a${Journey.distanceText(fromPrevM)} from previous · usually ${Journey.durationText(minutes?.toDouble())}"
+}
 
 private val TRACKING_LABEL = mapOf(BusMath.Tracking.LIVE to ("Live" to Tone.Success), BusMath.Tracking.STALE to ("Position is old" to Tone.Warning), BusMath.Tracking.OFFLINE to ("Tracking offline" to Tone.Neutral))
 
@@ -511,15 +524,22 @@ private fun BusDetail(bus: JsonElement, loc: JsonElement?, d: JsonElement?, trac
         val selStop = eta["stop"].id ?: stopId
         if (d["route"]["stops"].list.isNotEmpty()) {
             Label("Stops")
+            val stats = d["route"]["stats"]
+            val approx = Journey.planApproximate(stats["exact"].boolOrNull, stats["method"].str)
+            if (stats != null) Small("Total ${Journey.planSummary(stats["distanceM"].dbl, stats["minutes"].int, approx)} · ${stats["stops"].list.size} stops", color = C.primary)
             d["route"]["stops"].list.forEach { s ->
                 val seq = s["sequence"].int ?: 0
+                val leg = stats["stops"].list.firstOrNull { it["stopId"].str == s.id }
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { pickStop(s.id.orEmpty()) }.padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Badge("$seq", if (seq in passed) Tone.Neutral else Tone.Primary)
-                    Small(s["name"].str, Modifier.weight(1f), color = if (s.id == selStop) C.primary else if (seq in passed) C.muted else androidx.compose.ui.graphics.Color.Unspecified)
+                    Column(Modifier.weight(1f)) {
+                        Small(s["name"].str, color = if (s.id == selStop) C.primary else if (seq in passed) C.muted else androidx.compose.ui.graphics.Color.Unspecified)
+                        leg?.let { l -> legText(l["fromStartM"].dbl, l["fromPrevM"].dbl, l["minutesFromStart"].int, l["order"].int == 0, approx)?.let { Small(it, color = C.muted) } }
+                    }
                     s["scheduledTime"].text?.let { Small(it, color = C.muted) }
                 }
             }
@@ -543,6 +563,16 @@ private fun JourneyCard(journey: JsonElement, tz: String?, mine: Boolean, select
         Badge(Journey.directionText(journey["direction"].str, assumed), if (assumed) Tone.Warning else Tone.Primary)
         journey["tripStartedAt"].str?.let { Small("Trip started ${Journey.campusTime(it, tz)}", color = C.muted) }
     }
+    val plan = journey["plan"]
+    val planApprox = Journey.planApproximate(plan["exact"].boolOrNull, plan["method"].str)
+    if (plan != null) {
+        Small("Whole trip: ${Journey.planSummary(plan["distanceM"].dbl, plan["minutes"].int, planApprox)} · ${stops.size} stops (usual time)")
+        val last = journey["stops"].list.lastOrNull()
+        val le = last["eta"]
+        if (last["status"].str == "upcoming" && le["status"].str == "ok") {
+            Small("Still to go: ${if (le["approximate"].bool) "~" else ""}${Journey.distanceText(le["distanceMeters"].dbl)} · about ${Journey.durationText(le["minutes"].dbl)} to ${last["name"].str}", color = C.primary)
+        }
+    }
     if (assumed) Small("The direction was not chosen when the trip started, so \u201ctowards college\u201d is assumed. Stops may be in the wrong order until it is corrected.", color = C.muted)
     if (journey["nextStopUncertain"].bool) journey["uncertainReason"].text?.let { Small("$it. The next stop may not be accurate.", color = C.amberText) }
     journey["currentStop"]?.let { c -> Small("At stop now: ${c["name"].str} · arrived ${Journey.campusTime(c["actualArrivalAt"].str, tz)} (recorded)") }
@@ -552,18 +582,20 @@ private fun JourneyCard(journey: JsonElement, tz: String?, mine: Boolean, select
             Small("Next stop", color = C.muted)
             Strong(next["name"].str ?: if (journey["status"].str == "active") "No stops left on this trip" else "—")
             etaOf(next["eta"])?.let { e ->
-                Small(Journey.etaLine(e, tz))
+                Small(Journey.etaLine(e, tz) + awayText(next["eta"]).let { if (it.isEmpty()) "" else " · $it" })
                 Journey.methodText(e.method)?.takeIf { e.ok }?.let { Small("Predicted $it · ${e.confidence} confidence", color = C.muted) }
             }
         }
     }
-    journey["followingStop"]?.let { f -> Small("Then: ${f["name"].str}${etaOf(f["eta"])?.let { " · ${Journey.etaLine(it, tz)}" } ?: ""}") }
+    journey["followingStop"]?.let { f -> Small("Then: ${f["name"].str}${etaOf(f["eta"])?.let { " · ${Journey.etaLine(it, tz)}" } ?: ""}${awayText(f["eta"]).let { if (it.isEmpty()) "" else " · $it" }}") }
     journey["college"]?.let { c ->
         val text = c["actualArrivalAt"].str?.let { "Arrived ${Journey.campusTime(it, tz)} (recorded)" } ?: etaOf(c["eta"])?.let { "Expected ${Journey.etaLine(it, tz)}" } ?: "—"
         Small("College · ${c["name"].str}: $text")
     }
     Label("Stops in travel order")
-    stops.forEach { s ->
+    val rawStops = journey["stops"].list
+    stops.forEachIndexed { i, s ->
+        val raw = rawStops.getOrNull(i)
         Row(
             Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { pickStop(s.stopId) }.padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -572,11 +604,12 @@ private fun JourneyCard(journey: JsonElement, tz: String?, mine: Boolean, select
             Badge("${s.order + 1}", when (s.status) { "upcoming" -> Tone.Primary; "arrived" -> Tone.Success; else -> Tone.Neutral })
             Column(Modifier.weight(1f)) {
                 Small(s.name + if (s.isCollege) " (college)" else "", color = if (s.stopId == selectedStop) C.primary else if (s.status == "departed") C.muted else androidx.compose.ui.graphics.Color.Unspecified)
-                Small(Journey.stopLine(s, tz) + if (s.manual) " · recorded by staff" else "", color = C.muted)
+                Small(Journey.stopLine(s, tz) + (if (s.status == "upcoming") awayText(raw["eta"]).let { if (it.isEmpty()) "" else " · $it" } else "") + if (s.manual) " · recorded by staff" else "", color = C.muted)
+                legText(raw["fromStartM"].dbl, raw["fromPrevM"].dbl, raw["plannedMinutesFromStart"].int, s.order == 0, planApprox)?.let { Small(it, color = C.muted) }
             }
         }
     }
-    Small("Arrival and departure times are recorded by VEXON from the bus\u2019s GPS. \u201cExpected\u201d times are estimates.", color = C.muted)
+    Small("Arrival and departure times are recorded by JNN from the bus\u2019s GPS. \u201cExpected\u201d times are estimates.", color = C.muted)
     val recorded = stops.any { it.actualArrivalAt != null || it.actualDepartureAt != null }
     if (mine && !recorded && journey["status"].str == "active") {
         val other = if (journey["direction"].str == "towards_home") "towards_college" else "towards_home"

@@ -1,7 +1,8 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-// The web portal's stylesheet and fonts: same look as the J.N.N Campus Connect site.
-import '../../client/src/index.css';
+// The Gate Scanner's own console stylesheet (bundled font: no network access).
+import '@fontsource-variable/plus-jakarta-sans';
+import './styles.css';
 import App from './App.jsx';
 import { applyTheme, readTheme } from './lib/theme.js';
 import ErrorBoundary from './ErrorBoundary.jsx';

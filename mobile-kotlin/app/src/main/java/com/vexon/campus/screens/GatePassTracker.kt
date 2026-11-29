@@ -217,7 +217,7 @@ fun GatePassTracker(pass: JsonElement, onOpen: () -> Unit) {
 /** Full brightness while a gate QR is on screen; the phone's own setting comes back afterwards. */
 @Composable
 private fun KeepScreenBright() {
-    val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity ?: return
+    val activity = androidx.activity.compose.LocalActivity.current ?: return
     androidx.compose.runtime.DisposableEffect(activity) {
         val window = activity.window
         val before = window.attributes.screenBrightness

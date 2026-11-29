@@ -6,7 +6,7 @@ import { redactLine } from './sanitize.js';
 /**
  * Runtime monitors: background-job heartbeats, MongoDB connection events,
  * Socket.IO state, request correlation IDs and process-level errors.
- * All state is per API process (see docs/SOC.md — "Limitations").
+ * All state is per API process (see docs/05-technical-reference/SOC.md — "Limitations").
  */
 
 // ── Background jobs ──────────────────────────────────────────────────

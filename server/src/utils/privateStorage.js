@@ -18,22 +18,30 @@ import PrivateFile from '../models/PrivateFile.js';
  * filename never reaches the storage layer.
  */
 export const PRIVATE_ROOT = path.resolve(process.cwd(), env.skillWallet.privateDir);
-const KEY_RE = /^sw\/[0-9a-f-]{36}\.(webp|png|jpg)$/;
+// Two namespaces: `sw/` Skill Wallet files, `doc/` private document uploads
+// (gate-pass, OD/leave and grievance documents — services/privateDocuments.js).
+const EXTENSIONS = {
+  sw: ['webp', 'png', 'jpg'],
+  doc: ['pdf', 'doc', 'docx', 'cfb', 'txt', 'jpg', 'png', 'webp', 'gif'],
+};
+const KEY_RE = /^(?:sw\/[0-9a-f-]{36}\.(?:webp|png|jpg)|doc\/[0-9a-f-]{36}\.(?:pdf|doc|docx|cfb|txt|jpg|png|webp|gif))$/;
 
-const diskPath = (key) => path.join(PRIVATE_ROOT, key.slice(3));
+// Skill Wallet files stay where they always were (directly under PRIVATE_ROOT).
+const diskPath = (key) => (key.startsWith('doc/') ? path.join(PRIVATE_ROOT, key) : path.join(PRIVATE_ROOT, key.slice(3)));
 export const isValidKey = (key) => typeof key === 'string' && KEY_RE.test(key);
 const backend = () => env.skillWallet.privateStorage;
 
 /** Store bytes under a new generated key. Returns the key. */
-export async function putPrivate(buffer, ext, mimeType) {
-  if (!['webp', 'png', 'jpg'].includes(ext)) throw new Error('Unsupported private file extension');
-  const key = `sw/${crypto.randomUUID()}.${ext}`;
+export async function putPrivate(buffer, ext, mimeType, { prefix = 'sw', id = crypto.randomUUID() } = {}) {
+  if (!EXTENSIONS[prefix]?.includes(ext)) throw new Error('Unsupported private file extension');
+  const key = `${prefix}/${id}.${ext}`;
+  if (!isValidKey(key)) throw new Error('Invalid private file key');
   if (backend() === 'db') {
     await PrivateFile.create({ key, mimeType, data: buffer });
     return key;
   }
-  await fs.mkdir(PRIVATE_ROOT, { recursive: true });
   const final = diskPath(key);
+  await fs.mkdir(path.dirname(final), { recursive: true });
   const tmp = `${final}.${crypto.randomBytes(6).toString('hex')}.part`;
   try {
     await fs.writeFile(tmp, buffer, { mode: 0o600 });

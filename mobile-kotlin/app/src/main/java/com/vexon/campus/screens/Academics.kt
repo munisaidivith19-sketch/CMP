@@ -403,6 +403,7 @@ private fun KeyValue(label: String, value: String) {
 
 private fun todayKey() = LocalDate.now().toString()
 private fun yesterdayKey() = LocalDate.now().minusDays(1).toString()
+private fun twoDaysAgoKey() = LocalDate.now().minusDays(2).toString()
 
 private data class StatusOpt(val value: String, val label: String, val icon: ImageVector, val color: Color)
 
@@ -458,6 +459,7 @@ private fun MarkClass(preset: MarkPreset? = null, onPresetUsed: () -> Unit = {})
     }
     val subjects = Api.subjects(scope)
     val now = Api.currentClass()
+    val dayWise = Api.attendanceFlow().data["current"].str == "day"
     var subjectId by rememberSaveable { mutableStateOf("") }
     var section by rememberSaveable { mutableStateOf("") }
     var period by rememberSaveable { mutableStateOf("") }
@@ -511,8 +513,10 @@ private fun MarkClass(preset: MarkPreset? = null, onPresetUsed: () -> Unit = {})
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Today", date == todayKey()) { date = todayKey() }
             Chip("Yesterday", date == yesterdayKey()) { date = yesterdayKey() }
+            // Day-wise: the HOD can still edit two days back until 3:00 PM.
+            if (dayWise) Chip("2 days ago", date == twoDaysAgoKey()) { date = twoDaysAgoKey() }
             // A class opened from History keeps its own date.
-            if (date != todayKey() && date != yesterdayKey()) Chip(Fmt.classDay(date), true) {}
+            if (date != todayKey() && date != yesterdayKey() && !(dayWise && date == twoDaysAgoKey())) Chip(Fmt.classDay(date), true) {}
         }
     }
 
@@ -532,7 +536,11 @@ private val PERIOD_LABEL = mapOf("ACTIVE" to "In progress", "UPCOMING" to "Upcom
 private fun FacultyMarkClass() {
     val periods = Api.myPeriods(pollMs = 30_000)
     var slotId by rememberSaveable { mutableStateOf("") }
+    // "" = today; a day-wise correction of yesterday carries that date.
+    var slotDate by rememberSaveable { mutableStateOf("") }
     val list = periods.data["periods"].list
+    val dayWise = periods.data["flow"].str == "day"
+    val previous = periods.data["previousDay"]
     // Open the period that is running now, if there is one.
     LaunchedEffect(list) {
         if (slotId.isEmpty()) list.firstOrNull { it["status"].str == "ACTIVE" && it["holiday"] == null && it["examBlocked"] == null }
@@ -550,19 +558,42 @@ private fun FacultyMarkClass() {
                     p["examBlocked"] != null -> "Exam"
                     p["coveredBy"] != null -> "Covered by ${p["coveredBy"]["name"].str ?: "a substitute"}"
                     p["cover"]["kind"].str == "not_conducted" -> "Not conducted"
+                    // Day-wise: other periods are filled from the morning period, correctable from 3 PM.
+                    p["dayWise"] != null && p["dayWise"]["canEdit"].bool && !p["dayWise"]["isMorning"].bool -> "Correct"
+                    p["dayWise"] != null && !p["dayWise"]["isMorning"].bool -> if (p["marked"].bool) "From morning" else "Waits for morning"
                     p["marked"].bool -> "Marked"
                     else -> PERIOD_LABEL[p["status"].str] ?: ""
-                } + (if (p["substituteFor"] != null) " · substitute" else "")
+                } + (if (p["substituteFor"] != null) " · substitute" else "") + (if (p["dayWise"]["isMorning"].bool) " · morning" else "")
                 Chip(
                     "P${p["period"].str ?: ""} · ${p["subject"]["code"].str ?: ""}${p["section"].text?.let { " · $it" } ?: ""} · ${Fmt.to12h(p["startTime"])} · $state",
-                    slotId == p["slotId"].str,
-                ) { slotId = p["slotId"].str.orEmpty() }
+                    slotId == p["slotId"].str && slotDate.isEmpty(),
+                ) { slotId = p["slotId"].str.orEmpty(); slotDate = "" }
             }
         }
     }
-    Small("Attendance opens when the period starts and closes when it ends.", color = C.muted)
-    val roster = Api.roster(mapOf("slotId" to slotId), skip = slotId.isEmpty())
-    RosterPanel(roster, slotId.isNotEmpty(), "Choose one of today's periods to load your students.") { listOf("slotId" to slotId) }
+    // Day-wise: yesterday's periods stay correctable until 3:00 PM today.
+    val past = previous["periods"].list
+    if (past.isNotEmpty()) {
+        SectionTitle("Correct yesterday · until ${Fmt.to12h(previous["editUntil"])} today")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            past.forEach { p ->
+                val canEdit = p["dayWise"]["canEdit"].bool
+                Chip(
+                    "P${p["period"].str ?: ""} · ${p["subject"]["code"].str ?: ""}${p["section"].text?.let { " · $it" } ?: ""} · ${if (canEdit) "Correct" else if (p["holiday"] != null) "Holiday" else "Closed"}",
+                    slotId == p["slotId"].str && slotDate == previous["date"].str,
+                ) { slotId = p["slotId"].str.orEmpty(); slotDate = previous["date"].str.orEmpty() }
+            }
+        }
+    }
+    Small(
+        if (dayWise) "Day-wise attendance: the first period of the day is taken while it runs and copied to every period. You can correct your own period from 3:00 PM today until 3:00 PM tomorrow."
+        else "Attendance opens when the period starts and closes when it ends.",
+        color = C.muted,
+    )
+    val roster = Api.roster(mapOf("slotId" to slotId, "date" to slotDate.ifEmpty { null }), skip = slotId.isEmpty())
+    RosterPanel(roster, slotId.isNotEmpty(), "Choose one of today's periods to load your students.") {
+        listOf("slotId" to slotId, "date" to (slotDate.ifEmpty { null } ?: Omit))
+    }
 }
 
 /**
@@ -599,7 +630,9 @@ private fun RosterPanel(roster: Query, ready: Boolean, emptyHint: String, classF
                 (if ((a["reverted"].int ?: 0) > 0) ", ${a["reverted"].str} withdrawn" else "") +
                 (if (conflicts > 0) "\n$conflicts existing record(s) were left unchanged for review." else "")
         } ?: ""
-        Dialogs.alert("Attendance saved", "${res["message"].str ?: ""}\n$present present · $absent absent$autoText")
+        val copied = res["dayWise"]["periods"].int ?: 0
+        val copiedText = if (copied > 0) "\n\nCopied to $copied more period(s) today (day-wise attendance)." else ""
+        Dialogs.alert("Attendance saved", "${res["message"].str ?: ""}\n$present present · $absent absent$autoText$copiedText")
     }
 
     when {
@@ -615,6 +648,17 @@ private fun RosterPanel(roster: Query, ready: Boolean, emptyHint: String, classF
                 Small(Fmt.classDay(r["date"], "EEEE, dd MMM") + if (r["alreadyMarked"].bool) " · marked by ${r["markedBy"]["name"].text ?: "staff"}" else "")
             }
             if (r["holiday"] != null) HolidayCard(r["holiday"]) else if (!editable) LockNote(r["lockedReason"].str)
+            val dw = r["dayWise"]
+            if (dw != null && r["holiday"] == null) {
+                Small(
+                    when {
+                        dw["isMorning"].bool -> "Day-wise attendance: this is the morning period. Saving it copies each student's status to every other period of this class today (periods already corrected are kept)."
+                        (dw["copiedCount"].int ?: 0) > 0 -> "Day-wise attendance: ${dw["copiedCount"].str} mark(s) were copied from the morning period (P${dw["morningPeriod"].str ?: "1"}). Saving makes them this period's own marks."
+                        else -> "Day-wise attendance: this period is filled from the morning period (P${dw["morningPeriod"].str ?: "1"})."
+                    },
+                    Wide, C.primary,
+                )
+            }
             val trigger = r["examTrigger"]
             if (editable && trigger != null && trigger !is kotlinx.serialization.json.JsonNull) {
                 Small(
@@ -790,6 +834,8 @@ private fun StaffAttendance(route: Route?) {
         add(Opt("corrections", "Corrections", pendingCorrections()))
         if (role in setOf("faculty", "hod") + ACADEMIC_OVERSIGHT) add(Opt("reports", "Reports"))
         if (role in setOf("admin", "hod")) add(Opt("faculty", "Faculty"))
+        // The Principal chooses period-wise or day-wise attendance for the college.
+        if (role == "principal") add(Opt("flow", "Attendance Flow"))
     }
     // Notification links open a tab directly, e.g. /attendance?tab=corrections.
     val requested = route?.q("tab")?.let { if (it == "our") "overview" else it }
@@ -812,8 +858,69 @@ private fun StaffAttendance(route: Route?) {
             "corrections" -> CorrectionsTab()
             "faculty" -> FacultyMarking()
             "reports" -> AttendanceReports()
+            "flow" -> AttendanceFlowTab()
         }
         Small("Attendance % is always total present periods ÷ total conducted periods.", color = C.muted)
+    }
+}
+
+/**
+ * Principal: the college-wide attendance flow. Period-wise = each period taken
+ * by its own faculty; day-wise = the first period copied to the whole day.
+ * A change starts on the next class day (the server enforces this).
+ */
+@Composable
+private fun AttendanceFlowTab() {
+    val q = Api.attendanceFlow()
+    val save = rememberMutation()
+    val d = q.data
+    when {
+        d == null && q.error != null -> ErrorState(q.error) { q.refetch() }
+        d == null -> Loading()
+        else -> {
+            val current = d["current"].str ?: "period"
+            val upcoming = d["upcoming"]
+            val next = upcoming["flow"].str ?: current
+            fun label(f: String?) = if (f == "day") "Day-wise" else "Period-wise"
+            Card(Wide, gap = 6.dp) {
+                H3("Attendance Flow")
+                Small("How attendance is taken across the whole college. A change starts on the next class day.", color = C.muted)
+                Strong("Today: ${label(current)}")
+                if (upcoming != null) Small("From ${Fmt.classDay(upcoming["from"], "EEE, dd MMM")}: ${label(upcoming["flow"].str)}", color = C.primary)
+            }
+            listOf(
+                Triple("period", "Period-wise", "Every period is taken by its own faculty while the period runs. HOD edits today only."),
+                Triple("day", "Day-wise", "The first period held each day is taken in the morning and copied to every period. Faculty correct their own period from 3:00 PM until 3:00 PM the next day; the HOD on the day and for 48 hours from 3:00 PM. Corrected periods are never overwritten."),
+            ).forEach { (value, title, text) ->
+                Card(Wide, gap = 8.dp) {
+                    Strong(title + if (current == value) " · in use today" else "")
+                    Small(text)
+                    Button(
+                        if (next == value) (if (upcoming != null && next == value) "Starts next class day" else "Selected") else "Use ${title.lowercase()}",
+                        {
+                            Dialogs.confirm("Switch to ${title.lowercase()} attendance?", "It starts on the next class day. Faculty, HODs and admins are notified. Today's attendance is not affected.", "Confirm") {
+                                save.launch(onError = { Dialogs.alert("Could not change", errMsg(it)) }) {
+                                    Api.setAttendanceFlow(value)
+                                    q.refetch()
+                                }
+                            }
+                        },
+                        Wide,
+                        enabled = next != value,
+                        small = true,
+                    )
+                }
+            }
+            val history = d["history"].list
+            if (history.isNotEmpty()) {
+                SectionTitle("Change history")
+                Card(Wide, gap = 6.dp) {
+                    history.forEach { h ->
+                        Small("${label(h["flow"].str)} from ${Fmt.classDay(h["from"], "EEE, dd MMM yyyy")} · ${h["setBy"]["name"].text ?: "Principal"}")
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -14,7 +14,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * End-to-end encrypted chat on this phone (docs/chat-e2e.md). The device's
+ * End-to-end encrypted chat on this phone (docs/05-technical-reference/chat-e2e.md). The device's
  * private key is kept in [SecureStore] (encrypted with a hardware-backed
  * Keystore key) and never leaves the phone; the server only sees ciphertext.
  */
@@ -80,7 +80,7 @@ object E2e {
     private fun envId(env: JsonElement) = "${env["epk"].str}|${env["iv"].str}"
 
     // ── Sending ─────────────────────────────────────────────────────
-    private suspend fun keys(conversationId: String) = Http.request("GET", "/chat/conversations/$conversationId/e2e-keys")
+    private suspend fun keys(conversationId: String) = Http.request("GET", "/chat/conversations/${oid(conversationId)}/e2e-keys")
 
     /** Whether messages in this conversation will be end-to-end encrypted (every participant has a device). */
     suspend fun isOn(conversationId: String): Boolean = runCatching { ensureDevice(); keys(conversationId)["complete"].bool }.getOrDefault(false)

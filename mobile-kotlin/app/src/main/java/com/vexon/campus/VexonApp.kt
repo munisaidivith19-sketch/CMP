@@ -9,6 +9,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.vexon.campus.core.Auth
+import com.vexon.campus.core.CrashReporter
 import com.vexon.campus.core.Http
 import com.vexon.campus.core.QueryClient
 import com.vexon.campus.core.Realtime
@@ -19,6 +20,7 @@ class VexonApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         instance = this
         SecureStore.init(this)
+        CrashReporter.init(this)
 
         // RTK Query's refetchOnFocus: on Android the app "focuses" when it returns to
         // the foreground — reconnect the socket and refetch what is on screen.

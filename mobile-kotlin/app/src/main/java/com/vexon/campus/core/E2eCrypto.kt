@@ -21,9 +21,9 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * End-to-end encryption for chat, protocol v1 (docs/chat-e2e.md) — the same
+ * End-to-end encryption for chat, protocol v1 (docs/05-technical-reference/chat-e2e.md) — the same
  * bytes as the web app's services/e2eCrypto.js. Pure JVM crypto, so it is unit
- * tested against the shared vector (docs/chat-e2e-vector.json).
+ * tested against the shared vector (docs/05-technical-reference/chat-e2e-vector.json).
  */
 object E2eCrypto {
     const val VERSION = 1

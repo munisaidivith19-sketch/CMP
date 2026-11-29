@@ -806,10 +806,6 @@ fun ChatListScreen() {
     val presence = remember { mutableStateMapOf<String, Boolean>() }
     val typing = remember { mutableStateMapOf<String, Boolean>() }
     val q = Api.conversations(if (search.isNotEmpty()) mapOf("search" to search) else null)
-    // Faculty / HOD see their own pending or rejected group requests; the admin
-    // and the principal see what waits for their approval.
-    val reviewer = me.role in setOf("admin", "principal")
-    val requests = Api.groupRequests(skip = me.role !in setOf("admin", "principal", "hod", "faculty")).data.list
 
     SocketEvent("presence:update") { a -> a.firstOrNull()?.let { p -> p["userId"].str?.let { presence[it] = p["online"].bool } } }
     SocketEvent("chat:typing") { a -> a.firstOrNull()?.let { p -> p["conversationId"].str?.let { typing[it] = p["isTyping"].bool } } }
@@ -827,39 +823,6 @@ fun ChatListScreen() {
         },
         gap = 0.dp,
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 30.dp),
-        listHeader = {
-            if (search.isEmpty() && requests.isNotEmpty()) item {
-                if (reviewer) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(20.dp)).background(C.warningSoft)
-                            .clickable { Nav.push("/admin/chat-requests") }.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(Icons.Rounded.Shield, null, Modifier.size(22.dp), tint = C.amberText)
-                        Strong("${requests.size} group request${if (requests.size == 1) "" else "s"} to review", Modifier.weight(1f), C.amberText)
-                    }
-                } else {
-                    Column(Modifier.padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        requests.forEach { r ->
-                            val pending = r["status"].str == "pending"
-                            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Box(Modifier.size(48.dp).clip(RoundedCornerShape(17.dp)).background(C.glass(0.7f)), contentAlignment = Alignment.Center) {
-                                    Icon(if (pending) Icons.Rounded.HourglassTop else Icons.Rounded.Cancel, null, Modifier.size(22.dp), tint = if (pending) C.warning else C.danger)
-                                }
-                                Column(Modifier.weight(1f)) {
-                                    Strong(r["name"].str, maxLines = 1)
-                                    Small(
-                                        if (pending) "Waiting for ${if (me.role == "hod") "principal" else "admin"} approval"
-                                        else "Not approved${r["rejectReason"].text?.let { " — $it" } ?: ""}",
-                                        color = if (pending) C.amberText else C.danger, maxLines = 1,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
     ) { c ->
         val d = describeConversation(c, me)
         val online = d.other?.let { other -> presence[other.id] ?: other["online"].bool } ?: false
@@ -923,7 +886,6 @@ private val CAMPUS_ITEMS = listOf(
 
 private val ADMIN_ITEMS = listOf(
     CampusItem("/admin/create-user", "Create login", "Students, faculty, HOD", Icons.Rounded.PersonAdd, Grad.primary),
-    CampusItem("/admin/chat-requests", "Group requests", "Approve class groups", Icons.Rounded.Groups, Grad.rose),
 )
 
 // Security only deals with gate passes and lost & found — the rest of campus life doesn't apply to them.
@@ -943,8 +905,6 @@ fun CampusScreen() {
     val role = me.role
     val staff = role !in STUDENT_ROLES
     var items = (if (role == "admin") ADMIN_ITEMS else emptyList()) +
-        // The principal approves the chat groups HODs ask to create.
-        (if (role == "principal") ADMIN_ITEMS.filter { it.href == "/admin/chat-requests" } else emptyList()) +
         (if (isClassInCharge(me)) listOf(CLASS_ITEM) else emptyList()) + CAMPUS_ITEMS.filter {
         (role != "security" || it.href !in HIDDEN_FOR_SECURITY) &&
             (role !in setOf("warden", "security") || it.href !in HIDDEN_FOR_NO_TIMETABLE) &&

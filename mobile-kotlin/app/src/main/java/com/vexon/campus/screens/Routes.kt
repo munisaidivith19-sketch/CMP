@@ -43,7 +43,6 @@ fun RouteContent(route: Route) {
         route.path == "/settings/security" -> SecuritySettingsScreen()
         route.path == "/settings/notifications" -> NotificationSettingsScreen()
         route.path == "/admin/create-user" -> CreateUserScreen()
-        route.path == "/admin/chat-requests" -> ChatRequestsScreen()
         route.path == "/lost-found" -> LostFoundScreen()
         route.path == "/lost-found/new" -> ReportItemScreen()
         s.size == 2 && s[0] == "lost-found" -> LostFoundItemScreen(s[1])

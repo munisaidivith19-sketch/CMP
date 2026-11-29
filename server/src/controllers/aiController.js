@@ -1,4 +1,5 @@
 import { asyncHandler } from '../utils/http.js';
+import { signLinksInJson } from '../services/privateDocuments.js';
 import * as assistant from '../services/ai/studyAssistantService.js';
 
 /**
@@ -44,7 +45,8 @@ export const chat = asyncHandler(async (req, res) => {
       res.flushHeaders();
       open = true;
     }
-    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    // Study-material links in sources are private documents: signed for this viewer.
+    res.write(`event: ${event}\ndata: ${signLinksInJson(JSON.stringify(data), req.user?._id)}\n\n`);
     res.flush?.(); // compression middleware buffers otherwise
   };
 

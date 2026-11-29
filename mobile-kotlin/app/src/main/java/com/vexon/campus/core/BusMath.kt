@@ -117,7 +117,7 @@ object BusMath {
         MyLocation.INVALID ->
             if ((read as? LocationRead.Ok)?.fix?.mocked == true) "A mock-location app is active, so your real position cannot be shown. Turn it off and try again."
             else "Your phone returned a location that is not valid, so it was not shown. Tap My location to try again."
-        MyLocation.PERMISSION_DENIED -> "Location permission denied. Allow location for VEXON in Settings, then tap My location again."
+        MyLocation.PERMISSION_DENIED -> "Location permission denied. Allow location for JNN in Settings, then tap My location again."
         MyLocation.TIMEOUT ->
             if (read == LocationRead.Stale) "Your phone only returned an old location reading, so it was not used. Tap My location to try again."
             else "No GPS fix yet. Go outdoors or near a window and tap My location again."
@@ -169,7 +169,7 @@ object BusMath {
         )
 
     const val APPROXIMATE_PERMISSION =
-        "VEXON has only APPROXIMATE location, which can be off by a kilometre or more. Tap \"Use precise location\" and choose Precise to see exactly where you are."
+        "JNN has only APPROXIMATE location, which can be off by a kilometre or more. Tap \"Use precise location\" and choose Precise to see exactly where you are."
 
     /**
      * Points that frame the whole accuracy area (at least [minMeters]) — street

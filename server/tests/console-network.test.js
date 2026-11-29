@@ -134,3 +134,19 @@ test('with a proxy trusted, a header claiming localhost over a remote connection
     else process.env.TRUST_PROXY = saved;
   }
 });
+
+test('no proxy trusted: a request relayed to localhost by a tunnel or proxy on the server is refused', () => {
+  const saved = process.env.TRUST_PROXY;
+  process.env.TRUST_PROXY = '0';
+  try {
+    env.consoleAllowedNetworks = DEFAULT;
+    const at = (headers) => net.consoleNetworkAllowed({ remoteAddress: '127.0.0.1', headers });
+    assert.equal(at({}), true, 'a browser on the server itself');
+    for (const h of ['x-forwarded-for', 'forwarded', 'x-real-ip', 'cf-connecting-ip', 'true-client-ip', 'x-client-ip', 'x-forwarded-host']) {
+      assert.equal(at({ [h]: h === 'x-forwarded-host' ? 'tech.jnn.edu.in' : '203.0.113.9' }), false, h);
+    }
+  } finally {
+    if (saved === undefined) delete process.env.TRUST_PROXY;
+    else process.env.TRUST_PROXY = saved;
+  }
+});

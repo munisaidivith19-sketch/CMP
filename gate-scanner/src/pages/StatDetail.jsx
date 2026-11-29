@@ -97,7 +97,7 @@ export default function StatDetail({ kind, population, onClose }) {
           ) : rows.length === 0 ? (
             <p className="text-sm muted">{spec.empty}</p>
           ) : (
-            <ul className="divide-y divide-white/60 dark:divide-white/10">
+            <ul className="divide-y divide-line">
               {rows.map((r) => (
                 <li key={r.id || `${r.passRef}-${r.student?._id}`} className="flex items-center gap-3 py-2.5">
                   <Initials name={r.student?.name} className="h-10 w-10 text-sm" />

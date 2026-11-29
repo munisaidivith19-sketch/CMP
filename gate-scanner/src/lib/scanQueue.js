@@ -17,7 +17,7 @@ import { newScanId } from './scanId.js';
 import { describePayload } from './payload.js';
 
 export const DEDUPE_WINDOW_MS = 2500;
-export const MAX_CONCURRENT = 4;
+export const MAX_CONCURRENT = 8;
 export const SETTLE_DELAYS_MS = [1000, 2000, 4000, 8000, 15000, 30000];
 const KEEP_JOBS = 60;
 

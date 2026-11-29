@@ -120,8 +120,8 @@ import java.time.LocalDate
 
 private val GROUP_SCOPE = mapOf(
     "admin" to "Add anyone on campus.",
-    "hod" to "Sent to the principal for approval, with your reason.",
-    "faculty" to "Add students of your sections. An admin approves the group before it goes live.",
+    "hod" to "Goes live as soon as you create it — no principal approval needed.",
+    "faculty" to "Add students of your sections. The group goes live as soon as you create it.",
 )
 /** Who a private chat can reach — the server enforces exactly this. */
 private val PRIVATE_SCOPE = mapOf(
@@ -204,15 +204,12 @@ fun NewChatScreen() {
     fun createGroup() = create.launch(onError = { Dialogs.alert("Could not create group", errMsg(it)) }) {
         val conv = Api.createConversation(jsonOf(
             "type" to "group", "name" to name.trim(), "participantIds" to picked.map { it.id },
-            "category" to (if (isHod) category else Omit), "reason" to (if (isHod) reason.trim() else Omit),
+            "category" to (if (isHod) category else Omit), "reason" to (if (isHod && reason.isNotBlank()) reason.trim() else Omit),
         ))
-        if (conv["pending"].bool) {
-            Dialogs.alert("Request sent", "Your group goes live as soon as ${if (isHod) "the principal" else "an admin"} approves it. You’ll get a notification.")
-            Nav.back()
-        } else Nav.replace("/chat/${conv.id}")
+        Nav.replace("/chat/${conv.id}") // HOD and faculty groups go live at once — no approval step
     }
 
-    val ready = picked.isNotEmpty() && name.trim().length >= 2 && (!isHod || reason.trim().length >= 5)
+    val ready = picked.isNotEmpty() && name.trim().length >= 2
 
     Screen(scroll = false) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -232,7 +229,7 @@ fun NewChatScreen() {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         GROUP_CATEGORIES.forEach { (v, l) -> Chip(l, category == v) { pickCategory(v) } }
                     }
-                    Input(reason, { reason = it }, placeholder = "Reason for the principal", maxLength = 500, multiline = true, minLines = 2)
+                    Input(reason, { reason = it }, placeholder = "Description / purpose (optional)", maxLength = 500, multiline = true, minLines = 2)
                     if (category != "faculty") {
                         val years = filters.data["years"].list.mapNotNull { it.int }.ifEmpty { listOf(1, 2, 3, 4) }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -252,8 +249,8 @@ fun NewChatScreen() {
                     maxLines = 2,
                 )
                 Button(
-                    if (isHod) "Send request to Principal" else if (me.role == "faculty") "Request group" else "Create group", ::createGroup, Wide,
-                    icon = if (isHod) Icons.AutoMirrored.Rounded.Send else Icons.Rounded.Groups, loading = create.isLoading, enabled = ready,
+                    "Create group", ::createGroup, Wide,
+                    icon = Icons.Rounded.Groups, loading = create.isLoading, enabled = ready,
                 )
             }
             if (!(hodBuilder && category == "academic")) {

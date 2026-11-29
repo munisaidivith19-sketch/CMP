@@ -19,6 +19,7 @@ import { clientErrorLimiter, aiHourLimiter, aiMinuteLimiter, authLimiter, loginL
 import { ApiError } from '../utils/http.js';
 import { realtimeChanges } from '../middleware/realtime.js';
 import { upload } from '../utils/storage.js';
+import { checkPrivateDocumentRefs, signPrivateDocumentLinks } from '../services/privateDocuments.js';
 import {
   ANNOUNCEMENT_PRIORITIES,
   AUDIENCE_SCOPES,
@@ -326,6 +327,9 @@ router.use('/skill-wallet', skillWalletPublicRouter);
 
 // Everything below requires a signed-in user.
 router.use(protect);
+// Private documents: responses carry links signed for this user; request
+// bodies may only refer to the caller's own uploads or links issued to them.
+router.use(signPrivateDocumentLinks, checkPrivateDocumentRefs);
 // A Windows Gate Scanner session reaches the gate-scanner endpoints only.
 router.use(gateDesktopScope);
 // Maintenance / lockdown / recovery: only IT support continues.
@@ -1141,7 +1145,7 @@ router.get(
   chat.groupClassStudents
 );
 router.get('/chat/conversations/:id', idParam('id'), chat.getConversation);
-// End-to-end encrypted chat: this device's public key, and a conversation's keys (docs/chat-e2e.md).
+// End-to-end encrypted chat: this device's public key, and a conversation's keys (docs/05-technical-reference/chat-e2e.md).
 router.post(
   '/chat/e2e/devices',
   writeLimiter,

@@ -3,6 +3,7 @@ import path from 'node:path';
 import StudyMaterial from '../../models/StudyMaterial.js';
 import StudyMaterialChunk from '../../models/StudyMaterialChunk.js';
 import { UPLOAD_ROOT, readStoredFile } from '../../utils/storage.js';
+import { PRIVATE_PREFIX, readPrivateDocument } from '../privateDocuments.js';
 
 /**
  * RAG ingestion for the existing Study Materials module:
@@ -25,6 +26,10 @@ const inFlight = new Map();
 
 async function readFileBuffer(url) {
   if (typeof url !== 'string') return null;
+  if (url.startsWith(PRIVATE_PREFIX)) {
+    // Stored references are bare; tolerate a signed one all the same.
+    return readPrivateDocument(url.slice(PRIVATE_PREFIX.length).split('?')[0]);
+  }
   if (url.startsWith('/uploads/')) {
     const full = path.resolve(UPLOAD_ROOT, path.basename(url));
     if (!full.startsWith(UPLOAD_ROOT)) return null;

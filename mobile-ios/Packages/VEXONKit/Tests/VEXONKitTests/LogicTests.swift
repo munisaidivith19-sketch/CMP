@@ -155,6 +155,17 @@ struct FeatureAccessTests {
         #expect(f.contains(.attendance) && f.contains(.busTracking) && f.contains(.complaints) && f.contains(.chat))
     }
 
+    @Test("Attendance: students, markers and the Principal; other staff do not")
+    func attendanceAccess() {
+        for role in [Role.student, .clubAdmin, .faculty, .hod, .admin, .principal] {
+            #expect(FeatureAccess.allows(.attendance, for: role), "\(role)")
+        }
+        for role in [Role.dean, .chairman, .warden, .security, .alumni, .coe, .office, .transport] {
+            #expect(!FeatureAccess.allows(.attendance, for: role), "\(role)")
+        }
+        #expect(!FeatureAccess.attendanceMarkers.contains(.principal), "the Principal sets the flow, never marks")
+    }
+
     @Test("Confined roles only see their own module (mirrors coeGuard.js)")
     func confined() {
         #expect(FeatureAccess.features(for: .transport) == [.busTracking, .notifications, .profile])

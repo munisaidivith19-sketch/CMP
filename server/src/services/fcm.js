@@ -95,7 +95,10 @@ export async function sendToToken(token, data, { priority = 'normal', ttlSeconds
       if (res.ok) return 'sent';
       const err = await res.json().catch(() => ({}));
       const code = err?.error?.details?.find?.((d) => d.errorCode)?.errorCode || err?.error?.status;
-      if (res.status === 404 || code === 'UNREGISTERED' || (res.status === 400 && code === 'INVALID_ARGUMENT')) return 'invalid';
+      // UNREGISTERED: app uninstalled / token expired. SENDER_ID_MISMATCH: the token
+      // belongs to another Firebase project (e.g. issued before the move to a new
+      // project). Neither token can ever work again with this key.
+      if (res.status === 404 || code === 'UNREGISTERED' || code === 'SENDER_ID_MISMATCH' || (res.status === 400 && code === 'INVALID_ARGUMENT')) return 'invalid';
       if (res.status === 401) access = { token: null, exp: 0 };
       if (res.status !== 429 && res.status < 500 && res.status !== 401) return 'failed';
     } catch {

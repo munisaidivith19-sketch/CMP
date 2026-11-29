@@ -13,14 +13,14 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.File
 
-/** End-to-end chat encryption (docs/chat-e2e.md): same bytes as the web app. */
+/** End-to-end chat encryption (docs/05-technical-reference/chat-e2e.md): same bytes as the web app. */
 class E2eCryptoTest {
     private val conv = "6650a1b2c3d4e5f601234567"
 
     @Test
     fun readsTheSharedVectorFromTheNodeImplementation() {
         // Unit tests run in the app module directory; the vector lives in the repo's docs/.
-        val file = listOf("../../docs/chat-e2e-vector.json", "../docs/chat-e2e-vector.json").map(::File).first { it.exists() }
+        val file = listOf("../../docs/05-technical-reference/chat-e2e-vector.json", "../docs/05-technical-reference/chat-e2e-vector.json").map(::File).first { it.exists() }
         val v = parseJson(file.readText())!!
         val text = E2eCrypto.decrypt(v["conversationId"].str!!, v["envelope"]!!, v["deviceId"].str!!, v["devicePrivatePkcs8"].str!!)
         assertEquals(v["text"].str, text)

@@ -168,23 +168,38 @@ private fun Pill(text: String, size: Int = 18, weight: FontWeight = FontWeight.B
  * same backend verification used for a manually typed code.
  */
 @Composable
-fun QrScanner(open: Boolean, onClose: () -> Unit, onScanned: (String) -> Unit, title: String = "Scan gate pass QR") {
+fun QrScanner(
+    open: Boolean,
+    onClose: () -> Unit,
+    onScanned: (String) -> Unit,
+    title: String = "Scan gate pass QR",
+    continuous: Boolean = false,
+    flash: String? = null,
+    overlay: @Composable () -> Unit = {},
+) {
     if (!open) return
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        ScannerBody(onClose, onScanned, title)
+        ScannerBody(onClose, onScanned, title, continuous, flash, overlay)
     }
 }
 
 @Composable
-private fun ScannerBody(onClose: () -> Unit, onScanned: (String) -> Unit, title: String) {
+private fun ScannerBody(onClose: () -> Unit, onScanned: (String) -> Unit, title: String, continuous: Boolean, flash: String?, overlay: @Composable () -> Unit) {
     val context = LocalContext.current
     fun granted() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     var permission by remember { mutableStateOf(if (granted()) "granted" else "undetermined") }
     var scanning by remember { mutableStateOf(true) }
-    val gate = remember {
-        GateQr.ScanGate { value ->
-            scanning = false // stop the preview immediately — one scan, one backend request
-            onScanned(value)
+    val latest = androidx.compose.runtime.rememberUpdatedState(onScanned)
+    val handle: (String) -> Unit = remember(continuous) {
+        if (continuous) {
+            val g = GateQr.RepeatGate { value -> latest.value(value) } // camera stays on: every new QR is sent
+            ({ v: String -> g.handle(v); Unit })
+        } else {
+            val g = GateQr.ScanGate { value ->
+                scanning = false // stop the preview immediately — one scan, one backend request
+                latest.value(value)
+            }
+            ({ v: String -> g.handle(v); Unit })
         }
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -199,7 +214,9 @@ private fun ScannerBody(onClose: () -> Unit, onScanned: (String) -> Unit, title:
     LaunchedEffect(Unit) { if (permission == "undetermined") launcher.launch(Manifest.permission.CAMERA) }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (permission == "granted" && scanning) CameraPreview(onCode = { gate.handle(it) }, onError = { scanning = false })
+        if (permission == "granted" && scanning) CameraPreview(onCode = { handle(it) }, onError = { scanning = false })
+        val ring = when (flash) { "success" -> Color(0xFF10B981); "duplicate" -> Color(0xFFF59E0B); "rejected", "failed" -> Color(0xFFF43F5E); else -> null }
+        if (ring != null) Box(Modifier.fillMaxSize().border(10.dp, ring))
 
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             when (permission) {
@@ -212,8 +229,9 @@ private fun ScannerBody(onClose: () -> Unit, onScanned: (String) -> Unit, title:
                             drawRoundRect(Color.White, o, Size(l, l), r, style = Stroke(w))
                         }
                     }
-                    Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp)) { Pill("Align the QR code inside the frame", 14, FontWeight.SemiBold) }
-                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 16.dp)) {
+                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Pill(if (continuous) "Fast scan on — show QR codes one after another" else "Align the QR code inside the frame", 14, FontWeight.SemiBold)
+                        overlay()
                         Button("Close", onClose, Modifier.fillMaxWidth(), variant = Variant.Outline)
                     }
                 } else Notice("Camera unavailable", "The camera could not be started. Close the scanner and try again, or enter the code manually.")

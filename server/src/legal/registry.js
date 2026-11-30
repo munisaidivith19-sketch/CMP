@@ -107,16 +107,14 @@ export const POLICY_REGISTRY = [
     file: 'privacy-v2.md',
     changeSummary: 'Rewritten: who is responsible for personal data, information processed, retention, security incidents, user rights and information about children.',
   },
-  // Role-specific Terms (drafts). Three editions, chosen by the reader's role
+  // Role-specific Terms. Three editions, chosen by the reader's role
   // (see TERMS_EDITIONS). Only the management edition names the developers.
-  // To publish: fill the [TO BE SUPPLIED] items, set status 'published' and the
-  // effectiveAt date on all three, then deploy. While a staff or management
-  // edition is unpublished, those roles keep reading the general `terms`.
+  // An edition with no published version falls back to the general `terms`.
   {
     policyId: 'terms',
     version: 3,
-    status: 'draft',
-    effectiveAt: '2026-12-01T00:00:00.000Z',
+    status: 'published',
+    effectiveAt: '2026-11-30T00:00:00.000Z',
     requiresAcceptance: true,
     file: 'terms-v3.md',
     changeSummary: 'Terms for students and all roles other than management and academic staff; the App is provided free and as-is by its student developers; the College operates it.',
@@ -124,16 +122,16 @@ export const POLICY_REGISTRY = [
   {
     policyId: 'terms_staff',
     version: 1,
-    status: 'draft',
-    effectiveAt: '2026-12-01T00:00:00.000Z',
+    status: 'published',
+    effectiveAt: '2026-11-30T00:00:00.000Z',
     file: 'terms-staff-v1.md',
     changeSummary: 'Terms for the dean, principal, faculty, HODs, office and the COE.',
   },
   {
     policyId: 'terms_management',
     version: 1,
-    status: 'draft',
-    effectiveAt: '2026-12-01T00:00:00.000Z',
+    status: 'published',
+    effectiveAt: '2026-11-30T00:00:00.000Z',
     file: 'terms-management-v1.md',
     changeSummary: 'Terms for the chairman and the AO: developers, free handover, College responsibility for operation, data, compliance and modifications.',
   },

@@ -165,17 +165,7 @@ npm run dev
 
 > **Warning: check `DB_TARGET` before you run anything.** `server/.env` can hold both a local and an Atlas connection string. `DB_TARGET` selects which one is used. If `.env` says `DB_TARGET=atlas`, local runs, seeds and scripts hit the real database. Override it for one command with `DB_TARGET=local npm run dev`. **Never run `npm run seed` against production.** The seed script wipes the database and has no production guard.
 
-### Demo accounts (seed data only, password `Password@123`)
 
-| Role | Email |
-|---|---|
-| Admin | admin@campus.edu |
-| Faculty | faculty@campus.edu |
-| HOD (CSE) | hod@campus.edu |
-| Principal | principal@campus.edu |
-| Security | security@campus.edu |
-| Club admin | clubadmin@campus.edu |
-| Student | student@campus.edu |
 
 These accounts exist only in seeded databases. Do not create them in production.
 

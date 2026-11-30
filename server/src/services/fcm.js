@@ -48,6 +48,9 @@ function safeRead(path) {
 
 export const fcmConfigured = () => Boolean(account());
 
+/** The Firebase project the configured key belongs to (for the start-up log), or null. */
+export const fcmProjectId = () => account()?.project_id || null;
+
 const b64url = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
 
 /** OAuth2 access token for the service account (JWT bearer grant), cached until shortly before expiry. */

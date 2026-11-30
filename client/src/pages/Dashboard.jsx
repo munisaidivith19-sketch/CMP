@@ -34,6 +34,7 @@ import { AnnouncementDetail, AnnouncementItem } from '../components/domain';
 const CategoryDonut = lazy(() => import('../components/charts').then((m) => ({ default: m.CategoryDonut })));
 const EngagementChart = lazy(() => import('../components/charts').then((m) => ({ default: m.EngagementChart })));
 import TodayStrip from '../components/TodayStrip';
+import DashboardHero from '../components/DashboardHero';
 import { ACHIEVEMENT_BLOCKED_ROLES, STAFF_VIEW, SUMMARY_VIEW, catStyle } from '../utils/constants';
 import { friendlyDay, fmtTime, displayName } from '../utils/format';
 import AlumniDashboard from './alumni/AlumniDashboard';
@@ -270,47 +271,7 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      {/* Hero */}
-      <section className="relative overflow-hidden rounded-[32px] bg-gradient-to-br from-primary-700 via-primary-800 to-indigo-950 p-6 text-white shadow-glow sm:p-8">
-        <div className="absolute -right-16 -top-24 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
-        <div className="absolute -bottom-24 right-40 h-56 w-56 rounded-full bg-sky-300/20 blur-3xl" />
-        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="max-w-xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-[11px] font-bold text-white backdrop-blur-sm">
-              <Sparkles className="h-3 w-3" /> {format(new Date(), 'EEEE, dd MMMM')}
-            </span>
-            <h2 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
-              {stats.upcomingRegistrations
-                ? `You have ${stats.upcomingRegistrations} upcoming event${stats.upcomingRegistrations > 1 ? 's' : ''}`
-                : 'Discover what’s happening on campus'}
-            </h2>
-            <p className="mt-2 text-sm text-white/95">
-              {data.recommended.length
-                ? `${data.recommended.length} events match your interests. Don’t miss out!`
-                : 'Add interests to your profile to get personalised event picks.'}
-            </p>
-            <div className="mt-5 flex flex-wrap gap-2">
-              <Button to="/events" variant="plain" className="bg-white text-primary-700 shadow-lg hover:bg-white hover:-translate-y-0.5 font-bold" icon={CalendarDays}>
-                Browse events
-              </Button>
-              <Button to="/clubs" variant="plain" className="border border-white/30 bg-white/15 text-white backdrop-blur-sm hover:bg-white/25 font-bold" icon={Shapes}>
-                Explore clubs
-              </Button>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            {[
-              ['Active clubs', campus.clubs],
-              ['Upcoming', campus.upcomingEvents],
-            ].map(([label, v]) => (
-              <div key={label} className="rounded-3xl border border-white/25 bg-white/15 px-4 py-4 text-center backdrop-blur-md">
-                <p className="text-2xl font-extrabold">{v}</p>
-                <p className="text-[11px] font-bold text-white/95">{label}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+      <DashboardHero user={user} />
 
       <TodayStrip user={user} />
 
@@ -548,14 +509,6 @@ export default function Dashboard() {
         </Suspense>
       </Card>
 
-      {isStaff && user.role !== 'principal' && (
-        <p className="text-center text-xs muted">
-          Looking for campus-wide numbers?{' '}
-          <Link to="/admin" className="font-bold text-primary-600 hover:underline dark:text-primary-300">
-            Open analytics
-          </Link>
-        </p>
-      )}
     </div>
   );
 }

@@ -52,6 +52,12 @@ async function mobileStudent() {
 }
 const accept = (s, body) => ctx.request('POST', '/legal/accept', { token: s.token, headers: DESKTOP, body });
 const dashboard = (s) => ctx.request('GET', '/gate-scanner/dashboard', { token: s.token, headers: DESKTOP });
+// The Terms are for signed-in readers only; these tests read them as a student.
+let readerToken;
+async function readTerms(path) {
+  if (!readerToken) readerToken = (await ctx.loginMobile(await ctx.createUser({ role: 'student', department: 'CSE', section: 'A' }))).token;
+  return ctx.request('GET', path, { token: readerToken, headers: MOBILE });
+}
 
 // ── Before anything is published ───────────────────────────────────
 
@@ -60,7 +66,7 @@ test('no published Terms: nobody is gated and the public documents are 404', asy
   assert.equal(s.user.legal.termsRequired, false);
   assert.equal(s.user.legal.termsVersion, null);
   assert.equal((await dashboard(s)).status, 200);
-  assert.equal((await ctx.request('GET', '/legal/policies/terms')).status, 404);
+  assert.equal((await readTerms('/legal/policies/terms')).status, 404);
   assert.equal((await accept(s, { policyId: 'terms', version: 1, agreed: true })).status, 404);
 });
 
@@ -72,9 +78,11 @@ test('the shipped registry syncs: every published Terms and Privacy Policy versi
   assert.equal(again.inserted, 0);
   assert.equal(again.unchanged, POLICY_REGISTRY.length);
   const docs = await ctx.models.PolicyVersion.find().lean();
-  assert.deepEqual(docs.map((d) => `${d.policyId} v${d.version}`).sort(), ['privacy v1', 'privacy v2', 'terms v1', 'terms v2']);
+  assert.deepEqual(docs.map((d) => `${d.policyId} v${d.version}`).sort(), POLICY_REGISTRY.map((e) => `${e.policyId} v${e.version}`).sort());
+  assert.ok(['privacy v1', 'privacy v2', 'terms v1', 'terms v2'].every((k) => docs.some((d) => `${d.policyId} v${d.version}` === k && d.status === 'published')));
   for (const d of docs) {
-    assert.equal(d.status, 'published');
+    const shipped = POLICY_REGISTRY.find((e) => e.policyId === d.policyId && e.version === d.version);
+    assert.equal(d.status, shipped.status === 'draft' ? 'draft' : 'published');
     assert.match(d.contentHash, /^[a-f0-9]{64}$/);
     assert.equal(d.contentHash, legal.hashContent(d.content));
     // Public documents never expose internal infrastructure details.
@@ -87,40 +95,46 @@ test('the shipped registry syncs: every published Terms and Privacy Policy versi
 
 // ── Publishing and public access ───────────────────────────────────
 
-test('publish v1: public endpoints serve the current documents without signing in', async () => {
+test('publish v1: the Privacy Policy is public, the Terms need a signed-in reader', async () => {
   const r = await publish(entry('terms', 1, 'terms-a.md'), entry('privacy', 1, 'privacy-a.md', { requiresAcceptance: true }));
   assert.equal(r.inserted, 2);
 
-  const list = await ctx.request('GET', '/legal/policies');
+  const list = await readTerms('/legal/policies');
   assert.equal(list.status, 200);
   assert.deepEqual(list.body.policies.map((p) => [p.policyId, p.version]).sort(), [['privacy', 1], ['terms', 1]]);
   assert.ok(list.body.policies.every((p) => p.content === undefined), 'the list carries no text');
 
-  const terms = await ctx.request('GET', '/legal/policies/terms');
+  // Signed out: only the Privacy Policy is public; the Terms are refused.
+  const anonList = await ctx.request('GET', '/legal/policies');
+  assert.deepEqual(anonList.body.policies.map((p) => p.policyId), ['privacy']);
+  assert.equal((await ctx.request('GET', '/legal/policies/terms')).status, 401);
+  assert.equal((await ctx.request('GET', '/legal/policies/terms/versions/1')).status, 401);
+
+  const terms = await readTerms('/legal/policies/terms');
   assert.equal(terms.status, 200);
   assert.equal(terms.body.title, 'Terms and Conditions');
   assert.equal(terms.body.version, 1);
   assert.equal(terms.body.content, TEXT['terms-a.md']);
   assert.ok(terms.body.effectiveAt);
   assert.equal(terms.body._id, undefined, 'no internal ids');
-  assert.match(terms.headers.get('cache-control'), /public/);
+  assert.match(terms.headers.get('cache-control'), /private/);
 
   const privacy = await ctx.request('GET', '/legal/policies/privacy');
   assert.equal(privacy.status, 200);
   assert.equal(privacy.body.requiresAcceptance, false, 'only the Terms can require acceptance');
 
   assert.equal((await ctx.request('GET', '/legal/policies/cookies')).status, 422);
-  assert.equal((await ctx.request('GET', '/legal/policies/terms/versions/1')).body.version, 1);
-  assert.equal((await ctx.request('GET', '/legal/policies/terms/versions/9')).status, 404);
+  assert.equal((await readTerms('/legal/policies/terms/versions/1')).body.version, 1);
+  assert.equal((await readTerms('/legal/policies/terms/versions/9')).status, 404);
 });
 
-test('public documents stay readable during maintenance', async () => {
+test('legal documents stay readable during maintenance', async () => {
   await ctx.models.PlatformState.updateOne({ _id: 'platform' }, { $set: { mode: 'maintenance' } }, { upsert: true });
   const { invalidatePlatformCache } = await import('../src/services/platformState.js');
   invalidatePlatformCache();
   try {
     assert.equal((await ctx.request('GET', '/legal/policies/privacy')).status, 200);
-    assert.equal((await ctx.request('GET', '/legal/policies/terms')).status, 200);
+    assert.equal((await readTerms('/legal/policies/terms')).status, 200);
     assert.equal((await ctx.request('GET', '/announcements')).status, 503, 'other public endpoints are closed');
   } finally {
     await ctx.models.PlatformState.updateOne({ _id: 'platform' }, { $set: { mode: 'normal' } });
@@ -280,7 +294,7 @@ test('a material Terms update (requiresAcceptance) asks everyone again; a minor 
   assert.equal((await dashboard(s)).status, 200);
 
   // The v1 text the user accepted is still stored and served unchanged.
-  assert.equal((await ctx.request('GET', '/legal/policies/terms/versions/1')).body.content, TEXT['terms-a.md']);
+  assert.equal((await readTerms('/legal/policies/terms/versions/1')).body.content, TEXT['terms-a.md']);
   assert.equal(await ctx.models.PolicyAcceptance.countDocuments({ user: s.u._id }), 2);
 
   // v3: a correction that does not require renewed acceptance.
@@ -289,7 +303,7 @@ test('a material Terms update (requiresAcceptance) asks everyone again; a minor 
   assert.equal(after3.body.legal.termsVersion, 3);
   assert.equal(after3.body.legal.termsRequired, false, 'acceptance of v2 still satisfies v3');
   assert.equal((await dashboard(s)).status, 200);
-  assert.equal((await ctx.request('GET', '/legal/policies/terms')).body.version, 3);
+  assert.equal((await readTerms('/legal/policies/terms')).body.version, 3);
 });
 
 test('a Privacy Policy update is independent and never gates anyone', async () => {
@@ -311,15 +325,15 @@ test('drafts and future versions are never current, public or acceptable', async
     entry('terms', 4, 'terms-draft.md', { status: 'draft', requiresAcceptance: true }),
     entry('terms', 5, 'terms-b.md', { effectiveAt: '2099-01-01T00:00:00.000Z', requiresAcceptance: true })
   );
-  assert.equal((await ctx.request('GET', '/legal/policies/terms')).body.version, 3);
-  assert.equal((await ctx.request('GET', '/legal/policies/terms/versions/4')).status, 404);
-  assert.equal((await ctx.request('GET', '/legal/policies/terms/versions/5')).status, 404);
+  assert.equal((await readTerms('/legal/policies/terms')).body.version, 3);
+  assert.equal((await readTerms('/legal/policies/terms/versions/4')).status, 404);
+  assert.equal((await readTerms('/legal/policies/terms/versions/5')).status, 404);
   assert.equal((await dashboard(s)).status, 200, 'an unpublished requirement gates nobody');
   assert.equal((await accept(s, { policyId: 'terms', version: 4, agreed: true })).status, 409);
 
   // Publishing the draft later makes it current (and, here, required).
   await publish(entry('terms', 4, 'terms-draft.md', { requiresAcceptance: true }));
-  assert.equal((await ctx.request('GET', '/legal/policies/terms')).body.version, 4);
+  assert.equal((await readTerms('/legal/policies/terms')).body.version, 4);
   assert.equal((await dashboard(s)).body.code, 'TERMS_ACCEPTANCE_REQUIRED');
 });
 
@@ -333,7 +347,7 @@ test('published text is immutable: a changed file is refused (production) or ign
   const r = await legal.syncPolicyVersions({ registry: [entry('terms', 1, 'terms-a.md')], readContent: changed, isProd: false, log: { warn: (m) => warnings.push(m) } });
   assert.deepEqual(r.mismatched, ['terms v1']);
   assert.equal(warnings.length, 1);
-  assert.equal((await ctx.request('GET', '/legal/policies/terms/versions/1')).body.content, TEXT['terms-a.md']);
+  assert.equal((await readTerms('/legal/policies/terms/versions/1')).body.content, TEXT['terms-a.md']);
 });
 
 test('two instances starting at once publish each version once and both start', async () => {
@@ -381,4 +395,71 @@ test('no API exposes acceptance history', async () => {
   }
   const status = await ctx.request('GET', '/legal/status', { token: s.token, headers: DESKTOP });
   assert.deepEqual(Object.keys(status.body).sort(), ['privacyVersion', 'termsAcceptedVersion', 'termsRequired', 'termsVersion']);
+});
+
+// ── Role-specific editions of the Terms ─────────────────────────────
+
+test('each role reads its own edition of the Terms; only chairman and AO see the developers', async () => {
+  TEXT['terms-general.md'] = '# General terms';
+  TEXT['terms-staff.md'] = '# Staff terms';
+  TEXT['terms-management.md'] = '# Management terms\n\nMuni Sai Divith and Gautham';
+  const reader = async (role) => {
+    const u = await ctx.createUser({ role, department: 'CSE', employeeId: `ED-${role}-${Math.random().toString(36).slice(2, 6)}` });
+    return (await ctx.loginMobile(u)).token;
+  };
+  const read = (token, path = '/legal/policies/terms') => ctx.request('GET', path, { token, headers: MOBILE });
+
+  // Unpublished editions: staff and management fall back to the general Terms.
+  await publish(entry('terms', 50, 'terms-general.md', { requiresAcceptance: false }), entry('terms_staff', 1, 'terms-staff.md', { status: 'draft' }));
+  const early = await read(await reader('faculty'));
+  assert.equal(early.body.content, TEXT['terms-general.md']);
+  assert.equal(early.body.policyId, 'terms');
+
+  await publish(entry('terms_staff', 1, 'terms-staff.md'), entry('terms_management', 1, 'terms-management.md'));
+  const expect = {
+    student: 'terms-general.md', admin: 'terms-general.md', security: 'terms-general.md', warden: 'terms-general.md',
+    transport: 'terms-general.md', club_admin: 'terms-general.md', alumni: 'terms-general.md',
+    dean: 'terms-staff.md', principal: 'terms-staff.md', faculty: 'terms-staff.md', hod: 'terms-staff.md', office: 'terms-staff.md', coe: 'terms-staff.md',
+    chairman: 'terms-management.md', ao: 'terms-management.md',
+  };
+  for (const [role, file] of Object.entries(expect)) {
+    const res = await read(await reader(role));
+    assert.equal(res.status, 200, role);
+    assert.equal(res.body.content, TEXT[file], role);
+    assert.equal(res.body.policyId, 'terms', `${role}: internal edition ids are never exposed`);
+    assert.equal(res.headers.get('cache-control'), 'private, no-store', role);
+    if (file !== 'terms-management.md') assert.doesNotMatch(res.body.content, /Divith|Gautham/, role);
+  }
+
+  // Signed-out readers (and bad tokens) are refused: the Terms are never public.
+  for (const token of [undefined, 'not-a-token']) {
+    const anon = await read(token);
+    assert.equal(anon.status, 401);
+    assert.equal(anon.body.content, undefined);
+  }
+  const privacyAnon = await ctx.request('GET', '/legal/policies/privacy');
+  assert.equal(privacyAnon.headers.get('cache-control'), 'public, max-age=300');
+  assert.match(privacyAnon.headers.get('vary') || '', /Authorization/i);
+
+  // Editions cannot be addressed directly, and versions resolve within the reader's edition.
+  const chairman = await reader('chairman');
+  for (const id of ['terms_staff', 'terms_management']) {
+    assert.notEqual((await read(chairman, `/legal/policies/${id}`)).status, 200, id);
+    assert.notEqual((await read(undefined, `/legal/policies/${id}/versions/1`)).status, 200, id);
+  }
+  assert.equal((await read(chairman, '/legal/policies/terms/versions/1')).body.content, TEXT['terms-management.md']);
+  assert.notEqual((await read(undefined, '/legal/policies/terms/versions/1')).body?.content, TEXT['terms-management.md']);
+  assert.equal((await read(await reader('student'), '/legal/policies/terms/versions/50')).body.content, TEXT['terms-general.md']);
+  const list = await ctx.request('GET', '/legal/policies', { token: chairman, headers: MOBILE });
+  assert.deepEqual(list.body.policies.map((p) => p.policyId).sort(), ['privacy', 'terms']);
+});
+
+test('the shipped Terms name the developers only in the chairman and AO edition', async () => {
+  const fs = await import('node:fs/promises');
+  const dir = new URL('../src/legal/content/', import.meta.url);
+  for (const file of await fs.readdir(dir)) {
+    const text = await fs.readFile(new URL(file, dir), 'utf8');
+    if (file.startsWith('terms-management')) assert.match(text, /Muni Sai Divith/);
+    else assert.doesNotMatch(text, /Divith|Gautham/i, file);
+  }
 });

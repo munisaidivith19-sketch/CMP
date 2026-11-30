@@ -1,3 +1,4 @@
+import { FIRST_SIGN_IN_TERMS_ROLES } from '../legal/registry.js';
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { GENDERS, OPTIONAL_NOTIFICATION_CATEGORIES, REMINDER_MINUTES, ROLES, STAY_TYPES, TITLES, yearOfSemester } from '../constants.js';
@@ -122,6 +123,11 @@ const userSchema = new Schema(
     // Set when IT support issues a temporary password: every request except
     // the account routes is refused until the user picks their own password.
     mustChangePassword: { type: Boolean, default: false },
+    // Set once, when an account is created in a FIRST_SIGN_IN_TERMS_ROLES role
+    // (legal/registry.js): the Terms must be accepted before anything else,
+    // including the password change. Cleared for good when accepted
+    // (services/legal.js). No default, so existing accounts are never asked.
+    termsAcceptancePending: { type: Boolean },
     // Who provisioned this account (IT support for admin accounts).
     createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
 
@@ -191,6 +197,14 @@ userSchema.index(
  * semester must belong to the year (year 3 → semester 5 or 6). Enforced on the
  * model so every write path — create, admin edit, seed — obeys the same rule.
  */
+// Every write path that creates an account (admin form, imports, scripts) gets
+// the first-sign-in Terms requirement for these roles.
+userSchema.pre('validate', function markFirstSignInTerms() {
+  if (this.isNew && this.termsAcceptancePending === undefined && FIRST_SIGN_IN_TERMS_ROLES.includes(this.role)) {
+    this.termsAcceptancePending = true;
+  }
+});
+
 userSchema.pre('validate', function checkClassInCharge() {
   const hasYear = this.inChargeYear != null;
   const hasSemester = this.inChargeSemester != null;

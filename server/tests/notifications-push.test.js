@@ -15,6 +15,7 @@ import { writeLimiter } from '../src/middleware/rateLimit.js';
 const { clock } = await import('../src/utils/clock.js');
 const { notifyUsers } = await import('../src/utils/notify.js');
 const { resetFcmForTests } = await import('../src/services/fcm.js');
+const { retryFailedPushes } = await import('../src/services/pushService.js');
 const { runReminderTick } = await import('../src/services/reminders.js');
 const { notifyReturned } = await import('../src/services/gatePassReturn.js');
 
@@ -148,7 +149,8 @@ test('a notification is stored, then pushed; delivery status is recorded', async
   assert.ok(msg, 'pushed over FCM');
   assert.equal(msg.data.link, '/attendance');
   assert.equal(msg.data.category, 'staff');
-  assert.equal(msg.android.priority, 'NORMAL', 'not every notification is high priority');
+  assert.equal(msg.android.priority, 'HIGH', 'every push is a visible notification, so it is delivered at once (not held in Doze)');
+  assert.equal(msg.android.ttl, `${3 * 24 * 3600}s`, 'kept for a phone that is offline for up to 3 days');
   assert.ok(!('notification' in msg), 'data-only: the app controls lock-screen visibility');
 });
 
@@ -166,6 +168,32 @@ test('push failure never loses the notification; invalid tokens are removed', as
   assert.ok(await ctx.models.Notification.exists({ _id: dead._id }));
   fcm.mode = 'ok';
   await register(fac, TOKEN_A);
+});
+
+test('a failed push is retried until it is delivered', async () => {
+  fcm.mode = 'down';
+  const [n] = await notifyUsers([fac.u._id], { title: 'Retry me', message: 'r' });
+  await wait(2500);
+  let row = await ctx.models.Notification.findById(n._id).lean();
+  assert.equal(row.delivery.status, 'failed');
+  assert.equal(row.delivery.attempts, 1);
+
+  fcm.mode = 'ok';
+  fcm.sent = [];
+  assert.ok((await retryFailedPushes()) >= 1);
+  row = await ctx.models.Notification.findById(n._id).lean();
+  assert.equal(row.delivery.status, 'sent');
+  assert.equal(row.delivery.attempts, 2);
+  assert.ok(fcm.sent.some((m) => m.data.notificationId === String(n._id)), 'pushed on retry');
+  assert.equal(await retryFailedPushes(), 0, 'nothing left to retry');
+});
+
+test('time-bound pushes expire with their moment', async () => {
+  const [n] = await notifyUsers([fac.u._id], { type: 'system', title: 'Substitute class', message: 'P3' }, { category: 'substitute' });
+  await wait();
+  const msg = fcm.sent.find((m) => m.data.notificationId === String(n._id));
+  assert.equal(msg.android.ttl, `${2 * 3600}s`, 'a substitute-class push is useless after the class');
+  assert.equal(msg.android.priority, 'HIGH');
 });
 
 test('tokens from another Firebase project (SENDER_ID_MISMATCH) are removed', async () => {

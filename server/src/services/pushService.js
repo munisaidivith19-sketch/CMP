@@ -4,7 +4,27 @@ import Notification from '../models/Notification.js';
 import Session from '../models/Session.js';
 import { env } from '../config/env.js';
 import { fcmConfigured, sendToToken } from './fcm.js';
-import { HIGH_PRIORITY_CATEGORIES } from '../constants.js';
+
+/**
+ * Every push becomes a visible notification on the phone, so every push is
+ * sent HIGH priority: Android delivers it at once, even in Doze, instead of
+ * waiting for the next maintenance window (minutes to hours for NORMAL).
+ * (While the app is open, non-urgent pushes show in-app instead; FCM allows
+ * that, it only deprioritises apps that never show anything.)
+ */
+const PRIORITY = 'high';
+
+/**
+ * How long FCM keeps a push for a phone that is off or offline. After that it
+ * is dropped (the notification is still in the in-app list). Time-bound
+ * categories expire with their moment; everything else waits up to 3 days.
+ */
+const TTL_SECONDS = { reminder: 60 * 60, substitute: 2 * 60 * 60, sos: 12 * 60 * 60 };
+const DEFAULT_TTL_SECONDS = 3 * 24 * 60 * 60;
+export const pushTtlSeconds = (category) => TTL_SECONDS[category] ?? DEFAULT_TTL_SECONDS;
+
+/** Failed pushes are retried this many times in all (push.retry_failed job). */
+export const MAX_PUSH_ATTEMPTS = 8;
 
 /**
  * Push stored notifications to the recipients' Android devices over FCM, and
@@ -14,18 +34,21 @@ import { HIGH_PRIORITY_CATEGORIES } from '../constants.js';
  * anything; tokens FCM reports as unregistered are deleted. The message is
  * data-only — title, text, link and category — and the app shows it on the
  * channel for its category, hiding the text on the lock screen. The Expo
- * tokens of the legacy app are served by sendPushToUsers below as before.
+ * tokens of the legacy app are served by sendPushToUsers below as before
+ * (first attempt only: retries of failed FCM sends never repeat an Expo push).
  */
-export async function deliverPush(docs) {
+export async function deliverPush(docs, { expo = true } = {}) {
   const userIds = [...new Set(docs.map((d) => String(d.user)))];
   // Legacy Expo app devices, unchanged behaviour: one call per distinct message.
-  const groups = new Map();
-  for (const d of docs) {
-    const k = `${d.type}|${d.title}|${d.message}|${d.link}`;
-    if (!groups.has(k)) groups.set(k, { d, users: [] });
-    groups.get(k).users.push(d.user);
+  if (expo) {
+    const groups = new Map();
+    for (const d of docs) {
+      const k = `${d.type}|${d.title}|${d.message}|${d.link}`;
+      if (!groups.has(k)) groups.set(k, { d, users: [] });
+      groups.get(k).users.push(d.user);
+    }
+    for (const { d, users } of groups.values()) sendPushToUsers(users, { title: d.title, body: d.message, data: { type: d.type, link: d.link } });
   }
-  for (const { d, users } of groups.values()) sendPushToUsers(users, { title: d.title, body: d.message, data: { type: d.type, link: d.link } });
 
   const tokens = fcmConfigured() ? await DeviceToken.find({ user: { $in: userIds } }).lean() : [];
   const live = tokens.length
@@ -50,7 +73,7 @@ export async function deliverPush(docs) {
             sendToToken(
               t.token,
               { notificationId: d._id, title: d.title, body: d.message || '', link: d.link || '', category: d.category || 'system' },
-              { priority: HIGH_PRIORITY_CATEGORIES.includes(d.category) ? 'high' : 'normal' }
+              { priority: PRIORITY, ttlSeconds: pushTtlSeconds(d.category) }
             ).then((r) => {
               if (r === 'invalid') invalid.add(t.token);
               return r;
@@ -60,10 +83,35 @@ export async function deliverPush(docs) {
         sent = results.filter((r) => r === 'sent').length;
         status = sent ? 'sent' : results.every((r) => r === 'skipped') ? 'skipped' : 'failed';
       }
-      await Notification.updateOne({ _id: d._id }, { $set: { 'delivery.status': status, 'delivery.devices': sent, 'delivery.at': new Date() } });
+      await Notification.updateOne(
+        { _id: d._id },
+        { $set: { 'delivery.status': status, 'delivery.devices': sent, 'delivery.at': new Date() }, $inc: { 'delivery.attempts': devices.length ? 1 : 0 } }
+      );
     })
   );
   if (invalid.size) await DeviceToken.deleteMany({ token: { $in: [...invalid] } });
+}
+
+/**
+ * Retry notifications whose push failed (FCM down, network error, timeout),
+ * while they are still worth delivering (within their TTL) and up to
+ * MAX_PUSH_ATTEMPTS in all. Devices that were signed out meanwhile get
+ * nothing, as for a first send. Returns how many were retried.
+ */
+export async function retryFailedPushes({ limit = 200 } = {}) {
+  if (!fcmConfigured()) return 0;
+  const now = Date.now();
+  const docs = await Notification.find({
+    'delivery.status': 'failed',
+    'delivery.attempts': { $lt: MAX_PUSH_ATTEMPTS },
+    createdAt: { $gt: new Date(now - DEFAULT_TTL_SECONDS * 1000) },
+  })
+    .sort({ createdAt: 1 })
+    .limit(limit)
+    .lean();
+  const due = docs.filter((d) => now - new Date(d.createdAt).getTime() < pushTtlSeconds(d.category) * 1000);
+  if (due.length) await deliverPush(due, { expo: false });
+  return due.length;
 }
 
 /**
@@ -84,7 +132,7 @@ export async function pushNow(userIds, { title, body, link, category = 'system' 
       tokens
         .filter((t) => t.session && live.has(String(t.session)))
         .map(async (t) => {
-          const r = await sendToToken(t.token, { title, body: body || '', link: link || '', category }, { priority: HIGH_PRIORITY_CATEGORIES.includes(category) ? 'high' : 'normal' });
+          const r = await sendToToken(t.token, { title, body: body || '', link: link || '', category }, { priority: PRIORITY, ttlSeconds: pushTtlSeconds(category) });
           if (r === 'invalid') invalid.push(t.token);
         })
     );

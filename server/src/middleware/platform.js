@@ -3,7 +3,7 @@ import Session from '../models/Session.js';
 import { ApiError, asyncHandler } from '../utils/http.js';
 import { SUPER_ADMIN_ROLE } from '../constants.js';
 import { authenticateAccessToken } from './auth.js';
-import { termsAcceptanceRequired } from '../services/legal.js';
+import { firstSignInTermsPending, termsAcceptanceRequired } from '../services/legal.js';
 
 // Public endpoints that keep working in maintenance so IT support can
 // still sign in (login / refresh refuse everyone else themselves) and every
@@ -49,6 +49,8 @@ export function passwordChangeGate(req, _res, next) {
   if (!req.user?.mustChangePassword) return next();
   const path = req.path.replace(/\/+$/, '') || '/';
   if (PASSWORD_CHANGE_OPEN.some((re) => re.test(path))) return next();
+  // A new account accepts the Terms before choosing its password (firstSignInTermsGate).
+  if (req.user.termsAcceptancePending && /^\/legal(\/|$)/.test(path)) return next();
   return next(new ApiError(403, 'Change your temporary password before continuing', undefined, { code: 'PASSWORD_CHANGE_REQUIRED' }));
 }
 
@@ -61,6 +63,25 @@ export const TERMS_REQUIRED_BODY = {
   message: 'Please read and accept the Terms and Conditions to continue.',
   code: 'TERMS_ACCEPTANCE_REQUIRED',
 };
+
+// What a new account must still be able to do before accepting at its first
+// sign-in: read itself and its legal status, read and accept the Terms, manage
+// its sessions / push token, report client errors. Not the password change:
+// the Terms come first. Sign-out is a public route.
+const FIRST_SIGN_IN_OPEN = [/^\/auth\/me$/, /^\/auth\/activity$/, /^\/auth\/sessions(\/|$)/, /^\/auth\/push-token$/, /^\/legal(\/|$)/, /^\/client-errors$/];
+
+/**
+ * New chairman, AO, faculty, principal, dean and HOD accounts accept the Terms once, at
+ * their first sign-in, on every client (web, Android, iOS), before anything
+ * else, even choosing their password. Runs before passwordChangeGate.
+ */
+export const firstSignInTermsGate = asyncHandler(async (req, res, next) => {
+  if (!req.user?.termsAcceptancePending) return next();
+  const path = req.path.replace(/\/+$/, '') || '/';
+  if (FIRST_SIGN_IN_OPEN.some((re) => re.test(path))) return next();
+  if (!(await firstSignInTermsPending(req.user))) return next();
+  return res.status(403).json(TERMS_REQUIRED_BODY);
+});
 
 /**
  * A Gate Scanner session must have accepted the current Terms version

@@ -29,6 +29,10 @@ const passRef = (id) => (id ? `GP-${String(id).slice(-6).toUpperCase()}` : null)
 const OVERDUE_AFTER_MS = 24 * 3600000 + 2 * 3600000;
 // A repeated read of a credential that was just used is answered "already recorded".
 const DUPLICATE_WINDOW_MS = 10 * 60 * 1000;
+// The same student scanned again at the same gate in the same direction within
+// this time is a repeat: nothing new is recorded and the earlier scan is returned
+// as the (successful) answer. Covers a guard re-scanning after an unclear result.
+const REPEAT_WINDOW_MS = 60 * 1000;
 // A scan still "processing" this long after it began did not reach the commit.
 const STALE_SCAN_MS = 30 * 1000;
 const MAX_HISTORY_DAYS = 366;
@@ -214,6 +218,29 @@ async function settle(event) {
   return scanView(event, { pending: true });
 }
 
+/**
+ * A repeat of a scan that just succeeded: the student's latest successful scan
+ * is in the same direction, at the same gate, within REPEAT_WINDOW_MS. The
+ * student is found from an earlier scan of the same QR or from the pass the QR
+ * opens. A student who came back in between (exit → return → exit) is not a
+ * repeat, because their latest scan is then in the other direction.
+ */
+async function recentRepeat(req, parsed) {
+  const since = new Date(Date.now() - REPEAT_WINDOW_MS);
+  const gate = cleanLabel(req.get('x-gate-name')) || null;
+  let student = (
+    await GateScanEvent.findOne({ payloadDigest: digestOf(parsed.digestKey), outcome: 'success', createdAt: { $gte: since } }).select('student').lean()
+  )?.student;
+  if (!student) {
+    const filter = parsed.direction === 'out' ? { verificationCode: parsed.code } : parsed.credential;
+    student = (await GatePass.findOne(filter).select('student').lean())?.student;
+  }
+  if (!student) return null;
+  const last = await GateScanEvent.findOne({ student, outcome: 'success', createdAt: { $gte: since } }).sort({ createdAt: -1 }).lean();
+  if (!last || last.direction !== parsed.direction || (last.gate || null) !== gate) return null;
+  return last;
+}
+
 // ── Endpoints ─────────────────────────────────────────────────────────
 
 /** GET /gate-scanner/session — who is signed in on this gate PC (re-validated on every app start). */
@@ -234,6 +261,27 @@ export const submitScan = asyncHandler(async (req, res) => {
   // Parsing is pure, so it runs first and the row is written once with its
   // direction and digest (one round trip fewer per scan at a busy gate).
   const parsed = parseScanPayload(payload, { kind, source });
+
+  // Same student, same gate, same direction within a minute: answer with the
+  // earlier scan as a success and record nothing new (no second event, no
+  // second exit / return, no second SMS). A retry with this scanId gets the
+  // same answer. A retry of a scanId the server has already stored is settled
+  // below as before.
+  if (!parsed.error && !(await GateScanEvent.exists({ guard: req.user._id, scanId }))) {
+    const prior = await recentRepeat(req, parsed);
+    if (prior) {
+      return res.json(
+        await scanView(prior, {
+          scanId,
+          outcome: 'success',
+          code: 'ALREADY_RECORDED',
+          message: `Already recorded at ${campusTime(prior.recordedAt || prior.createdAt)} — nothing was changed.`,
+          repeat: true,
+        })
+      );
+    }
+  }
+
   let event;
   try {
     event = await GateScanEvent.create({

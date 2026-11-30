@@ -364,7 +364,6 @@ export const api = createApi({
     previewPromotion: b.mutation({ query: (body) => ({ url: '/promotions/preview', method: 'POST', body }) }),
     applyPromotion: b.mutation({ query: (body) => ({ url: '/promotions', method: 'POST', body }), invalidatesTags: ['Admin', 'User'] }),
     undoPromotion: b.mutation({ query: ({ id, ...body }) => ({ url: `/promotions/${id}/undo`, method: 'POST', body }), invalidatesTags: ['Admin', 'User'] }),
-    getAnalytics: b.query({ query: () => '/admin/analytics', providesTags: ['Admin'] }),
     getAdminUsers: b.query({ query: (params) => ({ url: '/admin/users', params }), providesTags: ['Admin'] }),
     updateAdminUser: b.mutation({
       query: ({ id, ...body }) => ({ url: `/admin/users/${id}`, method: 'PATCH', body }),
@@ -1103,7 +1102,6 @@ export const {
   useMarkNotificationReadMutation,
   useMarkAllNotificationsReadMutation,
   useDeleteNotificationMutation,
-  useGetAnalyticsQuery,
   useGetAdminUsersQuery,
   useResetUserPasswordMutation,
   useGetSecuritySummaryQuery,

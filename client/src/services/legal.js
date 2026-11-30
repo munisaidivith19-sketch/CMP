@@ -12,7 +12,12 @@ export const legalApi = api.enhanceEndpoints({ addTagTypes: ['LegalPolicy'] }).i
       providesTags: (_r, _e, id) => [{ type: 'LegalPolicy', id }],
       keepUnusedDataFor: 300,
     }),
+    // First sign-in (new chairman, AO, faculty and principal accounts): accept
+    // the Terms shown. The server records it for the signed-in account only.
+    acceptTerms: b.mutation({
+      query: (version) => ({ url: '/legal/accept', method: 'POST', body: { policyId: 'terms', version, agreed: true } }),
+    }),
   }),
 });
 
-export const { useGetPolicyQuery } = legalApi;
+export const { useGetPolicyQuery, useAcceptTermsMutation } = legalApi;

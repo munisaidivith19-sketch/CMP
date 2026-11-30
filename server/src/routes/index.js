@@ -2,10 +2,10 @@ import { withPasswordRules } from '../utils/passwordPolicy.js';
 import * as promotions from '../controllers/promotionController.js';
 import { Router } from 'express';
 import { body, query, param } from 'express-validator';
-import { protect, authorize } from '../middleware/auth.js';
+import { protect, authorize, optionalUser } from '../middleware/auth.js';
 import { confinedRoleGuard } from '../middleware/coeGuard.js';
 import { adminPolicyGuard, staffGrantGuard } from '../middleware/adminPolicy.js';
-import { passwordChangeGate, platformGate, publicPlatformGate, requireRecentReauth, termsGate } from '../middleware/platform.js';
+import { firstSignInTermsGate, passwordChangeGate, platformGate, publicPlatformGate, requireRecentReauth, termsGate } from '../middleware/platform.js';
 import { publicStatus } from '../services/platformState.js';
 import { logAudit } from '../utils/auditLog.js';
 import superAdminRouter from './superAdminRoutes.js';
@@ -86,7 +86,7 @@ import {
 import * as auth from '../controllers/authController.js';
 import { decryptLoginPassword, loginPublicKey } from '../services/loginCrypto.js';
 import * as legal from '../controllers/legalController.js';
-import { POLICY_IDS } from '../legal/registry.js';
+import { PUBLIC_POLICY_IDS } from '../legal/registry.js';
 import * as soc from '../controllers/socController.js';
 import * as sos from '../controllers/sosController.js';
 import * as hostel from '../controllers/hostelController.js';
@@ -263,13 +263,15 @@ router.get('/platform/status', async (_req, res, next) => {
 // ── Legal documents (Terms and Conditions, Privacy Policy) ─────────
 // Public and open in every platform mode: users and app-store reviewers can
 // always read them, signed in or not. Drafts are never served.
-router.get('/legal/policies', legal.listPolicies);
-router.get('/legal/policies/:policyId', param('policyId').isIn(POLICY_IDS).withMessage('Unknown document'), validate, legal.getPolicy);
+// A signed-in reader gets the Terms edition for their role (legal/registry.js).
+router.get('/legal/policies', optionalUser, legal.listPolicies);
+router.get('/legal/policies/:policyId', param('policyId').isIn(PUBLIC_POLICY_IDS).withMessage('Unknown document'), validate, optionalUser, legal.getPolicy);
 router.get(
   '/legal/policies/:policyId/versions/:version',
-  param('policyId').isIn(POLICY_IDS).withMessage('Unknown document'),
+  param('policyId').isIn(PUBLIC_POLICY_IDS).withMessage('Unknown document'),
   param('version').isInt({ min: 1, max: 100000 }).withMessage('Invalid version').toInt(),
   validate,
+  optionalUser,
   legal.getPolicyVersion
 );
 
@@ -334,6 +336,8 @@ router.use(signPrivateDocumentLinks, checkPrivateDocumentRefs);
 router.use(gateDesktopScope);
 // Maintenance / lockdown / recovery: only IT support continues.
 router.use(platformGate);
+// New chairman / AO / faculty / principal / dean / HOD accounts accept the Terms first, once.
+router.use(firstSignInTermsGate);
 // A temporary password must be replaced before anything else.
 router.use(passwordChangeGate);
 // Gate Scanner sessions must accept the current Terms and Conditions before anything else.

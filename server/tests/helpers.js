@@ -62,7 +62,9 @@ export async function startServer() {
         placement.semester = overrides.semester !== undefined ? overrides.semester : overrides.year ? overrides.year * 2 - 1 : 5;
         placement.year = overrides.year !== undefined ? overrides.year : placement.semester ? Math.ceil(placement.semester / 2) : undefined;
       }
-      return User.create({ name: `User ${n}`, email: `u${n}@test.edu`, password: PASSWORD, role: 'student', ...placement, ...overrides });
+      // The first-sign-in Terms step is off for test accounts unless a test asks for it
+      // (pass termsAcceptancePending: undefined to get the real new-account behaviour).
+      return User.create({ name: `User ${n}`, email: `u${n}@test.edu`, password: PASSWORD, role: 'student', termsAcceptancePending: false, ...placement, ...overrides });
     },
 
     /** Raw JSON request. Returns { status, body, headers }. */

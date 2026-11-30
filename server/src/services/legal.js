@@ -5,8 +5,9 @@ import { fileURLToPath } from 'node:url';
 import PolicyVersion from '../models/PolicyVersion.js';
 import PolicyAcceptance from '../models/PolicyAcceptance.js';
 import Session from '../models/Session.js';
+import User from '../models/User.js';
 import { ApiError } from '../utils/http.js';
-import { POLICY_REGISTRY, POLICY_TITLES, TERMS_CONSENT_TEXT } from '../legal/registry.js';
+import { POLICY_REGISTRY, POLICY_TITLES, TERMS_CONSENT_TEXT, termsEditionFor } from '../legal/registry.js';
 
 const CONTENT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../legal/content');
 
@@ -91,17 +92,40 @@ export async function termsAcceptanceRequired(userId) {
 }
 
 /**
+ * The Terms document a user reads and accepts: their role's edition when it is
+ * published, otherwise the general Terms. Metadata only, or null.
+ */
+export async function termsMetaFor(user) {
+  const edition = termsEditionFor(user?.role);
+  return (edition !== 'terms' && (await currentVersion(edition))) || currentVersion('terms');
+}
+
+/**
+ * A new account in a first-sign-in role (registry FIRST_SIGN_IN_TERMS_ROLES)
+ * that has not yet accepted. Every client is gated. False when no Terms are
+ * published (nothing to accept yet; the flag stays until there is).
+ */
+export async function firstSignInTermsPending(user) {
+  if (!user?.termsAcceptancePending) return false;
+  return Boolean(await termsMetaFor(user));
+}
+
+/**
  * The `legal` block returned with the signed-in user (login, refresh,
  * /auth/me, /legal/status). Version numbers only — never the history.
+ * `user` is the account (role and termsAcceptancePending are read).
  */
-export async function legalStatus(userId, { enforced = true } = {}) {
+export async function legalStatus(user, { enforced = true } = {}) {
+  const userId = user?._id;
   const { terms, privacy } = await current();
+  const firstSignIn = await firstSignInTermsPending(user);
   const latest = userId
-    ? await PolicyAcceptance.findOne({ user: userId, policyId: 'terms' }).sort({ version: -1 }).select('version').lean()
+    ? await PolicyAcceptance.findOne({ user: userId, policyId: { $in: ['terms', 'terms_staff', 'terms_management'] } }).sort({ acceptedAt: -1 }).select('version').lean()
     : null;
   return {
-    termsRequired: enforced && (await termsAcceptanceRequired(userId)),
-    termsVersion: terms.current?.version ?? null,
+    termsRequired: firstSignIn || (enforced && (await termsAcceptanceRequired(userId))),
+    // The version to accept: the user's own edition while the first-sign-in step is pending.
+    termsVersion: firstSignIn ? (await termsMetaFor(user)).version : terms.current?.version ?? null,
     termsAcceptedVersion: latest?.version ?? null,
     privacyVersion: privacy.current?.version ?? null,
   };
@@ -111,7 +135,7 @@ export async function legalStatus(userId, { enforced = true } = {}) {
 export async function withLegal(user, { enforced = true } = {}) {
   if (!user) return user;
   const json = typeof user.toJSON === 'function' ? user.toJSON() : { ...user };
-  json.legal = await legalStatus(user._id, { enforced });
+  json.legal = await legalStatus(user, { enforced });
   return json;
 }
 
@@ -122,7 +146,9 @@ export async function withLegal(user, { enforced = true } = {}) {
  * same version twice returns the existing record.
  */
 export async function acceptTerms({ user, version, sessionId }) {
-  const doc = await currentVersion('terms');
+  // First sign-in: the user's own edition. Otherwise (Gate Scanner): the general Terms.
+  const firstSignIn = await firstSignInTermsPending(user);
+  const doc = firstSignIn ? await termsMetaFor(user) : await currentVersion('terms');
   if (!doc) throw new ApiError(404, 'There are no Terms and Conditions to accept');
   if (version !== doc.version) {
     throw new ApiError(409, 'The Terms and Conditions were updated. Please read the current version.', undefined, {
@@ -138,7 +164,7 @@ export async function acceptTerms({ user, version, sessionId }) {
   try {
     await PolicyAcceptance.create({
       user: user._id,
-      policyId: 'terms',
+      policyId: doc.policyId,
       version: doc.version,
       policyVersion: doc._id,
       contentHash: doc.contentHash,
@@ -150,7 +176,12 @@ export async function acceptTerms({ user, version, sessionId }) {
   } catch (err) {
     if (err?.code !== 11000) throw err; // already accepted (double click, two devices): fine
   }
-  return legalStatus(user._id, { enforced: client === 'gate_desktop' });
+  if (user.termsAcceptancePending) {
+    // Accepted once: never asked again, whatever version comes later.
+    await User.updateOne({ _id: user._id }, { $set: { termsAcceptancePending: false } });
+    user.termsAcceptancePending = false;
+  }
+  return legalStatus(user, { enforced: client === 'gate_desktop' });
 }
 
 /* ── Publishing (start-up sync from legal/registry.js) ──────────── */

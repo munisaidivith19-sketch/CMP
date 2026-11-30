@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useDispatch, useSelector, useStore } from 'react-redux';
+import { cn } from '../ui/primitives';
+import { selectSidebarVisible } from '../../features/uiSlice';
 import toast from 'react-hot-toast';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
@@ -176,6 +178,7 @@ function useRealtime() {
 
 export default function AppLayout() {
   const { pathname } = useLocation();
+  const sidebarVisible = useSelector(selectSidebarVisible);
   useRealtime();
   // Web idle-session rule (server-enforced; this is the UX + cross-tab layer).
   useIdleSession();
@@ -189,14 +192,19 @@ export default function AppLayout() {
     <div className="relative min-h-screen">
       <Backdrop />
       <SOSBroadcastPopup />
-      <div className="mx-auto flex max-w-[1600px] gap-6 p-3">
-        <Sidebar />
-        <main className="min-w-0 flex-1 pb-10">
-          <Topbar />
-          <div key={pathname} className="animate-fade-up">
-            <Outlet />
-          </div>
-        </main>
+      <Sidebar />
+      {/* Desktop: while the sidebar is out, the page slides right and re-flows
+          into the remaining width (same timing as the sidebar). Phones and
+          tablets keep the full width; the sidebar covers the page there. */}
+      <div className={cn('transition-[padding] duration-500 ease-smooth', sidebarVisible && 'lg:pl-[284px]')}>
+        <div className="mx-auto flex max-w-[1600px] gap-6 p-3">
+          <main className="min-w-0 flex-1 pb-10">
+            <Topbar />
+            <div key={pathname} className="animate-fade-up">
+              <Outlet />
+            </div>
+          </main>
+        </div>
       </div>
     </div>
   );

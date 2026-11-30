@@ -24,6 +24,8 @@ const notificationSchema = new Schema(
       status: { type: String, enum: ['pending', 'sent', 'skipped', 'failed'], default: 'pending' },
       devices: { type: Number, default: 0 },
       at: Date,
+      // FCM send attempts so far; failed ones are retried by push.retry_failed.
+      attempts: { type: Number, default: 0 },
     },
   },
   { timestamps: true, toJSON: { versionKey: false } }

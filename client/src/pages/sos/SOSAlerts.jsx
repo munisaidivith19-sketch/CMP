@@ -311,7 +311,7 @@ export default function SOSAlerts() {
             type="button"
             icon={AlertOctagon}
             onClick={() => setTriggerOpen(true)}
-            className="!bg-gradient-to-r !from-rose-500 !to-red-600 !text-white shadow-lg hover:!from-rose-600 hover:!to-red-700"
+            className="bg-none! bg-red-600! text-white! shadow-[0_10px_28px_-8px_rgba(220,38,38,0.7)]! hover:bg-red-700! hover:shadow-[0_14px_34px_-8px_rgba(220,38,38,0.8)]!"
           >
             Trigger SOS
           </Button>
@@ -347,7 +347,7 @@ export default function SOSAlerts() {
               size="lg"
               icon={AlertOctagon}
               onClick={() => setTriggerOpen(true)}
-              className="!bg-gradient-to-r !from-rose-500 !to-red-600 !text-white shadow-lg hover:!from-rose-600 hover:!to-red-700"
+              className="bg-none! bg-red-600! text-white! shadow-[0_10px_28px_-8px_rgba(220,38,38,0.7)]! hover:bg-red-700! hover:shadow-[0_14px_34px_-8px_rgba(220,38,38,0.8)]!"
             >
               Trigger Campus SOS
             </Button>

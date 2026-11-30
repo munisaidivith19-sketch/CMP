@@ -1,11 +1,9 @@
 import { Link } from 'react-router-dom';
-import { CalendarClock, ClipboardCheck, DoorOpen, MessageCircle } from 'lucide-react';
-import { useGetChatUnreadQuery, useGetCurrentClassQuery, useGetGatePassesQuery, useGetMyAttendanceQuery } from '../services/api';
+import { ClipboardCheck, DoorOpen, MessageCircle } from 'lucide-react';
+import { useGetChatUnreadQuery, useGetGatePassesQuery, useGetMyAttendanceQuery } from '../services/api';
 import { Card, cn } from './ui/primitives';
 
 const STUDENT_ROLES = ['student', 'club_admin'];
-// Only students, faculty and HODs get the "Next class" card (club_admin is a student).
-const NEXT_CLASS_ROLES = ['student', 'club_admin', 'faculty', 'hod'];
 
 function Tile({ to, icon: Icon, label, value, hint, tone }) {
   return (
@@ -24,29 +22,16 @@ function Tile({ to, icon: Icon, label, value, hint, tone }) {
   );
 }
 
-/** "Today" shortcuts on the dashboard: current class, attendance, gate pass, unread chats. */
+/** "Today" shortcuts on the dashboard: attendance, gate pass, unread chats (the next class is in the hero). */
 export default function TodayStrip({ user }) {
   const isStudent = STUDENT_ROLES.includes(user.role);
-  const noTimetable = !NEXT_CLASS_ROLES.includes(user.role);
-  const { data: now } = useGetCurrentClassQuery(undefined, { pollingInterval: 120000, skip: noTimetable });
   const { data: att } = useGetMyAttendanceQuery({ range: 'semester' }, { skip: !isStudent });
   const { data: passes } = useGetGatePassesQuery({ limit: 5 }, { skip: !isStudent });
   const { data: unread } = useGetChatUnreadQuery();
   const open = passes?.passes?.find((p) => ['pending_faculty', 'parent_verified', 'pending_hod', 'pending_principal', 'pending_authority', 'approved', 'active'].includes(p.status));
 
-  const cls = now?.current || now?.next;
   return (
-    <div className={cn('grid gap-4 sm:grid-cols-2', noTimetable ? 'xl:grid-cols-3' : 'xl:grid-cols-4')}>
-      {!noTimetable && (
-        <Tile
-          to="/timetable"
-          icon={CalendarClock}
-          label={now?.current ? 'In class now' : 'Next class'}
-          value={cls ? `${cls.subject?.code} · ${cls.subject?.name}` : now?.today?.length ? 'Done for today' : 'No classes today'}
-          hint={cls ? `${cls.startTime}–${cls.endTime}${cls.room ? ` · ${cls.room}` : ''}${user.role === 'faculty' ? ` · Sec ${cls.section}` : ''}` : undefined}
-          tone="from-indigo-400 to-violet-500"
-        />
-      )}
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {isStudent ? (
         <Tile
           to="/attendance"

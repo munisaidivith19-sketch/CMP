@@ -19,14 +19,18 @@ test('there is no Policy Acceptance History page, route or menu entry', () => {
   }
 });
 
-test('the policy pages are public routes and the web has no acceptance screen or gate', () => {
+test('About and Privacy are public, the Terms need sign-in, and only the first-sign-in step asks for acceptance', () => {
   const app = src('App.jsx');
   assert.deepEqual(PUBLIC_LEGAL_PATHS, [ABOUT_PATH, TERMS_PATH, PRIVACY_PATH]);
   assert.match(app, /<Route path=\{ABOUT_PATH\} element=\{<AboutApp \/>\} \/>/);
-  assert.match(app, /<Route path=\{TERMS_PATH\} element=\{<PolicyPage policyId="terms" \/>\} \/>/);
+  assert.match(app, /<Route path=\{TERMS_PATH\} element=\{<RequireAuth><PolicyPage policyId="terms" \/><\/RequireAuth>\} \/>/);
   assert.match(app, /<Route path=\{PRIVACY_PATH\} element=\{<PolicyPage policyId="privacy" \/>\} \/>/);
-  assert.doesNotMatch(app, /AcceptTerms|accept-terms|needsTermsAcceptance/);
+  assert.doesNotMatch(app, /accept-terms|needsTermsAcceptance/);
   assert.equal(existsSync(new URL('../src/pages/legal/AcceptTerms.jsx', import.meta.url)), false);
+  // New chairman / AO / faculty / principal accounts: the Terms come before the password screen.
+  const terms = app.indexOf('if (user?.legal?.termsRequired) return <RequiredTermsAcceptance />;');
+  const password = app.indexOf('if (user?.mustChangePassword) return <RequiredPasswordChange />;');
+  assert.ok(terms > 0 && password > terms, 'the Terms screen is checked before the password screen');
 });
 
 test('the sign-in page does not show the Terms or the Privacy Policy', () => {

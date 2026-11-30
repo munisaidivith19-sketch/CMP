@@ -49,6 +49,8 @@ const gateScanEventSchema = new Schema(
 
 gateScanEventSchema.index({ guard: 1, scanId: 1 }, { unique: true, name: 'unique_guard_scan' });
 gateScanEventSchema.index({ payloadDigest: 1, outcome: 1, createdAt: -1 });
+// Repeat protection: a student's latest successful scan (gateScannerController.recentRepeat).
+gateScanEventSchema.index({ student: 1, outcome: 1, createdAt: -1 }, { partialFilterExpression: { student: { $exists: true } } });
 gateScanEventSchema.index({ createdAt: -1, outcome: 1 });
 gateScanEventSchema.index({ gatePass: 1, direction: 1, outcome: 1 }, { partialFilterExpression: { gatePass: { $exists: true } } });
 // Attempts are kept for a year, like the Security log.

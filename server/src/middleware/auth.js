@@ -88,6 +88,24 @@ export const protect = asyncHandler(async (req, _res, next) => {
   next();
 });
 
+/**
+ * For public routes that adapt to the reader: when a valid Bearer token is sent,
+ * attach req.user; otherwise (no token, or any failure) continue anonymously.
+ */
+export const optionalUser = async (req, _res, next) => {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  if (token) {
+    try {
+      const { user } = await authenticateAccessToken(token, req.ip, { remoteAddress: req.socket?.remoteAddress, headers: req.headers });
+      req.user = user;
+    } catch {
+      // Anonymous reader.
+    }
+  }
+  next();
+};
+
 /** Role-based access control. */
 export const authorize =
   (...roles) =>

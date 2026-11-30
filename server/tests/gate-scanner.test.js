@@ -87,8 +87,8 @@ async function returnPayload(id, student) {
 }
 
 const newScanId = () => `scan-${Date.now().toString(36)}-${(scanSeq += 1)}-${Math.random().toString(36).slice(2, 8)}`;
-const scan = (payload, { who = staff.security, scanId = newScanId(), source = 'hid', kind, extra = {} } = {}) =>
-  ctx.request('POST', '/gate-scanner/scans', { token: who.desk.token, headers: DESKTOP, body: { scanId, payload, source, ...(kind ? { kind } : {}), ...extra } });
+const scan = (payload, { who = staff.security, scanId = newScanId(), source = 'hid', kind, extra = {}, gate } = {}) =>
+  ctx.request('POST', '/gate-scanner/scans', { token: who.desk.token, headers: gate ? { ...DESKTOP, 'x-gate-name': gate } : DESKTOP, body: { scanId, payload, source, ...(kind ? { kind } : {}), ...extra } });
 const exitSmsFor = (name) => testOtpProvider.sentMessages().filter((m) => m.message.includes(`${name} has left`));
 
 // ── Authentication and permissions ───────────────────────────────────
@@ -241,28 +241,72 @@ for (const [label, make] of [
   });
 }
 
-test('a repeated hardware read of a used QR is answered "already recorded"; nothing changes', async () => {
+test('a repeated read of a used QR: within a minute it is a success with nothing new recorded, later "already recorded"', async () => {
   const { id, student } = await approvedNormal();
   const payload = await exitPayload(id, student);
-  assert.equal((await scan(payload)).body.outcome, 'success');
+  const first = await scan(payload);
+  assert.equal(first.body.code, 'EXIT_RECORDED');
+  const events = () => ctx.models.GateScanEvent.countDocuments({ gatePass: id });
+  const before = await events();
+
+  // Re-scan at the same gate within 60 s (e.g. the guard was unsure): the earlier scan is the answer.
   const again = await scan(payload);
   assert.equal(again.status, 200);
-  assert.equal(again.body.outcome, 'duplicate');
+  assert.equal(again.body.outcome, 'success');
   assert.equal(again.body.code, 'ALREADY_RECORDED');
+  assert.equal(again.body.repeat, true);
   assert.equal(again.body.student.name, student.u.name);
-  assert.match(again.body.message, /Already recorded at/);
-  // Another guard's read of the same QR is also a duplicate, never a second exit.
-  const other = await scan(payload, { who: staff.security2 });
-  assert.equal(other.body.outcome, 'duplicate');
+  assert.match(again.body.message, /Already recorded at .* nothing was changed/);
+  // A retry of that same request gets the same answer.
+  const retry = await scan(payload, { scanId: again.body.scanId });
+  assert.equal(retry.body.code, 'ALREADY_RECORDED');
+  // Another guard at the same gate: the same, never a second exit.
+  assert.equal((await scan(payload, { who: staff.security2 })).body.code, 'ALREADY_RECORDED');
+  assert.equal(await events(), before, 'no second scan record');
+
+  // After the minute: still never a second exit, reported as a repeat as before.
+  // (createdAt is immutable in the model, so the clock is moved back on the collection directly)
+  const ids = await ctx.models.GateScanEvent.find({ gatePass: id }).distinct('_id');
+  const moved = await ctx.models.GateScanEvent.collection.updateMany({ _id: { $in: ids } }, { $set: { createdAt: new Date(Date.now() - 2 * 60 * 1000) } });
+  assert.ok(moved.modifiedCount >= 1);
+  const later = await scan(payload);
+  assert.equal(later.body.outcome, 'duplicate');
+  assert.equal(later.body.code, 'ALREADY_RECORDED');
   assert.equal(exitSmsFor(student.u.name).length, 1);
+});
+
+test('a student who came back in between is not a repeat: exit, return, exit again within a minute', async () => {
+  const a = await approvedEmergency();
+  assert.equal((await scan(await exitPayload(a.id, a.student))).body.code, 'EXIT_RECORDED');
+  assert.equal((await scan(await returnPayload(a.id, a.student))).body.code, 'RETURN_RECORDED');
+  const second = await ctx.request('POST', '/gate-pass/emergency', {
+    token: a.student.token,
+    body: { authority: 'dean', reason: 'Second trip', destination: 'Chennai', leaveAt: new Date(Date.now() + 300000).toISOString(), expectedReturnAt: new Date(Date.now() + 7200000).toISOString() },
+  });
+  await ctx.request('PATCH', `/gate-pass/${second.body._id}/emergency-review`, { token: staff.dean.token, body: { action: 'approve' } });
+  const res = await scan(await exitPayload(second.body._id, a.student));
+  assert.equal(res.body.code, 'EXIT_RECORDED', JSON.stringify(res.body));
+  assert.equal((await ctx.models.GatePass.findById(second.body._id)).status, 'active');
+});
+
+test('a repeat is only recognised at the same gate', async () => {
+  const { id, student } = await approvedEmergency();
+  const payload = await exitPayload(id, student);
+  assert.equal((await scan(payload)).body.code, 'EXIT_RECORDED');
+  // Another gate within the minute: not a repeat; the used QR is still never a second exit.
+  const other = await scan(payload, { gate: 'Back Gate' });
+  assert.equal(other.body.outcome, 'duplicate');
+  assert.equal((await ctx.models.GatePass.findById(id)).status, 'active');
 });
 
 test('return QR: CCRT records the return through the existing return commit; the exit QR never does', async () => {
   const { id, student } = await approvedEmergency();
   const exitQr = await exitPayload(id, student);
   assert.equal((await scan(exitQr)).body.code, 'EXIT_RECORDED');
-  // The used exit QR cannot act as a return.
-  assert.notEqual((await scan(exitQr)).body.outcome, 'success');
+  // The used exit QR cannot act as a return: re-scanned at once it is only the earlier exit again.
+  const repeat = await scan(exitQr);
+  assert.equal(repeat.body.code, 'ALREADY_RECORDED');
+  assert.equal(repeat.body.direction, 'out');
   assert.equal((await ctx.models.GatePass.findById(id)).status, 'active');
 
   const back = await returnPayload(id, student);
@@ -274,7 +318,8 @@ test('return QR: CCRT records the return through the existing return commit; the
   assert.equal(stored.status, 'completed');
   assert.equal(String(stored.returnVerifiedBy), String(staff.security2.u._id));
   assert.equal(stored.returnToken, undefined);
-  assert.equal((await scan(back)).body.outcome, 'duplicate', 'used return QR');
+  assert.equal((await scan(back)).body.code, 'ALREADY_RECORDED', 'used return QR: the earlier return, nothing new');
+  assert.equal((await ctx.models.GatePass.findById(id)).status, 'completed');
 });
 
 test('an expired return credential is rejected and the pass stays active', async () => {
@@ -354,7 +399,8 @@ test('two guards scanning the same QR at the same moment: exactly one exit, one 
   const payload = await exitPayload(id, student);
   const results = await Promise.all([scan(payload), scan(payload, { who: staff.security2 }), scan(payload), scan(payload, { who: staff.security2 })]);
   const outcomes = results.map((r) => r.body.outcome);
-  assert.equal(outcomes.filter((o) => o === 'success').length, 1, JSON.stringify(outcomes));
+  // Exactly one exit; the others are repeats (success with ALREADY_RECORDED) or refusals.
+  assert.equal(results.filter((r) => r.body.code === 'EXIT_RECORDED').length, 1, JSON.stringify(results.map((r) => r.body.code)));
   assert.ok(outcomes.every((o) => ['success', 'rejected', 'duplicate'].includes(o)));
   assert.equal(exitSmsFor(student.u.name).length, 1);
   assert.equal((await ctx.models.GatePass.findById(id)).status, 'active');

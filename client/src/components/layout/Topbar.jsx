@@ -32,18 +32,12 @@ function LiveStatus({ className = '' }) {
   );
 }
 
-function greeting() {
-  const h = new Date().getHours();
-  if (h < 12) return 'Good morning';
-  if (h < 17) return 'Good afternoon';
-  return 'Good evening';
-}
-
 export default function Topbar() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const user = useSelector(selectUser);
   const theme = useSelector((s) => s.ui.theme);
+  const sidebarOpen = useSelector((s) => s.ui.sidebarOpen);
   const [q, setQ] = useState('');
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [sosOpen, setSosOpen] = useState(false);
@@ -57,31 +51,26 @@ export default function Topbar() {
 
   return (
     <header className="glass backdrop-blur-md sticky top-3 z-20 mb-6 flex items-center gap-3 rounded-[28px] px-4 py-3 sm:px-5">
-      <button className="btn-icon btn-ghost lg:hidden" onClick={() => dispatch(setSidebar(true))} aria-label="Open menu">
+      <button className="btn-icon btn-ghost" onClick={() => dispatch(setSidebar(!sidebarOpen))} aria-label={sidebarOpen ? 'Close menu' : 'Open menu'} aria-expanded={sidebarOpen}>
         <Menu className="h-5 w-5" />
       </button>
 
-      <div className="hidden min-w-0 md:block">
-        <p className="truncate text-lg font-extrabold tracking-tight">
-          {greeting()}, {user?.name} 👋
-        </p>
-        <p className="truncate text-xs muted">Here’s what’s happening on campus today.</p>
-      </div>
-
-      {user?.role === SUPER_ADMIN ? <LiveStatus className="ml-auto" /> : <span className="ml-auto" />}
-
-      {!isCoe && <form onSubmit={submit} className="w-full max-w-sm flex-1 md:flex-none">
+      {/* The greeting lives on the dashboard; the bar gives the room to search. */}
+      {!isCoe && <form onSubmit={submit} className="min-w-0 flex-1 lg:max-w-2xl">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-ink-muted" />
           <input
+            type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search clubs, events, people…"
-            className="input rounded-full py-2.5 pl-11"
+            className="input rounded-full py-3 pl-12 text-[15px]"
             aria-label="Search"
           />
         </div>
       </form>}
+
+      {user?.role === SUPER_ADMIN ? <LiveStatus className="ml-auto" /> : <span className="ml-auto" />}
 
       <button
         onClick={() => setSosOpen(true)}

@@ -12,6 +12,8 @@ import { startAlumniSchedulers } from './utils/alumniSchedulers.js';
 import { startIdleSessionSweeper } from './utils/sessionIdle.js';
 import { warmAttendanceTotals } from './services/attendanceTotals.js';
 import { startReminders } from './services/reminders.js';
+import { retryFailedPushes } from './services/pushService.js';
+import { fcmConfigured, fcmProjectId } from './services/fcm.js';
 import { startTripSweeper } from './services/transport/trips.js';
 import { attachDbMonitor, attachProcessMonitor, registerJob, runJob } from './services/soc/monitors.js';
 import { flushMetrics, startMetricsFlusher } from './services/soc/metrics.js';
@@ -69,6 +71,12 @@ async function start() {
 
   // Next-period reminders and the daily attendance digest (one tick a minute).
   startReminders();
+
+  // Phone push: say at start-up whether it is on (and for which Firebase project),
+  // then retry failed pushes every 3 minutes (FCM outage, network error).
+  console.log(fcmConfigured() ? `[fcm] push enabled (Firebase project ${fcmProjectId()})` : '[fcm] push disabled: set FCM_SERVICE_ACCOUNT_FILE or FCM_SERVICE_ACCOUNT');
+  registerJob('push.retry_failed', { intervalMs: 3 * 60 * 1000, description: 'Retry phone pushes that failed to send' });
+  setInterval(() => runJob('push.retry_failed', retryFailedPushes, { logTag: '[push] retry' }), 3 * 60 * 1000).unref();
 
   // Bus trips: end idle / over-long trips and report lost tracking (one tick a minute).
   startTripSweeper();

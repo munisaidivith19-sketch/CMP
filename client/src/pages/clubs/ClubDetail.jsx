@@ -38,7 +38,7 @@ import { AnnouncementItem, ReportButton } from '../../components/domain';
 import ClubForm from './ClubForm';
 import EventForm from '../events/EventForm';
 import AnnouncementForm from '../announcements/AnnouncementForm';
-import { ClubInsights } from '../analytics/Insights';
+import ClubInsights from './ClubInsights';
 import { selectUser } from '../../features/authSlice';
 import { catStyle, ROLE_LABELS, STAFF_VIEW, STUDENT_ROLES } from '../../utils/constants';
 import { errMsg, friendlyDay, fmtTime, timeAgo, displayName } from '../../utils/format';

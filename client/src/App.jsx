@@ -39,7 +39,6 @@ const People = lazy(() => import('./pages/people/People'));
 const Profile = lazy(() => import('./pages/people/Profile'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const Search = lazy(() => import('./pages/Search'));
-const AdminAnalytics = lazy(() => import('./pages/admin/AdminAnalytics'));
 const DevOtpPortal = lazy(() => import('./pages/dev/DevOtpPortal'));
 const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'));
 const AdminReports = lazy(() => import('./pages/admin/AdminReports'));
@@ -52,6 +51,7 @@ const SecurityLogs = lazy(() => import('./pages/admin/SecurityLogs'));
 const ClassStudents = lazy(() => import('./pages/class/ClassStudents'));
 const Security = lazy(() => import('./pages/settings/Security'));
 const RequiredPasswordChange = lazy(() => import('./pages/settings/RequiredPasswordChange'));
+const RequiredTermsAcceptance = lazy(() => import('./pages/legal/RequiredTermsAcceptance'));
 const Chat = lazy(() => import('./pages/chat/Chat'));
 const Timetable = lazy(() => import('./pages/timetable/Timetable'));
 const StudyMaterials = lazy(() => import('./pages/materials/StudyMaterials'));
@@ -61,7 +61,6 @@ const GatePassDetail = lazy(() => import('./pages/gatepass/GatePassDetail'));
 const GateVerify = lazy(() => import('./pages/gatepass/GateVerify'));
 const LostFound = lazy(() => import('./pages/lostfound/LostFound'));
 const LostFoundDetail = lazy(() => import('./pages/lostfound/LostFoundDetail'));
-const Insights = lazy(() => import('./pages/analytics/Insights'));
 const Complaints = lazy(() => import('./pages/complaints/Complaints'));
 const ComplaintDetail = lazy(() => import('./pages/complaints/ComplaintDetail'));
 const ComplaintDashboard = lazy(() => import('./pages/admin/ComplaintDashboard'));
@@ -96,16 +95,6 @@ const PolicyPage = lazy(() => import('./pages/legal/PolicyPage'));
  * (Users, Security & Logs, Activity). The server authorizes every request;
  * this only decides whether to render the page or go home.
  */
-// Insights (/analytics) and Analytics (/admin) are removed for the Principal.
-const NO_ANALYTICS_ROLES = ['principal'];
-
-/** Sends the listed roles back to the dashboard. */
-function NotForRoles({ children, roles }) {
-  const user = useSelector((s) => s.auth.user);
-  if (user && roles.includes(user.role)) return <Navigate to="/" replace />;
-  return children;
-}
-
 function RequireAdminPage({ children, roles, page }) {
   const user = useSelector((s) => s.auth.user);
   const grantee = STAFF_GRANT_ROLES.includes(user?.role);
@@ -147,6 +136,10 @@ function CoeConfine({ children }) {
   // Office / COE accounts may also open admin pages granted to them as additional policies.
   const { data: myPolicies } = useGetMyPoliciesQuery(undefined, { skip: ![COE, OFFICE].includes(role) });
   const extra = grantedPages(myPolicies);
+  // A new chairman / AO / faculty / principal account agrees to the Terms once,
+  // first of all (even before choosing a password); the server refuses
+  // everything else until then.
+  if (user?.legal?.termsRequired) return <RequiredTermsAcceptance />;
   // A temporary password (set by IT support) must be replaced first; the
   // server refuses everything else until then.
   if (user?.mustChangePassword) return <RequiredPasswordChange />;
@@ -279,9 +272,11 @@ export default function App() {
           <Route path="/forgot-password" element={<Navigate to="/login" replace />} />
           <Route path="/reset-password" element={<Navigate to="/login" replace />} />
           <Route path="/alumni/claim" element={<AlumniClaim />} />
-          {/* Public legal pages: readable signed in or not (app-store reviewers too). */}
+          {/* About and the Privacy Policy are public (app stores require a public privacy
+              policy). The Terms are for signed-in users only: the server refuses them otherwise,
+              and a signed-out visitor is sent to sign in first. */}
           <Route path={ABOUT_PATH} element={<AboutApp />} />
-          <Route path={TERMS_PATH} element={<PolicyPage policyId="terms" />} />
+          <Route path={TERMS_PATH} element={<RequireAuth><PolicyPage policyId="terms" /></RequireAuth>} />
           <Route path={PRIVACY_PATH} element={<PolicyPage policyId="privacy" />} />
           {/* Public Innovation Gallery: published PUBLIC projects only (the server enforces it). */}
           <Route path="/gallery" element={<SwPublicGallery />} />
@@ -302,7 +297,8 @@ export default function App() {
             <Route path="profile" element={<Profile />} />
             <Route path="notifications" element={<Notifications />} />
             <Route path="search" element={<Search />} />
-            <Route path="admin" element={<RequireAuth roles={staff.filter((r) => !NO_ANALYTICS_ROLES.includes(r))}><AdminAnalytics /></RequireAuth>} />
+            {/* The admin Analytics page was removed; old links land on the dashboard. */}
+            <Route path="admin" element={<Navigate to="/" replace />} />
             <Route path="admin/reports" element={<RequireAuth roles={staff}><AdminReports /></RequireAuth>} />
             <Route path="admin/users" element={<RequireAdminPage page="/admin/users" roles={['admin', SUPER_ADMIN]}><AdminUsers /></RequireAdminPage>} />
             <Route path="admin/clubs" element={<RequireAuth roles={['admin']}><AdminClubs /></RequireAuth>} />
@@ -327,7 +323,6 @@ export default function App() {
             <Route path="lost-found" element={<LostFound />} />
             <Route path="lost-found/:id" element={<LostFoundDetail />} />
             <Route path="attendance/corrections" element={<Navigate to="/attendance?tab=corrections" replace />} />
-            <Route path="analytics" element={<NotForRoles roles={NO_ANALYTICS_ROLES}><Insights /></NotForRoles>} />
             <Route path="complaints" element={<Complaints />} />
             <Route path="complaints/:id" element={<ComplaintDetail />} />
             <Route path="admin/complaints" element={<RequireAuth roles={['admin', 'chairman']}><ComplaintDashboard /></RequireAuth>} />

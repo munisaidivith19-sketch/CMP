@@ -1,3 +1,4 @@
+import { byCodeUnit } from './utils/compare.js';
 import { ADMIN_ASSIGNABLE_ROLES, DEPARTMENTS } from './constants.js';
 import { ADMIN_MODULES, ADMIN_MODULE_KEYS } from './constants/adminModules.js';
 
@@ -149,7 +150,7 @@ export function normalizePolicies(input, catalogue = POLICY_CATALOGUE) {
     if (!actions.length) continue; // an empty grant is simply no grant
     const scope = raw.scope === undefined ? 'campus' : String(raw.scope);
     if (!def.scopes.includes(scope)) throw new Error(`${def.label} does not support the "${scope.slice(0, 20)}" scope`);
-    const policy = { module, actions: actions.sort(), scope };
+    const policy = { module, actions: actions.sort(byCodeUnit), scope };
     if (scope === 'department') {
       if (!DEPARTMENTS.includes(raw.department)) throw new Error(`Choose a valid department for ${def.label}`);
       policy.department = raw.department;
@@ -375,7 +376,7 @@ export function exceedsAuthority(actor, previous, requested, target) {
     const was = before[module];
     const now = after[module];
     const same = was && now && was.scope === now.scope && (was.department || null) === (now.department || null)
-      && String([...was.actions].sort()) === String([...now.actions].sort());
+      && String([...was.actions].sort(byCodeUnit)) === String([...now.actions].sort(byCodeUnit));
     if (same) continue;
     const own = cap.find((p) => p.module === module);
     if (!own) return `You cannot delegate ${label} permissions`;
@@ -429,7 +430,7 @@ export function normalizeDelegation(input) {
     const out = [...new Set(v.map(String))];
     const bad = out.find((r) => !DELEGATABLE_ROLES.includes(r));
     if (bad) throw new Error(`"${bad.slice(0, 30)}" cannot be delegated`);
-    return out.sort();
+    return out.sort(byCodeUnit);
   };
   return {
     createRoles: roles('createRoles', 'Roles to create'),

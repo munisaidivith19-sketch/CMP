@@ -185,6 +185,11 @@ export function inputHygieneGuard(req, _res, next) {
   // Prevent HTTP Parameter Pollution on query strings
   if (req.query && typeof req.query === 'object') {
     for (const [key, val] of Object.entries(req.query)) {
+      // Never write prototype keys back onto the query object.
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+        delete req.query[key];
+        continue;
+      }
       if (Array.isArray(val) && !ALLOWED_ARRAY_PARAMS.has(key)) {
         // Take the last parameter if duplicate was provided
         req.query[key] = val[val.length - 1];

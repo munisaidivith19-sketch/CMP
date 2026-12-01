@@ -3,6 +3,8 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.detekt)
+    alias(libs.plugins.ktlint)
 }
 
 // Push notifications and Crashlytics need Firebase. Like the Expo app
@@ -58,8 +60,8 @@ android {
         applicationId = (findProperty("ANDROID_PACKAGE") as String?) ?: "com.vexon.campus"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 7
+        versionName = "1.0.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "API_URL", "\"$apiUrl\"")
@@ -200,4 +202,34 @@ dependencies {
     implementation(libs.maplibre.android)
 
     testImplementation(libs.junit)
+}
+
+// ── Code checks (report only for now; they never fail the build) ──────────────
+// ./gradlew detekt       → app/build/reports/detekt/detekt.html  (likely bugs, complexity)
+// ./gradlew ktlintCheck  → app/build/reports/ktlint/             (formatting / style)
+detekt {
+    buildUponDefaultConfig = true
+    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+    ignoreFailures = true
+    parallel = true
+}
+// detekt 1.23 is built with its own Kotlin compiler; keep Gradle from swapping in the app's newer one.
+configurations.matching { it.name == "detekt" }.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.jetbrains.kotlin") useVersion(io.gitlab.arturbosch.detekt.getSupportedKotlinVersion())
+    }
+}
+tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
+    reports { html.required.set(true); xml.required.set(true); txt.required.set(true); sarif.required.set(false); md.required.set(false) }
+}
+
+ktlint {
+    version.set(libs.versions.ktlint.get())
+    android.set(true)
+    ignoreFailures.set(true)
+    reporters {
+        reporter(org.jlleitschuh.gradle.ktlint.reporter.ReporterType.PLAIN)
+        reporter(org.jlleitschuh.gradle.ktlint.reporter.ReporterType.CHECKSTYLE)
+    }
+    filter { exclude { it.file.path.contains("${File.separator}build${File.separator}") } }
 }

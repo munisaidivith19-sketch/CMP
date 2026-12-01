@@ -38,6 +38,7 @@ import com.vexon.campus.core.errMsg
 import com.vexon.campus.core.get
 import com.vexon.campus.core.str
 import com.vexon.campus.ui.QrScanner
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalTime
@@ -47,12 +48,21 @@ private data class FastScan(val id: String, val outcome: String, val message: St
 
 private val TIME = DateTimeFormatter.ofPattern("HH:mm:ss")
 
+/** Pauses between asks while a scan's result is unclear (about a minute in all). */
+private val CONFIRM_WAITS_MS = longArrayOf(0, 1_000, 2_000, 4_000, 8_000, 15_000, 30_000)
+
 /**
  * Supermarket-style gate scanning: the camera stays on and every QR shown to
  * it is verified AND recorded in one server call (exit for a gate pass QR,
  * return for a Return QR). No Verify / Confirm taps. The server decides each
  * result; each scan has its own id, so a retry after a dropped connection
- * can never record twice.
+ * can never record twice (and the server answers a re-scan of the same
+ * student at the same gate within a minute with the earlier result).
+ *
+ * When the answer is unclear (no connection, timeout, server busy or still
+ * finishing), the row says "Checking…" and the same scan is asked again for
+ * about a minute. Only a clear answer from the server ends it; after that
+ * minute the guard is told to check the student's pass, never "scan again".
  */
 @Composable
 fun FastGateScan(open: Boolean, onClose: () -> Unit) {
@@ -86,25 +96,36 @@ fun FastGateScan(open: Boolean, onClose: () -> Unit) {
         items.add(0, FastScan(id, "sending", "Checking…"))
         while (items.size > 12) items.removeAt(items.lastIndex)
         scope.launch {
-            var attempt = 0
-            while (true) {
+            // Same scanId every time, so the server records this scan at most once.
+            for (wait in CONFIRM_WAITS_MS) {
+                if (wait > 0) delay(wait)
                 try {
                     val r = Api.submitGateScan(id, payload)
-                    val pending = r["pending"].bool
-                    val outcome = if (pending) "failed" else r["outcome"].str ?: "failed"
+                    if (r["pending"].bool) {
+                        // The server is still finishing this scan: ask again shortly.
+                        replace(id, FastScan(id, "checking", "Checking with the server…"))
+                        continue
+                    }
+                    val outcome = r["outcome"].str ?: "failed"
                     val s = r["student"]
-                    replace(id, FastScan(id, outcome, if (pending) "Still checking — look the student up before letting them pass." else r["message"].str ?: "", s["name"].str, s["rollNo"].str, r["direction"].str))
+                    replace(id, FastScan(id, outcome, r["message"].str ?: "", s["name"].str, s["rollNo"].str, r["direction"].str))
                     show(outcome)
                     return@launch
-                } catch (e: Throwable) {
-                    val retry = (e is ApiException && (e.isNetwork || e.status >= 500)) && attempt < 2
-                    if (retry) { attempt += 1; continue } // same scanId: recorded at most once
-                    val msg = if (e is ApiException && e.status == 429) "Too many scans at once — wait a second and scan again." else errMsg(e, "Not sent — scan again.")
-                    replace(id, FastScan(id, "failed", msg))
-                    show("failed")
-                    return@launch
+                } catch (e: CancellationException) {
+                    throw e // the scanner was closed: stop quietly
+                } catch (e: Exception) {
+                    val unclear = e is ApiException && (e.isNetwork || e.status >= 500 || e.status == 429)
+                    if (!unclear) {
+                        // A clear refusal (e.g. signed out, not allowed): nothing was recorded.
+                        replace(id, FastScan(id, "failed", errMsg(e, "This scan was not recorded.")))
+                        show("failed")
+                        return@launch
+                    }
+                    replace(id, FastScan(id, "checking", "Checking with the server…"))
                 }
             }
+            replace(id, FastScan(id, "unknown", "Could not confirm — check this student's gate pass before letting them pass."))
+            show("failed")
         }
     }
 
@@ -122,7 +143,9 @@ fun FastGateScan(open: Boolean, onClose: () -> Unit) {
         val ok = items.count { it.outcome == "success" }
         val rep = items.count { it.outcome == "duplicate" }
         val bad = items.count { it.outcome == "rejected" || it.outcome == "failed" }
-        Text("$ok recorded · $rep repeat · $bad refused", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+        val open = items.count { it.outcome == "sending" || it.outcome == "checking" }
+        val unsure = items.count { it.outcome == "unknown" }
+        Text("$ok recorded · $rep repeat · $bad refused" + (if (open > 0) " · $open checking" else "") + (if (unsure > 0) " · $unsure not confirmed" else ""), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 4.dp))
         if (items.isNotEmpty()) {
             Column(Modifier.fillMaxWidth().heightIn(max = 230.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -136,8 +159,8 @@ fun FastGateScan(open: Boolean, onClose: () -> Unit) {
 private fun ScanRow(item: FastScan, big: Boolean) {
     val bg = when (item.outcome) {
         "success" -> Color(0xE6047857)
-        "duplicate" -> Color(0xE6B45309)
-        "sending" -> Color(0xB3000000)
+        "duplicate", "unknown" -> Color(0xE6B45309)
+        "sending", "checking" -> Color(0xB3000000)
         else -> Color(0xE6BE123C)
     }
     Row(

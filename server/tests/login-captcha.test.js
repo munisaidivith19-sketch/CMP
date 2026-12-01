@@ -205,6 +205,11 @@ test('the CSP admits Turnstile\'s script and frame only while it is configured',
   assert.match(on, /frame-src 'self' https:\/\/challenges\.cloudflare\.com/);
   // (The 20-per-15-minutes sign-in cap stays for browsers while the CAPTCHA is off: see the native-app test above.)
   assert.doesNotMatch(/script-src ([^;]+)/.exec(on)[1], /unsafe-inline|unsafe-eval/);
+  // Sockets only to the app's own origins: never a bare ws: / wss: that would
+  // let injected script open a socket to any host.
+  const connect = /connect-src ([^;]+)/.exec(on)[1].split(/\s+/);
+  assert.ok(!connect.includes('ws:') && !connect.includes('wss:'), `connect-src allows any socket host: ${connect.join(' ')}`);
+  assert.ok(connect.includes('ws://localhost:5173'), `connect-src misses the app's own socket origin: ${connect.join(' ')}`);
 
   delete process.env.TURNSTILE_SECRET;
   try {

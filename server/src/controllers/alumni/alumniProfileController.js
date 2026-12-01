@@ -1,3 +1,4 @@
+import { byCodeUnit } from '../../utils/compare.js';
 import mongoose from 'mongoose';
 import AlumniProfile from '../../models/AlumniProfile.js';
 import MentorshipRequest from '../../models/MentorshipRequest.js';
@@ -232,7 +233,7 @@ export const getAlumniFilters = asyncHandler(async (_req, res) => {
   }));
 
   res.json({
-    departments: [...deptSet].sort(),
+    departments: [...deptSet].sort(byCodeUnit),
     gradYears: [...yearSet].sort((a, b) => b - a),
     topCompanies,
     locations: topLocations,

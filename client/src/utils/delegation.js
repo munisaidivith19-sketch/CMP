@@ -5,6 +5,8 @@
  * server re-checks every request and is the only authority.
  */
 
+import { byCodeUnit } from './compare.js';
+
 // Account roles an Admin may ever create or assign (never Admin / IT support).
 export const DELEGATABLE_ROLES = ['student', 'club_admin', 'faculty', 'hod', 'principal', 'security', 'dean', 'ao', 'chairman', 'warden', 'alumni', 'coe', 'office', 'transport'];
 const ORDINARY_ROLES = ['student', 'club_admin', 'alumni'];
@@ -136,7 +138,7 @@ export function creationPolicyAccess(meRole, myPolicies, role, department) {
 export function policySummary(policies, catalogue) {
   return (policies || []).map((p) => {
     const label = catalogue?.[p.module]?.label || p.module;
-    return `${label}: ${[...p.actions].sort().join(', ')}${p.scope === 'department' ? ` (${p.department})` : ''}`;
+    return `${label}: ${[...p.actions].sort(byCodeUnit).join(', ')}${p.scope === 'department' ? ` (${p.department})` : ''}`;
   });
 }
 

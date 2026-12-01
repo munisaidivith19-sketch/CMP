@@ -20,6 +20,11 @@ process.env.SECURITY_ALERT_TO = '';
 // Never call a real road-routing server (bus detours, route generation): tests
 // that need one set their own URL and mock the HTTP client.
 process.env.ROUTING_OSRM_URL = '';
+// Never require a real Cloudflare Turnstile captcha, whatever the local .env
+// holds: with it on, sign-in throttling switches from lockouts to captcha and the
+// lockout tests cannot pass. login-captcha.test.js switches it on by itself.
+process.env.TURNSTILE_SITE_KEY = '';
+process.env.TURNSTILE_SECRET = '';
 
 const { default: mongoose } = await import('mongoose');
 const { connectDB } = await import('../src/config/db.js');

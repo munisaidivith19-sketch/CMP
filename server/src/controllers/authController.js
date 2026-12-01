@@ -6,7 +6,7 @@ import DeviceToken from '../models/DeviceToken.js';
 import LoginHistory from '../models/LoginHistory.js';
 import { env } from '../config/env.js';
 import { disconnectSessions } from '../config/socket.js';
-import { ApiError, asyncHandler, pick } from '../utils/http.js';
+import { ApiError, asyncHandler, escapeHtml, pick } from '../utils/http.js';
 import { logActivity } from '../utils/activity.js';
 import { notifyUsers } from '../utils/notify.js';
 import { sendMail } from '../utils/mailer.js';
@@ -363,11 +363,11 @@ export const login = asyncHandler(async (req, res) => {
         text: `Hi ${user.name},\n\nWe detected ${strikes.count} failed sign-in attempts to your CampusConnect account from one network.\n\n• Device: ${device}\n• IP Address: ${req.ip}\n• Date & Time: ${new Date().toUTCString()}\n\nAs a security precaution, sign-in from that network has been blocked for ${lockMins} minutes. Your other devices and networks are not affected.\n\nIf this was you, you may try again once the timer expires.\n\nIf this was NOT you, someone may be attempting to access your account. Contact your Class In-Charge or Admin to reset your password.\n\nCampusConnect Security Team`,
         html: `<div style="font-family:sans-serif;max-width:560px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;">
           <h2 style="color:#e11d48;margin-top:0;">🛡️ Security Alert: Account Locked</h2>
-          <p>Hi <strong>${user.name.replace(/[<>&]/g, '')}</strong>,</p>
+          <p>Hi <strong>${escapeHtml(user.name)}</strong>,</p>
           <p>We detected <strong>${strikes.count} failed sign-in attempts</strong> to your CampusConnect account from one network. Sign-in from that network is blocked for ${lockMins} minutes; your other devices are not affected.</p>
           <div style="background:#f8fafc;padding:14px 18px;border-radius:10px;margin:18px 0;font-size:14px;color:#334155;">
-            <p style="margin:4px 0;"><strong>Device:</strong> ${device}</p>
-            <p style="margin:4px 0;"><strong>IP Address:</strong> ${req.ip}</p>
+            <p style="margin:4px 0;"><strong>Device:</strong> ${escapeHtml(device)}</p>
+            <p style="margin:4px 0;"><strong>IP Address:</strong> ${escapeHtml(req.ip)}</p>
             <p style="margin:4px 0;"><strong>Lockout Duration:</strong> ${lockMins} minutes</p>
           </div>
           <p>Forgot your password? Contact your Class In-Charge or Admin to reset your password.</p>

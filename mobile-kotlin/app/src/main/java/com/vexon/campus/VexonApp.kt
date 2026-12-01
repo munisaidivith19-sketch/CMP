@@ -14,6 +14,7 @@ import com.vexon.campus.core.Http
 import com.vexon.campus.core.QueryClient
 import com.vexon.campus.core.Realtime
 import com.vexon.campus.core.SecureStore
+import kotlinx.coroutines.launch
 
 class VexonApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
@@ -31,6 +32,8 @@ class VexonApp : Application(), SingletonImageLoader.Factory {
                 if (started && Auth.user != null) {
                     Realtime.onForeground()
                     QueryClient.refetchActive()
+                    // Make sure the server still has this phone's push token.
+                    QueryClient.scope.launch { com.vexon.campus.push.Push.registerIfStale(this@VexonApp) }
                 }
                 started = true
             }

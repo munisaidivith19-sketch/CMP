@@ -140,6 +140,8 @@ fun AttachDocument(label: String, value: JsonElement?, onChange: (JsonElement?) 
             uploading = true
             try {
                 onChange(Api.uploadDocument(uri))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e // the screen was closed: not an error
             } catch (e: Exception) {
                 Dialogs.alert("Upload failed", errMsg(e, "Could not upload the document"))
             } finally {

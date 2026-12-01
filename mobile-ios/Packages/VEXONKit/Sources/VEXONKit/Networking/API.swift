@@ -8,9 +8,10 @@ public enum API {
     public static func me() -> Endpoint<User> { Endpoint(.get, "/auth/me") }
 
     // MARK: Terms and Conditions / Privacy Policy
-    /// Public: readable signed in or out (no token, no refresh).
+    /// The Terms need a signed-in reader (the server picks the edition by role);
+    /// the Privacy Policy is public (no token, no refresh).
     public static func legalPolicy(_ policy: Legal.Policy) -> Endpoint<PolicyDocument> {
-        Endpoint(.get, "/legal/policies/\(policy.rawValue)", authenticated: false)
+        Endpoint(.get, "/legal/policies/\(policy.rawValue)", authenticated: policy == .terms)
     }
 
     // MARK: Attendance

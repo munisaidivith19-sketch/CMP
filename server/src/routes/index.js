@@ -14,7 +14,7 @@ import { gateDesktopScope } from '../middleware/gateScanner.js';
 import { POLICY_MODES, applyPolicies, listPolicyTargets, policyView } from '../services/adminPolicies.js';
 import { adminModulesFor, effectiveDelegation, grantFor, isPolicyManaged, isStaffGrantee, POLICY_CATALOGUE, STAFF_GRANT_ROLES, staffCatalogue, staffHolds } from '../policies.js';
 import { ADMIN_MODULES, ADMIN_MODULE_SECTIONS } from '../constants/adminModules.js';
-import { idParam, validate } from '../middleware/validate.js';
+import { idParam, singleValue, validate } from '../middleware/validate.js';
 import { clientErrorLimiter, aiHourLimiter, aiMinuteLimiter, authLimiter, loginLimiter, refreshLimiter, otpLimiter, returnLocationLimiter, passwordResetLimiter, passwordResetSubmitLimiter, uploadLimiter, verifyLimiter, writeLimiter } from '../middleware/rateLimit.js';
 import { ApiError } from '../utils/http.js';
 import { realtimeChanges } from '../middleware/realtime.js';
@@ -462,7 +462,7 @@ const clubRules = (optional = false) => {
     body('tagline').optional().trim().isLength({ max: 140 }),
     body('category').optional().isIn(CLUB_CATEGORIES),
     body('contactEmail').optional({ values: 'falsy' }).isEmail(),
-    body('facultyAdvisor').optional({ values: 'falsy' }).isMongoId(),
+    body('facultyAdvisor').optional({ values: 'falsy' }).custom(singleValue).bail().isMongoId(),
     tagArray('tags'),
     safeUrl('logo'),
     safeUrl('coverImage'),
@@ -525,7 +525,7 @@ const eventRules = (optional = false) => {
     body('registrationDeadline').optional({ values: 'falsy' }).isISO8601().toDate(),
     body('category').optional().isIn(EVENT_CATEGORIES),
     body('capacity').optional().isInt({ min: 0, max: 100000 }).toInt(),
-    body('club').optional({ values: 'falsy' }).isMongoId(),
+    body('club').optional({ values: 'falsy' }).custom(singleValue).bail().isMongoId(),
     body('isFeatured').optional().isBoolean().toBoolean(),
     body('facultyCoordinators').optional().isArray(),
     body('facultyCoordinators.*').optional().isMongoId().withMessage('Invalid faculty coordinator ID'),
@@ -570,7 +570,7 @@ const announcementRules = (optional = false) => {
     o(body('content')).trim().isLength({ min: 5, max: 5000 }).withMessage('Content is required'),
     body('priority').optional().isIn(ANNOUNCEMENT_PRIORITIES),
     body('audience.scope').optional().isIn(AUDIENCE_SCOPES),
-    body('audience.club').optional({ values: 'falsy' }).isMongoId(),
+    body('audience.club').optional({ values: 'falsy' }).custom(singleValue).bail().isMongoId(),
     body('audience.department').optional({ values: 'falsy' }).isString().isIn(DEPARTMENTS).withMessage('Choose a valid department'),
     body('audience.year').optional({ values: 'falsy' }).isInt({ min: 1, max: 4 }),
     body('audience.section').optional({ values: 'falsy' }).isString().bail().trim().toUpperCase().isIn(SECTIONS).withMessage('Choose a valid section'),
@@ -670,7 +670,7 @@ router.post(
   body('title').trim().isLength({ min: 5, max: 160 }).withMessage('Title must be 5–160 characters'),
   body('body').trim().isLength({ min: 10, max: 5000 }).withMessage('Please add a bit more detail (10+ characters)'),
   body('category').optional().isIn(DISCUSSION_CATEGORIES),
-  body('club').optional({ values: 'falsy' }).isMongoId(),
+  body('club').optional({ values: 'falsy' }).custom(singleValue).bail().isMongoId(),
   tagArray('tags'),
   validate,
   disc.createDiscussion
@@ -711,8 +711,8 @@ router.post(
   '/reports',
   writeLimiter,
   body('targetType').isIn(REPORT_TARGETS),
-  body('targetId').isMongoId(),
-  body('replyId').optional({ values: 'falsy' }).isMongoId(),
+  body('targetId').custom(singleValue).bail().isMongoId(),
+  body('replyId').optional({ values: 'falsy' }).custom(singleValue).bail().isMongoId(),
   body('reason').isIn(REPORT_REASONS),
   body('details').optional().trim().isLength({ max: 500 }),
   validate,
@@ -964,7 +964,7 @@ router.get('/admin/role-assignments/overview', authorize('admin', SUPER_ADMIN_RO
 router.post(
   '/admin/role-assignments/assign-class-in-charge',
   authorize('admin', SUPER_ADMIN_ROLE),
-  body('facultyId').isMongoId().withMessage('Valid faculty ID required'),
+  body('facultyId').custom(singleValue).bail().isMongoId().withMessage('Valid faculty ID required'),
   body('department').isIn(DEPARTMENTS).withMessage('Valid department required'),
   body('year').isIn(ACADEMIC_YEARS).withMessage('Valid year (1–4) required').toInt(),
   body('section').trim().toUpperCase().isIn(SECTIONS).withMessage('Valid section required'),
@@ -975,15 +975,15 @@ router.post(
 router.post(
   '/admin/role-assignments/swap-class-in-charge',
   authorize('admin', SUPER_ADMIN_ROLE),
-  body('faculty1Id').isMongoId().withMessage('Valid faculty 1 ID required'),
-  body('faculty2Id').isMongoId().withMessage('Valid faculty 2 ID required'),
+  body('faculty1Id').custom(singleValue).bail().isMongoId().withMessage('Valid faculty 1 ID required'),
+  body('faculty2Id').custom(singleValue).bail().isMongoId().withMessage('Valid faculty 2 ID required'),
   validate,
   roleAssignment.swapClassInCharge
 );
 router.post(
   '/admin/role-assignments/unassign-class-in-charge',
   authorize('admin', SUPER_ADMIN_ROLE),
-  body('facultyId').isMongoId().withMessage('Valid faculty ID required'),
+  body('facultyId').custom(singleValue).bail().isMongoId().withMessage('Valid faculty ID required'),
   validate,
   roleAssignment.unassignClassInCharge
 );
@@ -991,14 +991,14 @@ router.post(
   '/admin/role-assignments/set-hod',
   authorize('admin', SUPER_ADMIN_ROLE),
   body('department').isIn(DEPARTMENTS).withMessage('Valid department required'),
-  body('facultyId').isMongoId().withMessage('Valid faculty ID required'),
+  body('facultyId').custom(singleValue).bail().isMongoId().withMessage('Valid faculty ID required'),
   validate,
   roleAssignment.setDepartmentHod
 );
 router.post(
   '/admin/role-assignments/demote-hod',
   authorize('admin', SUPER_ADMIN_ROLE),
-  body('hodId').isMongoId().withMessage('Valid HOD ID required'),
+  body('hodId').custom(singleValue).bail().isMongoId().withMessage('Valid HOD ID required'),
   validate,
   roleAssignment.demoteDepartmentHod
 );
@@ -1186,7 +1186,7 @@ router.post(
   // Either end-to-end encrypted (`e2e`, checked in services/chatE2e.js) or plain `body`.
   body('e2e').optional().isObject(),
   body('body').if(body('e2e').not().exists()).trim().isLength({ min: 1, max: 5000 }).withMessage('Message cannot be empty'),
-  body('replyTo').optional({ values: 'falsy' }).isMongoId(),
+  body('replyTo').optional({ values: 'falsy' }).custom(singleValue).bail().isMongoId(),
   body('attachment.url')
     .optional({ values: 'falsy' })
     .custom((v) => (String(v).startsWith('/uploads/') && insideUploads(String(v))) || /^https:\/\//.test(v))
@@ -1219,7 +1219,7 @@ router.post(
 );
 router.delete('/chat/conversations/:id/members/:userId', idParam('id', 'userId'), chat.removeMember);
 router.patch('/chat/conversations/:id/admins/:userId', idParam('id', 'userId'), chat.toggleGroupAdmin);
-router.patch('/chat/conversations/:id/admins', idParam('id'), body('userId').isMongoId(), validate, chat.toggleGroupAdmin);
+router.patch('/chat/conversations/:id/admins', idParam('id'), body('userId').custom(singleValue).bail().isMongoId(), validate, chat.toggleGroupAdmin);
 
 // ── Attendance ─────────────────────────────────────────────────────
 const dateField = (field, where = body) =>
@@ -1262,13 +1262,13 @@ router.post(
   '/attendance/mark',
   writeLimiter,
   authorize(...STAFF),
-  body('slotId').optional().isMongoId(),
-  body('subjectId').if((v, meta) => !bySlot('body')(v, meta)).isMongoId().withMessage('Subject is required'),
+  body('slotId').optional().custom(singleValue).bail().isMongoId(),
+  body('subjectId').if((v, meta) => !bySlot('body')(v, meta)).custom(singleValue).bail().isMongoId().withMessage('Subject is required'),
   dateField('date').optional(),
   body('period').if((v, meta) => !bySlot('body')(v, meta)).isInt({ min: 1, max: 12 }).toInt(),
   body('section').optional().trim().isLength({ max: 10 }),
   body('records').isArray({ min: 1, max: 300 }).withMessage('Records are required'),
-  body('records.*.student').isMongoId(),
+  body('records.*.student').custom(singleValue).bail().isMongoId(),
   // "od" is what the roster shows for a student on approved OD / at an event,
   // so the apps send it back; the controller accepts it only for such students.
   body('records.*.status').isIn([...ATTENDANCE_STATUSES, 'od']),
@@ -1401,7 +1401,7 @@ router.post(
   authorize('faculty', 'hod', 'principal', 'admin'),
   body('reason').isString().trim().isLength({ min: 5, max: 300 }).withMessage('Give the reason (5–300 characters)'),
   body('departureTime').optional({ values: 'falsy' }).matches(HH_MM).withMessage('Departure time must be HH:mm'),
-  body('faculty').optional({ values: 'falsy' }).isMongoId(),
+  body('faculty').optional({ values: 'falsy' }).custom(singleValue).bail().isMongoId(),
   validate,
   staff.requestEarlyExit
 );
@@ -1424,10 +1424,10 @@ router.post(
   '/staff/cover',
   writeLimiter,
   authorize('hod', 'principal', 'admin'),
-  body('slotId').isMongoId(),
+  body('slotId').custom(singleValue).bail().isMongoId(),
   dateField('date'),
   body('kind').isIn(['substitute', 'not_conducted', 'pending_verification']),
-  body('substitute').if(body('kind').equals('substitute')).isMongoId().withMessage('Choose the substitute'),
+  body('substitute').if(body('kind').equals('substitute')).custom(singleValue).bail().isMongoId().withMessage('Choose the substitute'),
   body('reason').optional({ values: 'falsy' }).isString().trim().isLength({ max: 300 }),
   validate,
   staff.assignCover
@@ -1460,7 +1460,7 @@ router.post(
   authorize('admin', 'hod'),
   dateField('date'),
   body('records').isArray({ min: 1, max: 500 }).withMessage('Records are required'),
-  body('records.*.faculty').isMongoId(),
+  body('records.*.faculty').custom(singleValue).bail().isMongoId(),
   body('records.*.status').isIn(['present', 'absent', 'leave']),
   body('records.*.note').optional({ values: 'falsy' }).trim().isLength({ max: 200 }),
   validate,
@@ -1470,7 +1470,7 @@ router.post(
   '/attendance/corrections',
   writeLimiter,
   authorize(...STUDENT_ROLES),
-  body('subjectId').isMongoId(),
+  body('subjectId').custom(singleValue).bail().isMongoId(),
   dateField('date'),
   body('period').isInt({ min: 1, max: 12 }).toInt(),
   body('requestedStatus').isIn(ATTENDANCE_STATUSES),
@@ -1553,8 +1553,8 @@ const slotRules = (optional = false) => {
   const o = (chain) => (optional ? chain.optional() : chain);
   return [
     body('isBreak').optional().isBoolean().toBoolean(),
-    o(body('subject').if(notBreak)).isMongoId().withMessage('Subject is required'),
-    o(body('faculty').if(notBreak)).isMongoId().withMessage('Faculty is required'),
+    o(body('subject').if(notBreak)).custom(singleValue).bail().isMongoId().withMessage('Subject is required'),
+    o(body('faculty').if(notBreak)).custom(singleValue).bail().isMongoId().withMessage('Faculty is required'),
     o(body('section')).trim().toUpperCase().isIn(SECTIONS).withMessage('Choose a valid section'),
     o(body('department')).trim().isLength({ min: 1, max: 80 }).withMessage('Department is required'),
     o(body('dayOfWeek')).isIn(WEEKDAYS).withMessage('Choose a day'),
@@ -1755,7 +1755,7 @@ const busRules = (optional = false) => {
   return [
     o(body('number')).isString().trim().isLength({ min: 1, max: 20 }),
     body('registrationNumber').optional({ values: 'null' }).isString().trim().isLength({ max: 20 }),
-    body('route').optional({ values: 'null' }).isMongoId(),
+    body('route').optional({ values: 'null' }).custom(singleValue).bail().isMongoId(),
     body('gpsSource').optional().isIn(['tracker', 'phone']),
     body('trackerDeviceId').optional({ values: 'null' }).isString().trim().isLength({ max: 80 }),
     body('autoTrips').optional().isBoolean(),
@@ -1777,7 +1777,7 @@ const routeRules = (optional = false) => {
     body('stops.*.scheduledTime').optional({ values: 'falsy' }).matches(HHMM).withMessage('Scheduled time must be HH:mm'),
     body('stops.*.isCollege').optional().isBoolean(),
     body('stops.*.arrivalRadiusM').optional({ values: 'null' }).isInt({ min: 10, max: 500 }).withMessage('Arrival radius must be 10–500 m'),
-    body('returnRoute').optional({ values: 'null' }).isMongoId(),
+    body('returnRoute').optional({ values: 'null' }).custom(singleValue).bail().isMongoId(),
     body('geometry').optional({ values: 'null' }).isArray({ min: 2, max: 20000 }),
     body('geometrySource').optional().isIn(['manual', 'generated']),
     body('geometryProvider').optional().isIn(['osrm']),
@@ -1797,7 +1797,7 @@ router.post(
   '/transport/trips',
   writeLimiter,
   authorize(...TRIP_SHARER_ROLES),
-  body('busId').isMongoId(),
+  body('busId').custom(singleValue).bail().isMongoId(),
   body('bindDevice').optional().isBoolean({ strict: true }),
   body('direction').optional({ values: 'null' }).isIn(BUS_TRIP_DIRECTIONS).withMessage('Direction must be towards_college or towards_home'),
   validate,
@@ -1887,10 +1887,10 @@ router.put(
   '/transport/assignments',
   writeLimiter,
   authorize(...TRANSPORT_MANAGE_ROLES),
-  body('user').isMongoId(),
-  body('route').isMongoId(),
-  body('bus').optional({ values: 'null' }).isMongoId(),
-  body('stop').optional({ values: 'null' }).isMongoId(),
+  body('user').custom(singleValue).bail().isMongoId(),
+  body('route').custom(singleValue).bail().isMongoId(),
+  body('bus').optional({ values: 'null' }).custom(singleValue).bail().isMongoId(),
+  body('stop').optional({ values: 'null' }).custom(singleValue).bail().isMongoId(),
   validate,
   transport.upsertAssignment
 );
@@ -1930,7 +1930,7 @@ const materialWriteRules = (optional = false) => {
     o(body('title')).trim().isLength({ min: 2, max: 150 }).withMessage('Title is required'),
     body('description').optional().trim().isLength({ max: 1000 }),
     body('category').optional().isIn(STUDY_MATERIAL_CATEGORIES),
-    o(body('subjectId')).isMongoId().withMessage('Choose a subject'),
+    o(body('subjectId')).custom(singleValue).bail().isMongoId().withMessage('Choose a subject'),
     body('department').optional().trim().isLength({ max: 80 }),
     body('section').optional().trim().isLength({ max: 10 }),
     body('semester').optional().isInt({ min: 1, max: 12 }).toInt(),
@@ -1977,7 +1977,7 @@ router.post(
     .trim()
     .isLength({ min: 1, max: env.ai.maxMessageLength })
     .withMessage(`Questions must be 1–${env.ai.maxMessageLength} characters`),
-  body('conversationId').optional({ values: 'null' }).isMongoId().withMessage('Invalid conversation id'),
+  body('conversationId').optional({ values: 'null' }).custom(singleValue).bail().isMongoId().withMessage('Invalid conversation id'),
   body('useStudyMaterials').optional().isBoolean({ strict: true }),
   body('useWebSearch').optional().isBoolean({ strict: true }),
   body('stream').optional().isBoolean({ strict: true }),
@@ -2139,7 +2139,7 @@ router.post(
   writeLimiter,
   idParam('id'),
   authorize(...GATE_FACULTY),
-  body('groupId').isMongoId().withMessage('Choose a bind group'),
+  body('groupId').custom(singleValue).bail().isMongoId().withMessage('Choose a bind group'),
   validate,
   gateBind.bindGatePass
 );
@@ -2288,7 +2288,7 @@ router.patch(
   '/lost-found/:id/status',
   idParam('id'),
   body('status').isIn(LOST_FOUND_STATUSES),
-  body('matchedWith').optional({ values: 'falsy' }).isMongoId(),
+  body('matchedWith').optional({ values: 'falsy' }).custom(singleValue).bail().isMongoId(),
   body('resolutionNote').optional().trim().isLength({ max: 300 }),
   validate,
   lostFound.updateStatus
@@ -2354,7 +2354,7 @@ const promotionRules = [
   body('holdBack').optional().isArray(),
   body('holdBack.*').isMongoId(),
   body('moves').optional().isArray(),
-  body('moves.*.student').isMongoId(),
+  body('moves.*.student').custom(singleValue).bail().isMongoId(),
   body('moves.*.semester').isInt({ min: 1, max: 8 }).withMessage('Semester must be 1 to 8'),
 ];
 const promotionPassword = body('password').isString().notEmpty().withMessage('Enter your password');

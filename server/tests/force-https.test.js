@@ -58,6 +58,26 @@ test('the redirect target never comes from the Host header (no open redirect)', 
   });
 });
 
+test('the redirect path cannot break out of the trusted origin', () => {
+  withAppUrl('https://jnn.onrender.com', () => {
+    const cases = {
+      'http://evil.example/x': 'https://jnn.onrender.com/', // absolute-form request target
+      '/\\evil.example/x': 'https://jnn.onrender.com/', // backslash reads as "//evil.example"
+      '@evil.example/x': 'https://jnn.onrender.com/', // would become userinfo@host
+      '.evil.example/x': 'https://jnn.onrender.com/', // would extend the host name
+      '///evil.example/x?a=1': 'https://jnn.onrender.com/', // extra slashes are still scheme-relative
+      '/.//evil.example/x': 'https://jnn.onrender.com/evil.example/x', // dot-segment that leaves "//" collapses
+      '/gate-pass?tab=history': 'https://jnn.onrender.com/gate-pass?tab=history',
+    };
+    for (const [originalUrl, expected] of Object.entries(cases)) {
+      const out = run(httpsOnly(true), { originalUrl, path: '/' });
+      assert.equal(out.status, 301, originalUrl);
+      assert.equal(out.location, expected, originalUrl);
+      assert.equal(new URL(out.location).host, 'jnn.onrender.com', originalUrl);
+    }
+  });
+});
+
 test('plain-HTTP writes are refused, not replayed over HTTPS', () => {
   withAppUrl('https://jnn.onrender.com', () => {
     for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {

@@ -321,8 +321,8 @@ struct APIClientHardTests {
         }
         let client = Fixtures.client(transport: transport)
         _ = try await client.login(email: "a@example.test", password: "x")
-        _ = try? await client.send(API.legalPolicy(.terms))
-        let policyRequest = try #require(transport.requests.first { $0.url?.path == "/api/legal/policies/terms" })
+        _ = try? await client.send(API.legalPolicy(.privacy))
+        let policyRequest = try #require(transport.requests.first { $0.url?.path == "/api/legal/policies/privacy" })
         #expect(policyRequest.value(forHTTPHeaderField: "Authorization") == nil)
     }
 

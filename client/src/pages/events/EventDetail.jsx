@@ -1,3 +1,4 @@
+import { byCodeUnit } from '../../utils/compare';
 import { useState, useMemo, useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -33,6 +34,7 @@ import EventForm from './EventForm';
 import { catStyle, DEPARTMENTS, ACADEMIC_YEARS, YEAR_LABELS } from '../../utils/constants';
 import { errMsg, eventRange, fmtDateTime, displayName } from '../../utils/format';
 import { downloadEventParticipantsPdf } from '../../services/reports';
+import { eventDateKeys } from '../../utils/eventDates';
 
 function Participants({ event, canMarkAttendance, isPast }) {
   const eventId = event?._id;
@@ -46,20 +48,7 @@ function Participants({ event, canMarkAttendance, isPast }) {
   const [markingId, setMarkingId] = useState(null);
 
   // Generate multi-day date sequence using local calendar format (avoiding UTC shift)
-  const eventDates = useMemo(() => {
-    if (!event?.startDate || !event?.endDate) return [];
-    const start = new Date(event.startDate);
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(event.endDate);
-    end.setHours(0, 0, 0, 0);
-    const dates = [];
-    const curr = new Date(start);
-    while (curr <= end && dates.length < 30) {
-      dates.push(format(curr, 'yyyy-MM-dd'));
-      curr.setDate(curr.getDate() + 1);
-    }
-    return dates.length > 0 ? dates : [format(new Date(event.startDate), 'yyyy-MM-dd')];
-  }, [event?.startDate, event?.endDate]);
+  const eventDates = useMemo(() => eventDateKeys(event?.startDate, event?.endDate), [event?.startDate, event?.endDate]);
 
   const [selectedDate, setSelectedDate] = useState(() => {
     const today = format(new Date(), 'yyyy-MM-dd');
@@ -151,7 +140,7 @@ function Participants({ event, canMarkAttendance, isPast }) {
       if (r.user?.department) set.add(r.user.department);
     });
     DEPARTMENTS.forEach((d) => set.add(d));
-    return Array.from(set).sort();
+    return Array.from(set).sort(byCodeUnit);
   }, [data]);
 
   // Filtered rows

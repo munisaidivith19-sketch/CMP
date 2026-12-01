@@ -79,7 +79,7 @@ test('the shipped registry syncs: every published Terms and Privacy Policy versi
   assert.equal(again.unchanged, POLICY_REGISTRY.length);
   const docs = await ctx.models.PolicyVersion.find().lean();
   assert.deepEqual(docs.map((d) => `${d.policyId} v${d.version}`).sort(), POLICY_REGISTRY.map((e) => `${e.policyId} v${e.version}`).sort());
-  assert.ok(['privacy v1', 'privacy v2', 'terms v1', 'terms v2'].every((k) => docs.some((d) => `${d.policyId} v${d.version}` === k && d.status === 'published')));
+  assert.ok(['privacy v1', 'privacy v2', 'terms v3'].every((k) => docs.some((d) => `${d.policyId} v${d.version}` === k && d.status === 'published')));
   for (const d of docs) {
     const shipped = POLICY_REGISTRY.find((e) => e.policyId === d.policyId && e.version === d.version);
     assert.equal(d.status, shipped.status === 'draft' ? 'draft' : 'published');

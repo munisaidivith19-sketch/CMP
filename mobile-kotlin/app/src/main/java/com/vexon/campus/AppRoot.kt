@@ -74,6 +74,7 @@ import com.vexon.campus.nav.Nav
 import com.vexon.campus.push.NotificationGate
 import com.vexon.campus.push.Push
 import com.vexon.campus.screens.PasswordChangeRequiredScreen
+import com.vexon.campus.screens.TermsAcceptanceRequiredScreen
 import com.vexon.campus.screens.NotificationsRequiredScreen
 import com.vexon.campus.screens.OfflineLaunch
 import com.vexon.campus.screens.RouteContent
@@ -142,7 +143,9 @@ fun AppRoot() {
     val notificationsOn = notifications == NotificationGate.Status.Granted
     // A new account chooses its own password first; the server refuses every other API until then.
     val passwordPending = userId != null && auth.user["mustChangePassword"].bool
-    val blocked = userId != null && (passwordPending || !notificationsOn)
+    // A new chairman / AO / faculty / principal account agrees to the Terms once, before even the password.
+    val termsPending = userId != null && auth.user["legal"]["termsRequired"].bool
+    val blocked = userId != null && (termsPending || passwordPending || !notificationsOn)
 
     // Signed in ↔ out swaps the whole stack (the RN `(app)` group redirect).
     LaunchedEffect(userId) {
@@ -208,12 +211,14 @@ fun AppRoot() {
             // Back from the gate leaves the app (system default); the stack in Nav is kept for later.
             val gate = when {
                 !blocked -> 0
+                termsPending -> 3
                 passwordPending -> 1
                 else -> 2
             }
             Crossfade(gate, animationSpec = tween(Motion.ENTER_MS), label = "gate") { g ->
                 when (g) {
                     0 -> StackHost()
+                    3 -> TermsAcceptanceRequiredScreen()
                     1 -> PasswordChangeRequiredScreen()
                     else -> notifications?.let { NotificationsRequiredScreen(it) }
                 }

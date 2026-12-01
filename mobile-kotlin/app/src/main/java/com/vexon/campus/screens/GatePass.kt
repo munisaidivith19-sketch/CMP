@@ -945,6 +945,8 @@ private fun EmergencyRequestForm(onSubmitted: () -> Unit) {
             try {
                 doc = Api.uploadImage(uri)
                 docLocal = uri
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e // the screen was closed: not an error
             } catch (e: Exception) {
                 Dialogs.alert("Upload failed", errMsg(e))
             } finally {

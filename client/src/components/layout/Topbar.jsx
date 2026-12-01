@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { AlertOctagon, CalendarDays, Menu, Moon, Search, Sun } from 'lucide-react';
+import { AlertOctagon, CalendarDays, Menu, Moon, Search, Sun, X } from 'lucide-react';
 import { selectUser } from '../../features/authSlice';
 import { setSidebar, toggleTheme } from '../../features/uiSlice';
 import NotificationBell from './NotificationBell';
@@ -41,12 +41,16 @@ export default function Topbar() {
   const [q, setQ] = useState('');
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [sosOpen, setSosOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   // The COE and the Office have no search or campus calendar (the server refuses both).
   const isCoe = user?.role === COE || user?.role === 'office' || user?.role === 'transport';
 
   const submit = (e) => {
     e.preventDefault();
-    if (q.trim().length >= 2) navigate(`/search?q=${encodeURIComponent(q.trim())}`);
+    if (q.trim().length >= 2) {
+      setSearchOpen(false);
+      navigate(`/search?q=${encodeURIComponent(q.trim())}`);
+    }
   };
 
   return (
@@ -55,19 +59,45 @@ export default function Topbar() {
         <Menu className="h-5 w-5" />
       </button>
 
-      {/* The greeting lives on the dashboard; the bar gives the room to search. */}
-      {!isCoe && <form onSubmit={submit} className="min-w-0 flex-1 lg:max-w-2xl">
-        <div className="relative">
+      {/* The greeting lives on the dashboard; the bar gives the room to search.
+          Phones have no room for an inline field next to the action buttons, so
+          there it is an icon that opens the field across the whole bar. */}
+      {!isCoe && (
+        <button
+          type="button"
+          className="btn-icon btn-ghost shrink-0 sm:hidden"
+          onClick={() => setSearchOpen(true)}
+          aria-label="Open search"
+        >
+          <Search className="h-5 w-5" />
+        </button>
+      )}
+      {!isCoe && <form
+        onSubmit={submit}
+        className={`min-w-0 flex-1 lg:max-w-2xl ${
+          searchOpen
+            ? 'absolute inset-0 z-10 flex items-center gap-2 rounded-[28px] bg-[#eef0fb] px-3 dark:bg-[#0f1021] sm:static sm:z-auto sm:px-0'
+            : 'hidden sm:block'
+        }`}
+      >
+        <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-ink-muted" />
           <input
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape') setSearchOpen(false); }}
             placeholder="Search clubs, events, people…"
             className="input rounded-full py-3 pl-12 text-[15px]"
             aria-label="Search"
+            autoFocus={searchOpen}
           />
         </div>
+        {searchOpen && (
+          <button type="button" className="btn-icon btn-ghost shrink-0 sm:hidden" onClick={() => setSearchOpen(false)} aria-label="Close search">
+            <X className="h-5 w-5" />
+          </button>
+        )}
       </form>}
 
       {user?.role === SUPER_ADMIN ? <LiveStatus className="ml-auto" /> : <span className="ml-auto" />}

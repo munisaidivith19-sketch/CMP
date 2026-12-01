@@ -1,4 +1,5 @@
-import { forwardRef, useRef, useState } from 'react';
+import { byCodeUnit } from '../../utils/compare';
+import { forwardRef, useId, useRef, useState } from 'react';
 import { ChevronDown, FileText, ImagePlus, Loader2, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { FullImage, cn } from './primitives';
@@ -6,10 +7,18 @@ import { useUploadFileMutation } from '../../services/api';
 import { errMsg } from '../../utils/format';
 import { SECTIONS } from '../../utils/constants';
 
-export function Field({ label, error, hint, children, className }) {
+/**
+ * Label + control + error/hint. Pass `htmlFor` (the control's id) so the label
+ * names the control for screen readers and clicking it focuses the control.
+ */
+export function Field({ label, error, hint, children, className, htmlFor }) {
   return (
     <div className={className}>
-      {label && <label className="label">{label}</label>}
+      {label && (
+        <label className="label" htmlFor={htmlFor}>
+          {label}
+        </label>
+      )}
       {children}
       {error ? (
         <p className="mt-1.5 text-xs font-medium text-rose-500">{error.message || error}</p>
@@ -20,30 +29,36 @@ export function Field({ label, error, hint, children, className }) {
   );
 }
 
-export const Input = forwardRef(function Input({ label, error, hint, className, icon: Icon, ...props }, ref) {
+export const Input = forwardRef(function Input({ label, error, hint, className, icon: Icon, id, ...props }, ref) {
+  const autoId = useId();
+  const inputId = id || autoId;
   return (
-    <Field label={label} error={error} hint={hint} className={className}>
+    <Field label={label} error={error} hint={hint} className={className} htmlFor={inputId}>
       <div className="relative">
         {Icon && <Icon className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />}
-        <input ref={ref} className={cn('input', Icon && 'pl-11', error && 'input-error')} {...props} />
+        <input ref={ref} id={inputId} className={cn('input', Icon && 'pl-11', error && 'input-error')} {...props} />
       </div>
     </Field>
   );
 });
 
-export const Textarea = forwardRef(function Textarea({ label, error, hint, className, rows = 4, ...props }, ref) {
+export const Textarea = forwardRef(function Textarea({ label, error, hint, className, rows = 4, id, ...props }, ref) {
+  const autoId = useId();
+  const inputId = id || autoId;
   return (
-    <Field label={label} error={error} hint={hint} className={className}>
-      <textarea ref={ref} rows={rows} className={cn('input resize-y', error && 'input-error')} {...props} />
+    <Field label={label} error={error} hint={hint} className={className} htmlFor={inputId}>
+      <textarea ref={ref} id={inputId} rows={rows} className={cn('input resize-y', error && 'input-error')} {...props} />
     </Field>
   );
 });
 
-export const Select = forwardRef(function Select({ label, error, hint, className, options = [], placeholder, keepCase, ...props }, ref) {
+export const Select = forwardRef(function Select({ label, error, hint, className, options = [], placeholder, keepCase, id, ...props }, ref) {
+  const autoId = useId();
+  const inputId = id || autoId;
   return (
-    <Field label={label} error={error} hint={hint} className={className}>
+    <Field label={label} error={error} hint={hint} className={className} htmlFor={inputId}>
       <div className="relative">
-        <select ref={ref} className={cn('input cursor-pointer appearance-none pr-10', !keepCase && 'capitalize', error && 'input-error')} {...props}>
+        <select ref={ref} id={inputId} className={cn('input cursor-pointer appearance-none pr-10', !keepCase && 'capitalize', error && 'input-error')} {...props}>
           {placeholder !== undefined && (
             <option value="" className="bg-white text-ink dark:bg-[#131427] dark:text-primary-50">
               {placeholder}
@@ -78,7 +93,7 @@ export function TimeInput({ label, value = '', onChange, error, hint, className 
   const hour = h24 % 12 || 12;
   const ampm = h24 < 12 ? 'AM' : 'PM';
   const minute = pad2(m);
-  const minutes = MINUTES.includes(minute) ? MINUTES : [...MINUTES, minute].sort();
+  const minutes = MINUTES.includes(minute) ? MINUTES : [...MINUTES, minute].sort(byCodeUnit);
   const emit = (next) => {
     const hr = Number(next.hour ?? hour);
     const ap = next.ampm ?? ampm;

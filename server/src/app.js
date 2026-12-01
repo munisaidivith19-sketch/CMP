@@ -48,6 +48,25 @@ function mapCspOrigins() {
   return [...out];
 }
 
+/**
+ * WebSocket origins the page may open: the app's own addresses (CLIENT_URL and
+ * APP_URL) as ws:// / wss://. 'self' already covers same-origin sockets in
+ * current browsers; listing them explicitly keeps older Safari working without
+ * allowing a socket to any host (which would let injected script exfiltrate data).
+ */
+function socketCspOrigins() {
+  const out = new Set();
+  for (const raw of [...env.clientUrls, env.appUrl]) {
+    try {
+      const u = new URL(raw);
+      out.add(`${u.protocol === 'https:' ? 'wss:' : 'ws:'}//${u.host}`);
+    } catch {
+      // Ignore an unparsable entry.
+    }
+  }
+  return [...out];
+}
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_CLIENT_DIST = path.resolve(__dirname, '../../client/dist');
 
@@ -98,7 +117,7 @@ export function createApp({ forceHttps = forceHttpsEnabled() } = {}) {
           'frame-src': ["'self'", ...captchaOrigins],
           // The bus map's style, tiles, glyphs and sprites come from the
           // configured map provider only (MAP_STYLE_URL / MAP_CSP_ORIGINS).
-          'connect-src': ["'self'", 'ws:', 'wss:', ...mapOrigins],
+          'connect-src': ["'self'", ...socketCspOrigins(), ...mapOrigins, ...captchaOrigins],
           // MapLibre's CSP build runs its worker from our own origin.
           'worker-src': ["'self'", 'blob:'],
           // Every sub-resource over HTTPS when it is enforced; off only for a

@@ -1,3 +1,4 @@
+import { byCodeUnit } from '../utils/compare.js';
 import StudyMaterial from '../models/StudyMaterial.js';
 import Subject from '../models/Subject.js';
 import TimetableSlot from '../models/TimetableSlot.js';
@@ -224,7 +225,7 @@ export const getUploadStatus = asyncHandler(async (req, res) => {
   }
 
   const rows = subjects.map((s) => {
-    const fromSlots = [...(teaching.get(String(s._id))?.values() || [])].map((f) => ({ ...f, sections: [...f.sections].sort() }));
+    const fromSlots = [...(teaching.get(String(s._id))?.values() || [])].map((f) => ({ ...f, sections: [...f.sections].sort(byCodeUnit) }));
     const faculty = fromSlots.length ? fromSlots : (s.faculty || []).map((f) => ({ _id: f._id, name: f.name, title: f.title, sections: [] }));
     const uploads = materialsOf.get(String(s._id)) || [];
     return {

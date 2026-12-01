@@ -96,8 +96,10 @@ test('revoking a session disconnects its live socket', async () => {
 });
 
 test('sockets without a valid token are refused', async () => {
-  await ctx.connect(undefined, { expectFail: true });
-  await ctx.connect('garbage', { expectFail: true });
+  for (const token of [undefined, 'garbage']) {
+    const socket = await ctx.connect(token, { expectFail: true });
+    assert.equal(socket.connected, false, `token ${String(token)} is refused`);
+  }
 });
 
 test('email password reset is disabled: both endpoints answer 410 and never touch an account', async () => {

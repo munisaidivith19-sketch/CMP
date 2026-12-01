@@ -7,7 +7,8 @@ const json = (message) => ({ message });
 
 export const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 1000,
+  // Per IP. Configurable (API_RATE_LIMIT) like the other limiters; 1000 by default.
+  limit: Number(process.env.API_RATE_LIMIT) || 1000,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   // The signed vehicle-tracker webhook reports for every bus from one address

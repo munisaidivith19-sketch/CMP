@@ -223,6 +223,8 @@ private fun CongratulateButton(a: JsonElement, large: Boolean = false) {
                     try {
                         val res = Api.congratulateAchievement(id)
                         state = res["congratulated"].bool to (res["congratulationCount"].int ?: state.second)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e // the screen was closed: not an error
                     } catch (e: Exception) {
                         state = before
                         Dialogs.alert("Could not congratulate", errMsg(e))
@@ -612,6 +614,8 @@ private fun AchievementForm(me: JsonElement, existing: JsonElement?) {
             try {
                 val res = Api.uploadImage(uri)
                 images += jsonOf("url" to res["url"].str, "name" to (res["name"].text ?: name ?: "Photo"), "mimeType" to (context.contentResolver.getType(uri) ?: "image/jpeg"))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e // the screen was closed: not an error
             } catch (e: Exception) {
                 Dialogs.alert("Upload failed", errMsg(e, "Failed to upload photo"))
             } finally {

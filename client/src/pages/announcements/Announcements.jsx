@@ -62,7 +62,8 @@ export default function Announcements() {
       <div className="mb-4 flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Announcement type">
         {SCOPE_TABS.map((t) => (
           <button
-            key={t.value || 'all'}
+            // Not the value: '' (All) and 'all' (Main) would collide on a fallback key.
+            key={t.label}
             role="tab"
             aria-selected={scope === t.value}
             onClick={() => {

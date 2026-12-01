@@ -12,12 +12,13 @@ struct LegalTests {
         #expect(!Legal.aboutEntries.contains { $0.label.localizedCaseInsensitiveContains("history") })
     }
 
-    @Test("Policies are fetched without a token")
+    @Test("The Terms are fetched signed in; the Privacy Policy without a token")
     func endpoints() {
         let doc = API.legalPolicy(.privacy)
         #expect(doc.path == "/legal/policies/privacy")
         #expect(doc.method == .get)
         #expect(!doc.authenticated)
+        #expect(API.legalPolicy(.terms).authenticated)
     }
 
     @Test("A policy document decodes with its effective date")

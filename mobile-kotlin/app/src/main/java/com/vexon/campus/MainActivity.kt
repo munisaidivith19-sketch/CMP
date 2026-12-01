@@ -79,13 +79,12 @@ class MainActivity : ComponentActivity() {
      */
     private fun handleLink(intent: Intent?) {
         val (trustedLink, notificationId) = Push.trustedExtras(intent, IntentNonce.get(this))
-        val link = trustedLink
-            ?: intent?.data?.takeIf { it.scheme == "vexon" }?.let { uri ->
-                "/" + listOfNotNull(uri.host, uri.path?.trim('/')).filter { it.isNotEmpty() }.joinToString("/") +
-                    (uri.query?.let { "?$it" } ?: "")
-            }
+        // The app's own notification links fall back to the notification list; an
+        // outside vexon:// link to an unknown host or path is ignored.
+        val link = trustedLink?.let(Push::safeLink)
+            ?: intent?.data?.takeIf { it.scheme == "vexon" }?.let { uri -> Push.externalLink(uri.host, uri.path, uri.query) }
         // Only known app screens; each one re-checks access with the server when it loads.
-        if (link != null) AppState.pendingLink.value = Push.safeLink(link)
+        if (link != null) AppState.pendingLink.value = link
         // Opening a notification from the shade marks it read (a validated id only).
         notificationId?.takeIf { Auth.user != null }?.let { id ->
             com.vexon.campus.core.QueryClient.scope.launch { runCatching { com.vexon.campus.core.Api.markNotificationRead(id) } }

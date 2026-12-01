@@ -115,9 +115,11 @@ fun NotificationSettingsScreen() {
     val q = Api.notificationPrefs()
     val save = rememberMutation()
     var permission by remember { mutableStateOf(Push.permissionGranted(context)) }
-    // Coming back from Android settings: re-read the permission.
+    var batteryRestricted by remember { mutableStateOf(Push.batteryRestricted(context)) }
+    // Coming back from Android settings: re-read the permission and battery setting.
     LifecycleResumeEffect(Unit) {
         permission = Push.permissionGranted(context)
+        batteryRestricted = Push.batteryRestricted(context)
         onPauseOrDispose {}
     }
     val role = me().role
@@ -152,6 +154,28 @@ fun NotificationSettingsScreen() {
                         context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
                 }
+            }, Wide)
+        }
+        if (permission && batteryRestricted && Push.available(context)) {
+            RowCard(Wide, background = C.warningSoft) {
+                androidx.compose.material3.Icon(Icons.Rounded.Info, null, tint = C.amberText)
+                Column(Modifier.weight(1f)) {
+                    Strong("Notifications may arrive late")
+                    Small(
+                        "Battery saving can stop JNN in the background. In the list that opens, choose All apps → JNN → Don't optimise. " +
+                            "On Xiaomi, Redmi, Oppo, Vivo or Realme phones also turn on Autostart for JNN in the phone's settings."
+                    )
+                }
+            }
+            Button("Allow in background", {
+                runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    .onFailure {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }
             }, Wide)
         }
         Button("Android notification settings", {

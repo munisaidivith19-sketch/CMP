@@ -514,6 +514,8 @@ private fun StudyAssistant(modifier: Modifier) {
                 val i = messages.indexOfFirst { it.id == id }
                 val answer = AssistantMsg(m.id ?: id, "assistant", m["content"].str, notices = m["notices"].strings, sources = m["sources"].list)
                 if (i >= 0) messages[i] = answer else messages += answer
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e // the screen was closed: not an error
             } catch (e: Exception) {
                 if ((e as? ApiException)?.status == 404) conversationId = null
                 messages.removeAll { it.id == id || it.id == "u-$id" }

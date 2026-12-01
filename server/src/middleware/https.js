@@ -74,12 +74,35 @@ function httpsOrigin(req) {
   return allowed.includes(candidate) ? candidate : null;
 }
 
+const PATH_BASE = 'https://path.invalid';
+
+/**
+ * The request's path + query, made safe to append to a trusted origin. Only a
+ * same-site path survives: an absolute-form target ("http://evil/x"), a
+ * scheme-relative or backslash trick ("/\\evil"), or anything that does not
+ * start with "/" ("@evil", ".evil") collapses to "/", so the redirect can
+ * never leave the configured origin.
+ */
+export function safeRedirectPath(originalUrl) {
+  const raw = typeof originalUrl === 'string' ? originalUrl : '';
+  if (!raw.startsWith('/')) return '/';
+  let u;
+  try {
+    u = new URL(raw, PATH_BASE);
+  } catch {
+    return '/';
+  }
+  if (u.origin !== PATH_BASE) return '/';
+  // Collapse leading slashes so the path can never read as "//host".
+  return `${u.pathname.replace(/^\/+/, '/')}${u.search}`;
+}
+
 export function httpsOnly(enabled = forceHttpsEnabled()) {
   return function enforceHttps(req, res, next) {
     if (!enabled || req.secure || req.path === '/api/health') return next();
     if (req.method === 'GET' || req.method === 'HEAD') {
       const origin = httpsOrigin(req);
-      if (origin) return res.redirect(301, `${origin}${req.originalUrl}`);
+      if (origin) return res.redirect(301, `${origin}${safeRedirectPath(req.originalUrl)}`);
     }
     res.status(403).json({ message: 'HTTPS is required', code: 'HTTPS_REQUIRED' });
   };

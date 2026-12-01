@@ -68,15 +68,6 @@ export const TERMS_CONSENT_TEXT = 'I have read and agree to the Terms and Condit
 
 export const POLICY_REGISTRY = [
   {
-    policyId: 'terms',
-    version: 1,
-    status: 'published',
-    effectiveAt: '2026-10-22T00:00:00.000Z',
-    requiresAcceptance: true,
-    file: 'terms-v1.md',
-    changeSummary: 'First published version.',
-  },
-  {
     policyId: 'privacy',
     version: 1,
     status: 'published',
@@ -84,19 +75,6 @@ export const POLICY_REGISTRY = [
     requiresAcceptance: false,
     file: 'privacy-v1.md',
     changeSummary: 'First published version.',
-  },
-  // Version 2 (3 November 2026): the Technical Provider's role, no institutional fee,
-  // data control, retention, breach handling and the other sections the College asked for.
-  // Terms stay at "no re-acceptance": only Gate Scanner sessions accept Terms, and
-  // those guards have already accepted version 1.
-  {
-    policyId: 'terms',
-    version: 2,
-    status: 'published',
-    effectiveAt: '2026-11-03T00:00:00.000Z',
-    requiresAcceptance: false,
-    file: 'terms-v2.md',
-    changeSummary: 'Rewritten: the role of the Technical Provider, the responsibilities of the College, no institutional fee, data control, liability and governing law.',
   },
   {
     policyId: 'privacy',
@@ -116,7 +94,7 @@ export const POLICY_REGISTRY = [
     status: 'published',
     effectiveAt: '2026-11-30T00:00:00.000Z',
     requiresAcceptance: true,
-    file: 'terms-v3.md',
+    file: 'terms-students.md',
     changeSummary: 'Terms for students and all roles other than management and academic staff; the App is provided free and as-is by its student developers; the College operates it.',
   },
   {
@@ -124,15 +102,15 @@ export const POLICY_REGISTRY = [
     version: 1,
     status: 'published',
     effectiveAt: '2026-11-30T00:00:00.000Z',
-    file: 'terms-staff-v1.md',
+    file: 'terms-staff.md',
     changeSummary: 'Terms for the dean, principal, faculty, HODs, office and the COE.',
   },
   {
     policyId: 'terms_management',
-    version: 1,
-    status: 'published',
-    effectiveAt: '2026-11-30T00:00:00.000Z',
-    file: 'terms-management-v1.md',
-    changeSummary: 'Terms for the chairman and the AO: developers, free handover, College responsibility for operation, data, compliance and modifications.',
+    version: 2,
+    status: 'draft',
+    effectiveAt: '2026-12-01T00:00:00.000Z',
+    file: 'terms-management.md',
+    changeSummary: 'Terms for the chairman and the AO, rewritten on the same lines as the staff Terms.',
   },
 ];

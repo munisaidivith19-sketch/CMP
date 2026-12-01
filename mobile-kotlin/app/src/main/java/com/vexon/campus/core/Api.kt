@@ -52,6 +52,8 @@ object Api {
 
     // ── Terms and Conditions / Privacy Policy (public documents) ──
     @Composable fun legalPolicy(policyId: String) = get("/legal/policies/${keyword(policyId)}", "LegalPolicy")
+    /** First sign-in (new chairman, AO, faculty, principal): accept the Terms version shown. Returns the new legal status. */
+    suspend fun acceptTerms(version: Int) = post("/legal/accept", jsonOf("policyId" to "terms", "version" to version, "agreed" to true))
 
     // ── Study materials + JNN Study Assistant ──
     @Composable fun studyMaterials(params: Params? = null) = get("/study-materials", "StudyMaterial", params = params)

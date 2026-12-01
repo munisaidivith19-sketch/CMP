@@ -18,6 +18,10 @@ splash = "1.0.1"
 firebaseBom = "34.19.0"
 googleServices = "4.6.0"
 crashlyticsPlugin = "3.0.8"
+# Code checks (report only): ./gradlew detekt ktlintCheck
+detekt = "1.23.8"
+ktlintGradle = "14.2.0"
+ktlint = "1.8.0"
 maplibre = "13.6.1"
 junit = "4.13.2"
 
@@ -62,3 +66,5 @@ kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "ko
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
 firebase-crashlytics = { id = "com.google.firebase.crashlytics", version.ref = "crashlyticsPlugin" }
+detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
+ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlintGradle" }

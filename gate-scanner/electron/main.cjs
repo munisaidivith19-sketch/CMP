@@ -166,7 +166,7 @@ function registerIpc() {
   });
   handle('api:scanStatus', (scanId) => (/^[A-Za-z0-9-]{8,64}$/.test(str(scanId, 64)) ? api.request('GET', `/gate-scanner/scans/${scanId}`, { retries: 1 }) : { ok: false, kind: 'validation' }));
   handle('api:legalStatus', () => api.request('GET', '/legal/status'));
-  handle('api:terms', () => api.publicGet('/legal/policies/terms'));
+  handle('api:terms', () => api.request('GET', '/legal/policies/terms')); // signed-in only on the server
   handle('api:acceptTerms', (version) => api.request('POST', '/legal/accept', { body: { policyId: 'terms', version: Number(version), agreed: true } }));
 
   handle('diag:health', () => api.health());

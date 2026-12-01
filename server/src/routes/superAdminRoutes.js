@@ -2,7 +2,7 @@ import { withPasswordRules } from '../utils/passwordPolicy.js';
 import { Router } from 'express';
 import { body, query } from 'express-validator';
 import { authorize } from '../middleware/auth.js';
-import { idParam, validate } from '../middleware/validate.js';
+import { idParam, singleValue, validate } from '../middleware/validate.js';
 import { requireRecentReauth } from '../middleware/platform.js';
 import { aiMinuteLimiter, reauthLimiter, smsTestLimiter, socRunLimiter, superAdminWriteLimiter } from '../middleware/rateLimit.js';
 import { ACADEMIC_YEARS, CONVERSATION_TYPES, DEPARTMENTS, GENDERS, SECTIONS, SUPER_ADMIN_ROLE, TITLES } from '../constants.js';
@@ -168,7 +168,7 @@ router.post(
   '/soc/diagnostics/run',
   socRunLimiter,
   body('testId').isString().matches(/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/).withMessage('Unknown diagnostic test'),
-  body('errorId').optional({ values: 'falsy' }).isMongoId().withMessage('Invalid error'),
+  body('errorId').optional({ values: 'falsy' }).custom(singleValue).bail().isMongoId().withMessage('Invalid error'),
   validate,
   soc.runDiagnostic
 );
@@ -187,7 +187,7 @@ router.post(
   body('category').optional().isIn(['security', 'reliability', 'other']),
   body('severity').optional().isIn(INCIDENT_SEVERITIES),
   body('assessment').optional().isIn(['undetermined', 'suspected']).withMessage('A new incident is undetermined or suspected; confirm it later with evidence'),
-  body('assignee').optional({ values: 'falsy' }).isMongoId(),
+  body('assignee').optional({ values: 'falsy' }).custom(singleValue).bail().isMongoId(),
   ids('errorIds'),
   ids('securityEventIds'),
   ids('runIds'),

@@ -7,7 +7,7 @@ import Chapter from '../../models/Chapter.js';
 import ChapterMember from '../../models/ChapterMember.js';
 import User from '../../models/User.js';
 import Session from '../../models/Session.js';
-import { ApiError, asyncHandler, pageMeta, paginate, escapeRegex } from '../../utils/http.js';
+import { ApiError, asyncHandler, pageMeta, paginate, escapeHtml, escapeRegex } from '../../utils/http.js';
 import { logActivity } from '../../utils/activity.js';
 import { sendMail, mailEnabled } from '../../utils/mailer.js';
 import { hashToken, newJti, refreshExpiry, signAccessToken, signRefreshToken, setRefreshCookie, isMobileClient } from '../../utils/tokens.js';
@@ -233,10 +233,10 @@ export const commitImport = asyncHandler(async (req, res) => {
         to: item.email,
         subject: 'Invitation to Join CampusConnect Alumni Network',
         html: `
-          <p>Hello ${item.name},</p>
+          <p>Hello ${escapeHtml(item.name)},</p>
           <p>You have been invited to join the official alumni network of J.N.N Institute of Engineering.</p>
-          <p><a href="${item.claimUrl}" style="display:inline-block;padding:10px 20px;background:#6c5dd3;color:white;text-decoration:none;border-radius:8px;font-weight:bold;">Claim Your Alumni Account</a></p>
-          <p>Or copy this link into your browser:<br/>${item.claimUrl}</p>
+          <p><a href="${escapeHtml(item.claimUrl)}" style="display:inline-block;padding:10px 20px;background:#6c5dd3;color:white;text-decoration:none;border-radius:8px;font-weight:bold;">Claim Your Alumni Account</a></p>
+          <p>Or copy this link into your browser:<br/>${escapeHtml(item.claimUrl)}</p>
           <p>This invitation expires in ${expiresDays} days.</p>
         `,
       });
@@ -357,9 +357,9 @@ export const resendInvite = asyncHandler(async (req, res) => {
       to: invite.email,
       subject: 'Invitation to Join CampusConnect Alumni Network (Reminder)',
       html: `
-        <p>Hello ${invite.name},</p>
+        <p>Hello ${escapeHtml(invite.name)},</p>
         <p>Here is your renewed invitation to join the official alumni network of J.N.N Institute of Engineering.</p>
-        <p><a href="${claimUrl}" style="display:inline-block;padding:10px 20px;background:#6c5dd3;color:white;text-decoration:none;border-radius:8px;font-weight:bold;">Claim Your Alumni Account</a></p>
+        <p><a href="${escapeHtml(claimUrl)}" style="display:inline-block;padding:10px 20px;background:#6c5dd3;color:white;text-decoration:none;border-radius:8px;font-weight:bold;">Claim Your Alumni Account</a></p>
         <p>This invitation expires in ${expiresDays} days.</p>
       `,
     });

@@ -1,6 +1,6 @@
 import Foundation
 
-/// A published policy version (`GET /legal/policies/:policyId`). Public.
+/// A published policy version (`GET /legal/policies/:policyId`).
 public struct PolicyDocument: Decodable, Sendable, Equatable {
     public let policyId: String
     public let title: String

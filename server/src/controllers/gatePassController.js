@@ -531,7 +531,7 @@ async function reviewStage(req, res, { stage, from, forwardFrom = from, forwardB
     set.status = approving ? 'approved' : to;
     if (approving) {
       // No expiry: the code works until the pass is used, cancelled or revoked.
-      set.verificationExpiry = verificationExpiryFor(pass.toDate);
+      set.verificationExpiry = verificationExpiryFor();
     }
   } else {
     set.status = 'rejected';
@@ -1507,7 +1507,7 @@ export const massApproveGatePass = asyncHandler(async (req, res) => {
       reason: description.trim() || 'Institutional Mass Outpass',
     },
     verificationCode: generatedCodes[idx],
-    verificationExpiry: verificationExpiryFor(to),
+    verificationExpiry: verificationExpiryFor(),
   }));
 
   const inserted = await GatePass.insertMany(passesToInsert);

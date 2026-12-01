@@ -11,6 +11,7 @@
  * 24-hour. AM/PM is a display concern only, so an overlap is a plain string
  * comparison and can never straddle a date boundary.
  */
+import { byNumber } from '../utils/compare.js';
 import Exam from '../models/Exam.js';
 import TimetableSlot from '../models/TimetableSlot.js';
 import { dayKey, weekdayOf } from '../utils/dates.js';
@@ -54,7 +55,7 @@ export function scopesOverlap(a, b) {
 export function scopeLabel(e) {
   const yr = (y) => ({ 1: '1st', 2: '2nd', 3: '3rd', 4: '4th' })[y] || `${y}th`;
   const deps = e.departments?.length ? e.departments.join(', ') : 'All Departments';
-  const years = e.years?.length ? `${[...e.years].sort().map(yr).join(', ')} Year` : 'All Years';
+  const years = e.years?.length ? `${[...e.years].sort(byNumber).map(yr).join(', ')} Year` : 'All Years';
   const secs = e.sections?.length ? `Section${e.sections.length > 1 ? 's' : ''} ${e.sections.join(', ')}` : 'All Sections';
   return `${deps} · ${years} · ${secs}`;
 }

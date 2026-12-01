@@ -44,11 +44,12 @@ function sealOtp(otpId, otp) {
   const body = Buffer.concat([cipher.update(String(otp), 'utf8'), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64');
 }
+// authTagLength: only the full 16-byte tag is accepted (Node otherwise allows 4).
 function unsealOtp(otpId, sealed) {
   if (!sealed) return null;
   try {
     const raw = Buffer.from(sealed, 'base64');
-    const decipher = crypto.createDecipheriv('aes-256-gcm', sealKey(), raw.subarray(0, 12));
+    const decipher = crypto.createDecipheriv('aes-256-gcm', sealKey(), raw.subarray(0, 12), { authTagLength: 16 });
     decipher.setAAD(Buffer.from(String(otpId)));
     decipher.setAuthTag(raw.subarray(12, 28));
     return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8');

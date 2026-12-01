@@ -315,6 +315,8 @@ fun RegisterComplaintScreen() {
                     "url" to file["url"].str, "name" to (file["name"].text ?: name ?: "Photo"),
                     "mimeType" to (file["mimeType"].text ?: context.contentResolver.getType(uri)),
                 )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e // the screen was closed: not an error
             } catch (e: Exception) {
                 Dialogs.alert("Upload failed", errMsg(e))
             } finally {

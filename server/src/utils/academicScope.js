@@ -1,3 +1,4 @@
+import { byCodeUnit } from './compare.js';
 import TimetableSlot from '../models/TimetableSlot.js';
 import AttendanceSession from '../models/AttendanceSession.js';
 import { ApiError } from './http.js';
@@ -207,7 +208,7 @@ export function assignmentsBySubject(assignments) {
     bySubject.get(id).classes.push({ department: a.department, year: a.year, section: a.section, semester: a.semester });
   }
   return [...bySubject.values()]
-    .map((s) => ({ ...s, sections: [...new Set(s.classes.map((c) => c.section))].sort() }))
+    .map((s) => ({ ...s, sections: [...new Set(s.classes.map((c) => c.section))].sort(byCodeUnit) }))
     .sort((a, b) => String(a.code).localeCompare(String(b.code)));
 }
 

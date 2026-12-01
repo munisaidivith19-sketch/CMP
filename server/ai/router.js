@@ -7,7 +7,7 @@ import { body } from 'express-validator';
 import { STUDY_MATERIAL_VIEW_ROLES, SUPER_ADMIN_ROLE } from '../src/constants.js';
 import { requireRecentReauth } from '../src/middleware/platform.js';
 import { superAdminWriteLimiter } from '../src/middleware/rateLimit.js';
-import { validate } from '../src/middleware/validate.js';
+import { singleValue, validate } from '../src/middleware/validate.js';
 import { logAudit } from '../src/utils/auditLog.js';
 import User from '../src/models/User.js';
 import { localAi } from './config.js';
@@ -255,7 +255,7 @@ export function createStudyDoubtsRouter() {
   router.post(
     '/console/ai-doubts/unblock',
     ...itWrite,
-    body('userId').isMongoId().withMessage('Invalid user'),
+    body('userId').custom(singleValue).bail().isMongoId().withMessage('Invalid user'),
     body('reason').optional().isString().trim().isLength({ max: 300 }),
     validate,
     wrap(async (req, res) => {

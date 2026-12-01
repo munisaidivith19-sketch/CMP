@@ -256,6 +256,8 @@ fun ReportItemScreen() {
                 val file = Api.uploadImage(uri)
                 photoUrl = file["url"].str
                 photoLocal = uri
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e // the screen was closed: not an error
             } catch (e: Exception) {
                 Dialogs.alert("Upload failed", errMsg(e))
             } finally {

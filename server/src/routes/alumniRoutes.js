@@ -2,7 +2,7 @@ import { withPasswordRules } from '../utils/passwordPolicy.js';
 import { Router } from 'express';
 import { body, query } from 'express-validator';
 import { authorize } from '../middleware/auth.js';
-import { idParam, validate } from '../middleware/validate.js';
+import { idParam, singleValue, validate } from '../middleware/validate.js';
 import { authLimiter, writeLimiter, uploadLimiter } from '../middleware/rateLimit.js';
 import { upload } from '../utils/storage.js';
 import {
@@ -47,7 +47,7 @@ mentorshipRequestsRouter.post(
   '/',
   authorize('student'),
   writeLimiter,
-  body('alumni').isMongoId().withMessage('Valid alumni ID required'),
+  body('alumni').custom(singleValue).bail().isMongoId().withMessage('Valid alumni ID required'),
   body('domain').isIn(MENTORSHIP_DOMAINS).withMessage('Valid mentorship domain required'),
   body('message').trim().isLength({ min: 5, max: 500 }).withMessage('Message must be 5–500 characters'),
   validate,
@@ -155,8 +155,8 @@ mentorshipRouter.post(
   '/sessions',
   authorize('student'),
   writeLimiter,
-  body('request').isMongoId().withMessage('Valid mentorship request ID required'),
-  body('slot').isMongoId().withMessage('Valid slot ID required'),
+  body('request').custom(singleValue).bail().isMongoId().withMessage('Valid mentorship request ID required'),
+  body('slot').custom(singleValue).bail().isMongoId().withMessage('Valid slot ID required'),
   body('agenda').optional().trim().isLength({ max: 300 }),
   validate,
   mentorship.bookSession
@@ -172,7 +172,7 @@ mentorshipRouter.get(
 mentorshipRouter.patch(
   '/sessions/:id/reschedule',
   idParam('id'),
-  body('slot').isMongoId().withMessage('Valid slot ID required'),
+  body('slot').custom(singleValue).bail().isMongoId().withMessage('Valid slot ID required'),
   validate,
   mentorship.rescheduleSession
 );
@@ -363,7 +363,7 @@ alumniRouter.get('/events/:id/attendees', idParam('id'), validate, alumniEvents.
 alumniRouter.post(
   '/events/:id/checkin',
   idParam('id'),
-  body('userId').isMongoId().withMessage('Valid user ID required'),
+  body('userId').custom(singleValue).bail().isMongoId().withMessage('Valid user ID required'),
   validate,
   alumniEvents.checkInAttendee
 );

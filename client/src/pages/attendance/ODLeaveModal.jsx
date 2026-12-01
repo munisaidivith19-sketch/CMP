@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useId } from 'react';
 import toast from 'react-hot-toast';
 import {
   AlertCircle,
@@ -43,6 +43,8 @@ const LEAVE_CATEGORIES = [
 
 export default function ODLeaveModal({ open, onClose, onSuccess }) {
   const [requestType, setRequestType] = useState('od'); // 'od' | 'leave'
+  // Labels are tied to their controls (screen readers, label clicks).
+  const fieldId = useId();
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [category, setCategory] = useState('');
@@ -272,8 +274,9 @@ export default function ODLeaveModal({ open, onClose, onSuccess }) {
         {/* Date Pickers */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="text-xs font-semibold text-ink-soft dark:text-ink-muted">From Date *</label>
+            <label htmlFor={`${fieldId}-from`} className="text-xs font-semibold text-ink-soft dark:text-ink-muted">From Date *</label>
             <input
+              id={`${fieldId}-from`}
               type="date"
               required
               value={fromDate}
@@ -289,8 +292,9 @@ export default function ODLeaveModal({ open, onClose, onSuccess }) {
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-ink-soft dark:text-ink-muted">To Date *</label>
+            <label htmlFor={`${fieldId}-to`} className="text-xs font-semibold text-ink-soft dark:text-ink-muted">To Date *</label>
             <input
+              id={`${fieldId}-to`}
               type="date"
               required
               value={toDate}
@@ -303,8 +307,9 @@ export default function ODLeaveModal({ open, onClose, onSuccess }) {
 
         {/* Category Dropdown */}
         <div>
-          <label className="text-xs font-semibold text-ink-soft dark:text-ink-muted">Category *</label>
+          <label htmlFor={`${fieldId}-category`} className="text-xs font-semibold text-ink-soft dark:text-ink-muted">Category *</label>
           <select
+            id={`${fieldId}-category`}
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             required
@@ -321,10 +326,11 @@ export default function ODLeaveModal({ open, onClose, onSuccess }) {
 
         {/* Description / Reason */}
         <div>
-          <label className="text-xs font-semibold text-ink-soft dark:text-ink-muted">
+          <label htmlFor={`${fieldId}-description`} className="text-xs font-semibold text-ink-soft dark:text-ink-muted">
             Purpose & Explanation *
           </label>
           <textarea
+            id={`${fieldId}-description`}
             rows={3}
             required
             value={description}

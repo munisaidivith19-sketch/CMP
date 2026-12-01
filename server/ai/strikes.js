@@ -76,9 +76,13 @@ export async function listBlocked() {
 
 /** IT support: lift a block early (also clears the strikes). */
 export async function unblock(userId) {
-  if (!mongoose.isValidObjectId(userId)) throw httpError(400, 'Invalid user id');
+  // Only a 24-hex id string (or an ObjectId) is accepted, and the query gets a
+  // freshly built ObjectId — never the caller's value — so no operator object
+  // ({ $ne: … }) can reach MongoDB.
+  if (!mongoose.isObjectIdOrHexString(userId)) throw httpError(400, 'Invalid user id');
+  const id = new mongoose.Types.ObjectId(String(userId));
   const r = await LocalAIUserState.findOneAndUpdate(
-    { user: userId, blockedUntil: { $gt: new Date() } },
+    { user: id, blockedUntil: { $gt: new Date() } },
     { $set: { blockedUntil: null, blockReason: '', strikes: [] } },
     { returnDocument: 'after' }
   ).lean();

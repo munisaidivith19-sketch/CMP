@@ -1,3 +1,4 @@
+import { byCodeUnit } from '../../utils/compare.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -111,7 +112,7 @@ export async function coverageReport() {
   // Modules: those with mounted routes + the platform components errors are attributed to.
   const names = new Set([...Object.keys(routeCounts), 'database', 'authorization', 'background_jobs', 'realtime', 'api', 'web_client', 'mobile_android', 'mobile_ios']);
 
-  const modules = [...names].sort().map((name) => {
+  const modules = [...names].sort(byCodeUnit).map((name) => {
     const mDefs = defs.filter((d) => d.module === name);
     const diag = new Set([...mDefs.flatMap((d) => d.diagnostics), ...(MODULE_TESTS[name] || [])].filter(hasDiagnostic));
     const repairs = mDefs.filter((d) => d.repair).length;

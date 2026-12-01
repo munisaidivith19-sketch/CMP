@@ -24,6 +24,9 @@ export const pageMeta = (total, page, limit) => ({
   pages: Math.max(1, Math.ceil(total / limit)),
 });
 
+/** Text for an HTML context (emails): names, device strings and links are never markup. */
+export const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
 export const escapeRegex = (s = '') => String(s).slice(0, 64).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Copy only whitelisted keys from a request body (prevents mass assignment). */

@@ -394,7 +394,7 @@ export const principalReviewBindGroup = asyncHandler(async (req, res) => {
       updateOne: {
         filter: { _id: m._id, bindGroup: group._id, status: 'pending_principal' },
         update: {
-          $set: { status: 'approved', principalReview: review, verificationExpiry: verificationExpiryFor(m.toDate), ...queuedFields(slots[i]) },
+          $set: { status: 'approved', principalReview: review, verificationExpiry: verificationExpiryFor(), ...queuedFields(slots[i]) },
           $unset: { verificationCode: 1 },
         },
       },

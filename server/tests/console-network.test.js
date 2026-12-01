@@ -81,7 +81,8 @@ test('the real-time connection is refused from outside', async () => {
   const it = await itUser();
   const { token } = await ctx.loginWeb(it);
   env.consoleAllowedNetworks = OUTSIDE_ONLY;
-  await ctx.connect(token, { expectFail: true });
+  const socket = await ctx.connect(token, { expectFail: true });
+  assert.equal(socket.connected, false, 'the handshake is refused');
 });
 
 test('a forged X-Forwarded-For cannot claim to be the server', async () => {

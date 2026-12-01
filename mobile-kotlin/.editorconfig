@@ -1,0 +1,12 @@
+# ktlint settings for the JNN Android app (read by ./gradlew ktlintCheck).
+root = true
+
+[*.{kt,kts}]
+ktlint_code_style = android_studio
+max_line_length = 160
+# Composable functions are named like classes (LoginScreen, Button).
+ktlint_function_naming_ignore_when_annotated_with = Composable
+# Wildcard imports and trailing commas are left as they are for now.
+ktlint_standard_no-wildcard-imports = disabled
+ktlint_standard_trailing-comma-on-call-site = disabled
+ktlint_standard_trailing-comma-on-declaration-site = disabled

@@ -16,6 +16,7 @@
  * "All" selections are stored as a scope (empty list = All), never fanned out
  * into one record per class — see models/Exam.js.
  */
+import { byCodeUnit } from '../utils/compare.js';
 import Exam from '../models/Exam.js';
 import TimetableSlot from '../models/TimetableSlot.js';
 import User from '../models/User.js';
@@ -63,7 +64,7 @@ function assertCanManage(user, exam) {
 
 async function configuredDepartments() {
   const fromTimetable = await TimetableSlot.distinct('department', { isActive: true });
-  return [...new Set([...DEPARTMENTS, ...fromTimetable].filter(Boolean))].sort();
+  return [...new Set([...DEPARTMENTS, ...fromTimetable].filter(Boolean))].sort(byCodeUnit);
 }
 
 /**
@@ -80,7 +81,7 @@ async function configuredSections({ departments = [], years = [] } = {}) {
     TimetableSlot.distinct('section', { isActive: true, ...where }),
     User.distinct('section', { role: { $in: STUDENT_ROLES }, isActive: true, ...where }),
   ]);
-  return [...new Set([...slots, ...students].filter(Boolean).map((s) => String(s).toUpperCase()))].sort();
+  return [...new Set([...slots, ...students].filter(Boolean).map((s) => String(s).toUpperCase()))].sort(byCodeUnit);
 }
 
 /**

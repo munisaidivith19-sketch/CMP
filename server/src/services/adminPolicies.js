@@ -1,3 +1,4 @@
+import { byCodeUnit } from '../utils/compare.js';
 import User from '../models/User.js';
 import { ApiError } from '../utils/http.js';
 import { logSecurity } from '../utils/securityLog.js';
@@ -41,7 +42,7 @@ function keepUnmanaged(actor, previous, requested) {
       continue;
     }
     const hidden = (was?.actions || []).filter((a) => !own.actions.includes(a));
-    const actions = [...new Set([...hidden, ...(now?.actions || [])])].sort();
+    const actions = [...new Set([...hidden, ...(now?.actions || [])])].sort(byCodeUnit);
     if (!actions.length) continue;
     const base = now || was;
     out.push({ module, actions, scope: base.scope, ...(base.scope === 'department' ? { department: base.department } : {}) });

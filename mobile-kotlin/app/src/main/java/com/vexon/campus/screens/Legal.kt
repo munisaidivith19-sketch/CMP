@@ -35,6 +35,23 @@ import com.vexon.campus.ui.Small
 import com.vexon.campus.ui.Strong
 import com.vexon.campus.ui.Variant
 import kotlinx.serialization.json.JsonElement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Checkbox
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import com.vexon.campus.core.ApiException
+import com.vexon.campus.core.Auth
+import com.vexon.campus.core.QueryClient
+import com.vexon.campus.core.errMsg
+import com.vexon.campus.core.rememberMutation
+import com.vexon.campus.ui.Dialogs
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
 
 /* ── Terms and Conditions / Privacy Policy / About the App ─────────── */
 
@@ -98,5 +115,51 @@ fun AboutAppScreen() {
         if (BuildConfig.DEBUG && CrashReporter.enabled) {
             Button("Test Crash", { CrashReporter.testCrash() }, Wide, variant = Variant.Ghost)
         }
+    }
+}
+
+/**
+ * First sign-in of a new chairman, AO, faculty or principal account: their
+ * edition of the Terms must be accepted before anything else, even choosing a
+ * password. Shown instead of the whole app, once. The server refuses every
+ * other API until then (firstSignInTermsGate).
+ */
+@Composable
+fun TermsAcceptanceRequiredScreen() {
+    val q = Api.legalPolicy(Legal.TERMS)
+    val accept = rememberMutation()
+    val scope = rememberCoroutineScope()
+    var agreed by remember { mutableStateOf(false) }
+    var signingOut by remember { mutableStateOf(false) }
+    Screen(refreshing = q.isFetching, onRefresh = { q.refetch() }) {
+        Header("Terms and Conditions", titleMaxLines = 2)
+        Body("This is a one-time step for your new account. Please read and agree to the Terms and Conditions. After that, you will set your own password and enter the app.")
+        QueryContent(q) { doc ->
+            PolicyBody(doc)
+            Card(Wide, gap = 12.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = agreed, onCheckedChange = { agreed = it })
+                    Body("I have read and agree to the Terms and Conditions.", Modifier.padding(start = 4.dp))
+                }
+                Button("Agree and continue", {
+                    accept.launch(onError = { e ->
+                        // A newer version was published while reading: show it and ask again.
+                        if (e is ApiException && e.data["code"].str == "POLICY_VERSION_CHANGED") {
+                            agreed = false
+                            QueryClient.invalidate("LegalPolicy")
+                        }
+                        Dialogs.alert("Could not continue", errMsg(e))
+                    }) {
+                        val legal = Api.acceptTerms(doc["version"].int ?: 0)
+                        val user = Auth.user as? JsonObject
+                        if (user != null) Auth.setUser(JsonObject(user + ("legal" to legal)))
+                    }
+                }, Wide, loading = accept.isLoading, enabled = agreed)
+            }
+        }
+        Button("Sign out", {
+            signingOut = true
+            scope.launch { try { signOutThisDevice() } finally { signingOut = false } }
+        }, variant = Variant.Ghost, loading = signingOut)
     }
 }

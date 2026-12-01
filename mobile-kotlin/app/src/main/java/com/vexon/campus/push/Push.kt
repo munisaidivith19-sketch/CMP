@@ -25,6 +25,7 @@ import com.vexon.campus.core.ApiPath
 import com.vexon.campus.core.Auth
 import com.vexon.campus.core.CrashReporter
 import com.vexon.campus.core.QueryClient
+import com.vexon.campus.core.Realtime
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
@@ -124,6 +125,10 @@ object Push {
         }
     }
 
+    /** When this device's token last reached the backend (elapsed-realtime ms), 0 = not yet / last try failed. */
+    @Volatile private var lastRegisteredAt = 0L
+    private const val REREGISTER_MS = 12 * 60 * 60 * 1000L
+
     /**
      * Register this device with the backend for the signed-in account. Never
      * shows the system dialog: NotificationGate explains and asks first.
@@ -132,15 +137,38 @@ object Push {
         val token = getPushToken(context, askPermission = false) ?: return
         try {
             Api.registerDevice(token)
+            lastRegisteredAt = android.os.SystemClock.elapsedRealtime()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             // Non-fatal: the app works without push and retries on the next launch.
             // The breadcrumb names the step only; the token itself is never logged.
+            lastRegisteredAt = 0L
             CrashReporter.log("push: device registration failed")
             CrashReporter.recordException(e)
         }
     }
+
+    /**
+     * Called whenever the app comes back to the foreground: re-send the token if
+     * the last attempt failed or was more than 12 hours ago. This repairs a
+     * device the server forgot (token cleaned up, database restored, Firebase
+     * project moved) without waiting for a fresh app launch.
+     */
+    suspend fun registerIfStale(context: Context) {
+        if (Auth.user == null || !permissionGranted(context)) return
+        val last = lastRegisteredAt
+        if (last != 0L && android.os.SystemClock.elapsedRealtime() - last < REREGISTER_MS) return
+        register(context)
+    }
+
+    /**
+     * True when Android may hold this app back in the background (battery
+     * optimisation on). On Xiaomi, Oppo, Vivo, Realme and similar phones that is
+     * the most common reason notifications arrive late or not at all.
+     */
+    fun batteryRestricted(context: Context): Boolean =
+        context.getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(context.packageName) == false
 
     /** FCM rotated the token: re-register it if someone is signed in. */
     fun onTokenRefreshed(token: String) {
@@ -160,6 +188,19 @@ object Push {
         val l = link?.trim().orEmpty()
         if (!l.startsWith("/") || l.startsWith("//") || l.contains("..")) return "/notifications"
         return if (ALLOWED.any { l == it || l.startsWith("$it/") || l.startsWith("$it?") }) l else "/notifications"
+    }
+
+    /**
+     * The in-app route for a vexon:// link opened from outside the app (a
+     * browser, another app, a QR code), or null to ignore it. Unlike [safeLink]
+     * there is no fallback: an unknown host or path does nothing. A link only
+     * opens a screen; every action there still needs the signed-in user to tap,
+     * and every id in it is checked again before it reaches the server (ApiPath).
+     */
+    fun externalLink(host: String?, path: String?, query: String?): String? {
+        val link = "/" + listOfNotNull(host, path?.trim('/')).filter { it.isNotEmpty() }.joinToString("/") +
+            (query?.let { "?$it" } ?: "")
+        return link.takeIf { safeLink(it) == it }
     }
 
     /**
@@ -184,8 +225,10 @@ object Push {
         ensureChannels(context)
         if (!permissionGranted(context)) return
         val urgent = category in URGENT
-        // In the open app the live socket already shows it; only urgent ones also pop up.
-        if (foreground && !urgent) return
+        // In the open app the live socket already shows it in-app; only urgent ones
+        // also pop up. If the socket is down right now, nothing would show, so the
+        // system notification is used instead.
+        if (foreground && !urgent && Realtime.connected) return
         val target = safeLink(link)
         val intent = appIntent(context, target, notificationId).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP

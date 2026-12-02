@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
+import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { CalendarClock, Coffee, Download, FileText, Pencil, Plus, Search, ShieldCheck } from 'lucide-react';
 import { useDeleteSlotMutation, useGetMyScheduleQuery, useGetTimetableQuery } from '../../services/api';
@@ -78,7 +79,10 @@ export default function Timetable() {
   // The Controller of Examinations works only here: Exam Timetable, Class
   // Timetable (read-only, campus-wide) and Attendance (read-only, campus-wide).
   const isCoe = me.role === COE;
-  const [view, setView] = useState(isCoe ? 'exams' : isHod ? 'master' : 'today');
+  const [searchParams] = useSearchParams();
+  const defaultView = isHod ? 'master' : 'today';
+  // The dashboard's Exams card opens /timetable?tab=exams.
+  const [view, setView] = useState(isCoe || searchParams.get('tab') === 'exams' ? 'exams' : defaultView);
   const [day, setDay] = useState(DAYS.includes(todayName()) ? todayName() : 'monday');
   // Faculty and HOD accounts get a "My Schedule" view of their own teaching
   // periods. A faculty member has no department / year / section selector at

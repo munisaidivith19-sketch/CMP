@@ -1,30 +1,34 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { format } from 'date-fns';
 import {
   ArrowRight,
-  ArrowUpRight,
   Award,
-  Bell,
-  CalendarCheck2,
   CalendarDays,
   ClipboardCheck,
   DoorOpen,
+  FileText,
   Flame,
   LogIn,
   LogOut,
-  MapPin,
   Megaphone,
   MessageSquare,
-  Shapes,
   Sparkles,
   ThumbsUp,
   Trophy,
   Users,
 } from 'lucide-react';
 import { selectUser } from '../features/authSlice';
-import { useGetAchievementsDashboardQuery, useGetAttendanceSummaryQuery, useGetDashboardQuery, useGetSecurityDashboardQuery } from '../services/api';
+import {
+  useGetAchievementsDashboardQuery,
+  useGetAttendanceSummaryQuery,
+  useGetCurrentClassQuery,
+  useGetDashboardQuery,
+  useGetExamsQuery,
+  useGetGatePassesQuery,
+  useGetMyScheduleQuery,
+  useGetSecurityDashboardQuery,
+} from '../services/api';
 import { useGetAccountModulesQuery } from '../services/consoleApi';
 import { isModuleRestricted } from '../utils/adminModules';
 import { Avatar, Badge, Button, Card, CardHeader, CategoryBadge, EmptyState, ErrorState, PageHeader, Skeleton, StatCard, cn } from '../components/ui/primitives';
@@ -32,11 +36,10 @@ import { AnnouncementDetail, AnnouncementItem } from '../components/domain';
 // The charts library is large: load it only when a chart is on screen, so the
 // login page and the first paint of the Dashboard do not wait for it.
 const CategoryDonut = lazy(() => import('../components/charts').then((m) => ({ default: m.CategoryDonut })));
-const EngagementChart = lazy(() => import('../components/charts').then((m) => ({ default: m.EngagementChart })));
-import TodayStrip from '../components/TodayStrip';
 import DashboardHero from '../components/DashboardHero';
-import { ACHIEVEMENT_BLOCKED_ROLES, STAFF_VIEW, SUMMARY_VIEW, catStyle } from '../utils/constants';
-import { friendlyDay, fmtTime, displayName } from '../utils/format';
+import { ACHIEVEMENT_BLOCKED_ROLES, STAFF_VIEW, STUDENT_ROLES, SUMMARY_VIEW, TIMETABLE_ROLES, catStyle } from '../utils/constants';
+import { displayName, fmtClassDay, friendlyDay, titleCase, todayKey } from '../utils/format';
+import { to12h, todayName } from './timetable/TimetableGrid';
 import AlumniDashboard from './alumni/AlumniDashboard';
 import AchievementCard from './achievements/AchievementCard';
 
@@ -54,29 +57,6 @@ function DashboardSkeleton() {
         ))}
       </div>
     </div>
-  );
-}
-
-function EventRow({ e }) {
-  const style = catStyle(e.category);
-  return (
-    <Link to={`/events/${e._id}`} className="group flex items-center gap-3 rounded-2xl p-2.5 transition-all duration-300 hover:bg-white/70 dark:hover:bg-white/5">
-      <div className={cn('flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-md', style.grad)}>
-        <span className="text-[9px] font-bold uppercase">{format(new Date(e.startDate), 'MMM')}</span>
-        <span className="text-base font-extrabold leading-none">{format(new Date(e.startDate), 'dd')}</span>
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-bold group-hover:text-primary-600 dark:group-hover:text-primary-300">{e.title}</p>
-        <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] muted">
-          <MapPin className="h-3 w-3" /> {e.venue} · {fmtTime(e.startDate)}
-        </p>
-      </div>
-      {e.myStatus ? (
-        <Badge color={e.myStatus === 'waitlisted' ? 'warning' : 'success'}>{e.myStatus}</Badge>
-      ) : (
-        <ArrowUpRight className="h-4 w-4 text-ink-muted transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-      )}
-    </Link>
   );
 }
 
@@ -187,6 +167,156 @@ function AttendanceStat({ open, onToggle, role }) {
   );
 }
 
+/** One line of a stat card's preview. */
+function PreviewRow({ to, title, detail, badge }) {
+  return (
+    <Link to={to} className="flex items-center gap-3 rounded-2xl p-2 transition-colors hover:bg-white/70 dark:hover:bg-white/5">
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-bold">{title}</p>
+        <p className="truncate text-[11px] muted">{detail}</p>
+      </div>
+      {badge}
+    </Link>
+  );
+}
+
+/** The preview's body: an error, a placeholder while loading, the rows, or the empty text. */
+function PreviewList({ error, loading, empty, children }) {
+  if (error) return <p className="px-1 text-sm text-rose-500">Could not load this right now.</p>;
+  if (loading) return <Skeleton className="h-20" />;
+  return children.length ? <div className="space-y-1">{children}</div> : <p className="px-1 text-sm muted">{empty}</p>;
+}
+
+const statValue = (error, loading, value) => {
+  if (loading) return '…';
+  return error ? '—' : value;
+};
+
+// The gate pass requests waiting for each role (the server scopes them to the account).
+const GATE_PENDING = ['pending_faculty', 'parent_verified', 'pending_hod', 'pending_principal', 'pending_authority'];
+const GATE_WAITING = {
+  faculty: ['pending_faculty', 'parent_verified'],
+  hod: ['pending_hod'],
+  principal: ['pending_principal', 'pending_authority'],
+  ao: ['pending_authority'],
+  dean: ['pending_authority'],
+  chairman: ['pending_authority'],
+  admin: GATE_PENDING,
+};
+
+/** Students: their open passes. Staff: the requests waiting for them. */
+function GatePassStat({ open, onToggle, role }) {
+  const isStudent = STUDENT_ROLES.includes(role);
+  const status = (isStudent ? [...GATE_PENDING, 'approved', 'active'] : GATE_WAITING[role] || GATE_PENDING).join(',');
+  const { data, isLoading, error } = useGetGatePassesQuery({ status, limit: 3 });
+  const passes = data?.passes || [];
+  const total = data?.pagination?.total ?? 0;
+  let hint = 'Waiting for review';
+  if (isStudent) hint = passes.length ? titleCase(passes[0].status) : 'No open gate pass';
+  else if (!total) hint = 'No pending requests';
+
+  return (
+    <PopoverStat
+      id="gate-pass"
+      open={open}
+      onToggle={onToggle}
+      title={isStudent ? 'Your open gate passes' : 'Gate passes to review'}
+      viewAll="/gate-pass"
+      card={<StatCard icon={DoorOpen} label="Gate pass" value={statValue(error, isLoading, total)} hint={error || isLoading ? 'Tap to open' : hint} gradient="from-violet-400 to-indigo-500" />}
+    >
+      <PreviewList error={error} loading={isLoading} empty={isStudent ? 'You have no open gate pass.' : 'No pending requests.'}>
+        {passes.map((p) => (
+          <PreviewRow
+            key={p._id}
+            to={`/gate-pass/${p._id}`}
+            title={isStudent ? p.destination || 'Gate pass' : displayName(p.student) || 'Student'}
+            detail={`${fmtClassDay(p.fromDate)} → ${fmtClassDay(p.toDate)}`}
+            badge={<Badge color={['approved', 'active'].includes(p.status) ? 'success' : 'warning'}>{titleCase(p.status)}</Badge>}
+          />
+        ))}
+      </PreviewList>
+    </PopoverStat>
+  );
+}
+
+const nowHHMM = () => new Date().toTimeString().slice(0, 5);
+
+/** Published exams still to come, in the viewer's own scope. */
+function ExamsStat({ open, onToggle }) {
+  const today = todayKey();
+  const { data, isLoading, error } = useGetExamsQuery({ from: today, status: 'published' });
+  const exams = (data?.exams || []).filter((e) => e.date > today || e.endTime > nowHHMM());
+  const hint = exams.length ? `Next: ${fmtClassDay(exams[0].date, 'dd MMM')} · ${exams[0].subjectCode || exams[0].subjectName}` : 'No upcoming exams';
+
+  return (
+    <PopoverStat
+      id="exams"
+      open={open}
+      onToggle={onToggle}
+      title="Upcoming exams"
+      viewAll="/timetable?tab=exams"
+      card={<StatCard icon={FileText} label="Exams" value={statValue(error, isLoading, exams.length)} hint={error || isLoading ? 'Tap to open' : hint} gradient="from-sky-400 to-blue-500" delay={60} />}
+    >
+      <PreviewList error={error} loading={isLoading} empty={data?.needsSection ? 'Your class is not set yet, so exams cannot be shown.' : 'No upcoming exams.'}>
+        {exams.slice(0, 3).map((e) => (
+          <PreviewRow
+            key={e._id}
+            to="/timetable?tab=exams"
+            title={[e.subjectCode, e.subjectName].filter(Boolean).join(' · ')}
+            detail={`${fmtClassDay(e.date)} · ${to12h(e.startTime)} – ${to12h(e.endTime)}`}
+          />
+        ))}
+      </PreviewList>
+    </PopoverStat>
+  );
+}
+
+/** Today's classes for students and teaching staff; a shortcut for everyone else. */
+function TimetableStat({ open, onToggle, role }) {
+  const isHod = role === 'hod';
+  const hasClasses = isHod || role === 'faculty' || STUDENT_ROLES.includes(role);
+  const own = useGetCurrentClassQuery(undefined, { skip: !hasClasses || isHod, pollingInterval: 120000 });
+  const hod = useGetMyScheduleQuery(undefined, { skip: !isHod });
+  const { data, isLoading, error } = isHod ? hod : own;
+
+  if (!hasClasses) {
+    return (
+      <Link to="/timetable" className="block rounded-[28px]">
+        <StatCard icon={CalendarDays} label="Timetable" value="View" hint="Class timetables" gradient="from-pink-400 to-rose-500" delay={180} />
+      </Link>
+    );
+  }
+
+  const day = isHod ? (data?.slots || []).filter((s) => s.dayOfWeek === todayName()) : data?.today || [];
+  const classes = data?.holiday ? [] : day.filter((s) => !s.isBreak && !s.holiday);
+  const left = classes.filter((s) => s.endTime > nowHHMM());
+  let hint = 'No classes today';
+  if (left.length) hint = `${left[0].startTime > nowHHMM() ? 'Next' : 'Now'}: ${left[0].subject?.code || left[0].subject?.name || 'Class'} · ${to12h(left[0].startTime)}`;
+  else if (classes.length) hint = 'Done for today';
+
+  return (
+    <PopoverStat
+      id="timetable"
+      open={open}
+      onToggle={onToggle}
+      title="Today’s classes"
+      viewAll="/timetable"
+      card={<StatCard icon={CalendarDays} label="Timetable" value={statValue(error, isLoading, classes.length)} hint={error || isLoading ? 'Tap to open' : hint} gradient="from-pink-400 to-rose-500" delay={180} />}
+    >
+      <PreviewList error={error} loading={isLoading} empty="No classes today.">
+        {(left.length ? left : classes).slice(0, 3).map((s) => (
+          <PreviewRow
+            key={s._id}
+            to="/timetable"
+            title={[s.subject?.code, s.subject?.name].filter(Boolean).join(' · ') || 'Class'}
+            detail={[`${to12h(s.startTime)} – ${to12h(s.endTime)}`, s.room, !STUDENT_ROLES.includes(role) && s.section && `Sec ${s.section}`].filter(Boolean).join(' · ')}
+          />
+        ))}
+      </PreviewList>
+    </PopoverStat>
+  );
+}
+
 /** The gate guard's dashboard: campus in/out counts and the two actions they actually do — nothing else. */
 function SecurityDashboard() {
   const { data, isLoading, error, refetch } = useGetSecurityDashboardQuery(undefined, { pollingInterval: 30000 });
@@ -267,68 +397,24 @@ export default function Dashboard() {
   const { stats, campus } = data;
   const isStaff = STAFF_VIEW.includes(user.role);
   const seesAttendance = SUMMARY_VIEW.includes(user.role) && hasModule('attendance');
-  const upcoming = (stats.upcomingRegistrations ? data.myUpcoming : data.upcomingEvents) || [];
+  // The warden has no gate pass or timetable access; an Admin needs the module.
+  const seesGatePass = user.role !== 'warden' && hasModule('gatePass');
+  const seesTimetable = TIMETABLE_ROLES.includes(user.role) && hasModule('timetable');
 
   return (
     <div className="space-y-6">
       <DashboardHero user={user} />
 
-      <TodayStrip user={user} />
-
       {/* Small cards — tap for a quick preview */}
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <PopoverStat
-          id="clubs"
-          open={popover === 'clubs'}
-          onToggle={setPopover}
-          title="My clubs"
-          viewAll="/clubs?mine=true"
-          card={<StatCard icon={Shapes} label="My clubs" value={stats.myClubs} hint="Tap to see your clubs" gradient="from-violet-400 to-indigo-500" />}
-        >
-          {data.myClubs.length ? (
-            <div className="space-y-1">
-              {data.myClubs.slice(0, 3).map((c) => (
-                <Link key={c._id} to={`/clubs/${c.slug}`} className="flex items-center gap-3 rounded-2xl p-2 transition-colors hover:bg-white/70 dark:hover:bg-white/5">
-                  <Avatar name={c.name} src={c.logo} size="sm" />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold">{c.name}</p>
-                    <p className="text-[11px] muted">{c.memberCount} members</p>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <p className="px-1 text-sm muted">You haven’t joined a club yet.</p>
-          )}
-        </PopoverStat>
-
-        <PopoverStat
-          id="upcoming"
-          open={popover === 'upcoming'}
-          onToggle={setPopover}
-          title={stats.upcomingRegistrations ? 'Your upcoming events' : 'Upcoming on campus'}
-          viewAll="/events"
-          card={<StatCard icon={CalendarCheck2} label="Upcoming" value={stats.upcomingRegistrations} hint="Tap to see what’s next" gradient="from-sky-400 to-blue-500" delay={60} />}
-        >
-          {upcoming.length ? (
-            <div className="-mx-1 space-y-1">
-              {upcoming.slice(0, 3).map((e) => (
-                <EventRow key={e._id} e={e} />
-              ))}
-            </div>
-          ) : (
-            <p className="px-1 text-sm muted">No upcoming events.</p>
-          )}
-        </PopoverStat>
-
+        {seesGatePass && <GatePassStat open={popover === 'gate-pass'} onToggle={setPopover} role={user.role} />}
+        {seesTimetable && <ExamsStat open={popover === 'exams'} onToggle={setPopover} />}
         {seesAttendance ? (
           <AttendanceStat open={popover === 'attendance'} onToggle={setPopover} role={user.role} />
         ) : (
           <StatCard icon={Trophy} label="Attended" value={stats.attendedEvents} hint="Events checked-in" gradient="from-amber-400 to-orange-500" delay={120} />
         )}
-        <Link to="/notifications" className="block rounded-[28px]">
-          <StatCard icon={Bell} label="Unread" value={stats.unreadNotifications} hint="New notifications" gradient="from-pink-400 to-rose-500" delay={180} />
-        </Link>
+        {seesTimetable && <TimetableStat open={popover === 'timetable'} onToggle={setPopover} role={user.role} />}
       </div>
 
       {/* Notice board first */}
@@ -487,28 +573,6 @@ export default function Dashboard() {
           </Suspense>
         </Card>
       </div>
-
-      {/* Campus engagement */}
-      <Card>
-        <CardHeader
-          title="Campus engagement"
-          subtitle="Event registrations vs. events hosted · last 6 months"
-          action={
-            <div className="flex gap-3 text-[11px] font-semibold muted">
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-primary-500" /> Registrations
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-pink-400" /> Events
-              </span>
-            </div>
-          }
-        />
-        <Suspense fallback={<Skeleton className="h-[260px] w-full" />}>
-          <EngagementChart data={data.registrationTrend} />
-        </Suspense>
-      </Card>
-
     </div>
   );
 }

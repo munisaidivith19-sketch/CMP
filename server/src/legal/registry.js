@@ -85,6 +85,17 @@ export const POLICY_REGISTRY = [
     file: 'privacy-v2.md',
     changeSummary: 'Rewritten: who is responsible for personal data, information processed, retention, security incidents, user rights and information about children.',
   },
+  // Version 3 was stored only in the test site's database and replaced before it
+  // took effect. Never reuse that number.
+  {
+    policyId: 'privacy',
+    version: 4,
+    status: 'published',
+    effectiveAt: '2026-12-03T00:00:00.000Z',
+    requiresAcceptance: false,
+    file: 'privacy-v4.md',
+    changeSummary: 'Rewritten in plain language: contact details, permissions, location use, service providers, how long information is kept and how to ask for an account to be deleted.',
+  },
   // Role-specific Terms. Three editions, chosen by the reader's role
   // (see TERMS_EDITIONS). Only the management edition names the developers.
   // An edition with no published version falls back to the general `terms`.

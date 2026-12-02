@@ -1,5 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { io as ioClient } from 'socket.io-client';
 import { startServer, PASSWORD } from './helpers.js';
 
@@ -79,7 +80,7 @@ test('the shipped registry syncs: every published Terms and Privacy Policy versi
   assert.equal(again.unchanged, POLICY_REGISTRY.length);
   const docs = await ctx.models.PolicyVersion.find().lean();
   assert.deepEqual(docs.map((d) => `${d.policyId} v${d.version}`).sort(), POLICY_REGISTRY.map((e) => `${e.policyId} v${e.version}`).sort());
-  assert.ok(['privacy v1', 'privacy v2', 'terms v3'].every((k) => docs.some((d) => `${d.policyId} v${d.version}` === k && d.status === 'published')));
+  assert.ok(['privacy v1', 'privacy v2', 'privacy v4', 'terms v3'].every((k) => docs.some((d) => `${d.policyId} v${d.version}` === k && d.status === 'published')));
   for (const d of docs) {
     const shipped = POLICY_REGISTRY.find((e) => e.policyId === d.policyId && e.version === d.version);
     assert.equal(d.status, shipped.status === 'draft' ? 'draft' : 'published');
@@ -91,6 +92,16 @@ test('the shipped registry syncs: every published Terms and Privacy Policy versi
   // Remove them through the raw driver (the model refuses deletes by design).
   await ctx.models.PolicyVersion.collection.deleteMany({});
   legal.clearLegalCache();
+});
+
+test('the newest Privacy Policy is finished and covers what Google Play asks for', () => {
+  const newest = POLICY_REGISTRY.filter((e) => e.policyId === 'privacy' && e.status === 'published').sort((a, b) => b.version - a.version)[0];
+  const text = readFileSync(new URL(`../src/legal/content/${newest.file}`, import.meta.url), 'utf8');
+  assert.doesNotMatch(text, /\[(TO BE|CONFIRM|COLLEGE|BOTH)/i, 'no unfilled placeholders');
+  // App name, a privacy contact, what is collected, who receives it, security, retention, deletion.
+  for (const needed of [/J\.N\.N Campus Connect/, /[\w.]+@[\w.]+\.\w+/, /^## .*Information we collect/m, /^## .*Who can see/m, /^## .*protect/m, /^## .*How long/m, /^## .*Deleting your account/m]) {
+    assert.match(text, needed);
+  }
 });
 
 // ── Publishing and public access ───────────────────────────────────

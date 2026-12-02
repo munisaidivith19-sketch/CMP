@@ -15,7 +15,7 @@ import { hashToken, newJti, refreshExpiry, signAccessToken, signRefreshToken, se
 import { parseDevice } from '../authController.js';
 import { env } from '../../config/env.js';
 import { DEPARTMENTS } from '../../constants.js';
-import { createOrRestoreUser, findDeletedAccount } from '../../services/userRestore.js';
+import { DELETED_ACCOUNT_MESSAGE, alumniInviteMayRestore, createOrRestoreUser, findDeletedAccount, graceMs } from '../../services/userRestore.js';
 
 const PUBLIC_USER_FIELDS = 'name email role department year avatar phone designation employeeId rollNo';
 
@@ -92,6 +92,12 @@ export const previewImport = asyncHandler(async (req, res) => {
   const emailsInFile = dataRows.map((r) => String(r[colIndex.email] || '').trim().toLowerCase()).filter(Boolean);
   const existingUsers = await User.find({ email: { $in: emailsInFile } }).distinct('email');
   const existingSet = new Set(existingUsers.map((e) => e.toLowerCase()));
+  // Accounts still inside the restore window (hidden from the query above):
+  // claiming the invite would be refused for most of them, so say it here.
+  const deletedUsers = await User.find({ email: { $in: emailsInFile }, deletedAt: { $gt: new Date(Date.now() - graceMs()) } })
+    .select('email role department')
+    .lean();
+  const deletedByEmail = new Map(deletedUsers.map((u) => [u.email.toLowerCase(), { user: u, role: u.role }]));
 
   const seenInFile = new Set();
   const rows = [];
@@ -134,6 +140,10 @@ export const previewImport = asyncHandler(async (req, res) => {
     } else if (existingSet.has(email)) {
       state = 'exists';
       errors.push('A user account with this email already exists');
+      totals.alreadyExist++;
+    } else if (!alumniInviteMayRestore(deletedByEmail.get(email), department)) {
+      state = 'exists';
+      errors.push(DELETED_ACCOUNT_MESSAGE);
       totals.alreadyExist++;
     } else {
       seenInFile.add(email);
@@ -437,10 +447,12 @@ export const submitPublicClaim = asyncHandler(async (req, res) => {
     throw new ApiError(409, 'An account with this email already exists. Please log in.');
   }
 
-  // Create the user — or, when this email belongs to an account deleted less
-  // than 15 days ago (the restore window), stop that deletion and bring the account back exactly
-  // as it was, with its role and records (services/userRestore.js).
+  // Create the user — or, when this email belongs to an alumni of the same
+  // department deleted less than 15 days ago (the restore window), stop that
+  // deletion and bring the account back exactly as it was, with its records
+  // (services/userRestore.js). Any other deleted account is an Admin's to restore.
   const prior = await findDeletedAccount(invite.email);
+  if (!alumniInviteMayRestore(prior, invite.department)) throw new ApiError(409, DELETED_ACCOUNT_MESSAGE);
   const { user: newUser } = await createOrRestoreUser(prior, {
     name: invite.name,
     email: invite.email,

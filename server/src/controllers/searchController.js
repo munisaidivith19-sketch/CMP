@@ -55,7 +55,7 @@ export const globalSearch = asyncHandler(async (req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 64);
   const type = req.query.type;
   const limit = type ? 20 : 5;
-  if (q.length < 2) return res.json({ q, users: [], clubs: [], events: [], announcements: [], discussions: [], achievements: [] });
+  if (q.length < 2) return res.json({ users: [], clubs: [], events: [], announcements: [], discussions: [], achievements: [] });
 
   const want = (t) => !type || type === t;
   const empty = Promise.resolve([]);
@@ -105,7 +105,6 @@ export const globalSearch = asyncHandler(async (req, res) => {
   ]);
 
   res.json({
-    q,
     users,
     clubs: clubs.map(({ members, ...c }) => ({ ...c, memberCount: members?.length || 0 })),
     events,

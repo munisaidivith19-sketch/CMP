@@ -16,7 +16,7 @@ import { ApiError, asyncHandler } from '../utils/http.js';
  *     `/uploads/private/<uuid>.<ext>`, which opens nothing by itself.
  *
  *  2. READ — every authenticated API response is scanned for such references
- *     and each gets `?t=<token>`: an HMAC over (file, viewer, expiry), valid
+ *     in link fields (url, …Url) and each gets `?t=<token>`: an HMAC over (file, viewer, expiry), valid
  *     for PRIVATE_DOCUMENT_URL_MINUTES. The response only exists because the
  *     route already authorized this viewer for the record, so the token
  *     carries that decision. GET /uploads/private/<name>?t=… checks the
@@ -36,8 +36,11 @@ const NAME = '[0-9a-f-]{36}\\.(?:pdf|doc|docx|cfb|txt|jpg|png|webp|gif)';
 const NAME_RE = new RegExp(`^${NAME}$`);
 // A reference as it can arrive in a request: bare, or with a token.
 const REF_RE = new RegExp(`^/uploads/private/(${NAME})(?:\\?t=([0-9]{1,12})\\.([0-9a-f]{24})\\.([A-Za-z0-9_-]{43}))?$`);
-// A bare reference as a whole JSON string value in a serialized response.
-const JSON_REF_RE = new RegExp(`"/uploads/private/(${NAME})"`, 'g');
+// A bare reference in a link field (url, fileUrl, resumeUrl, …) of a serialized
+// response. Nothing else is signed: a title, message, search text or AI answer
+// that happens to be a document path was written by a user, not by a record.
+// (Quotes inside a JSON string are escaped, so text cannot imitate a field.)
+const JSON_REF_RE = new RegExp(`("(?:url|[A-Za-z]{1,40}Url)":)"/uploads/private/(${NAME})"`, 'g');
 
 const ttlMinutes = () => {
   const n = Number(process.env.PRIVATE_DOCUMENT_URL_MINUTES);
@@ -113,7 +116,7 @@ export async function readPrivateDocument(name) {
  */
 export function signLinksInJson(text, viewerId) {
   if (!viewerId || typeof text !== 'string' || !text.includes(PRIVATE_PREFIX)) return text;
-  return text.replace(JSON_REF_RE, (_m, name) => `"${PRIVATE_PREFIX}${name}?t=${signToken(name, viewerId)}"`);
+  return text.replace(JSON_REF_RE, (_m, field, name) => `${field}"${PRIVATE_PREFIX}${name}?t=${signToken(name, viewerId)}"`);
 }
 
 export function signPrivateDocumentLinks(req, res, next) {
@@ -133,21 +136,25 @@ export function signPrivateDocumentLinks(req, res, next) {
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-/** Every string in the body that claims to be a private reference, with a setter to rewrite it. */
+/**
+ * Every string in the body that claims to be a private reference, with a setter
+ * to rewrite it. The whole body is walked, however wide or deep: stopping early
+ * would let padding carry a reference past the check. The JSON size limit
+ * (app.js) bounds the work, and a list instead of recursion bounds the stack.
+ */
 function collectRefs(root) {
   const found = [];
-  let budget = 5000;
-  const walk = (node, depth) => {
-    if (!node || typeof node !== 'object' || depth > 12) return;
+  const pending = [root];
+  while (pending.length) {
+    const node = pending.pop();
     for (const key of Object.keys(node)) {
-      if ((budget -= 1) < 0) return;
       const v = node[key];
       if (typeof v === 'string') {
-        if (v.startsWith(PRIVATE_PREFIX)) found.push({ value: v, set: (s) => { node[key] = s; } });
-      } else if (v && typeof v === 'object') walk(v, depth + 1);
+        // Validation trims some fields after this check.
+        if (v.trimStart().startsWith(PRIVATE_PREFIX)) found.push({ value: v.trim(), set: (s) => { node[key] = s; } });
+      } else if (v && typeof v === 'object') pending.push(v);
     }
-  };
-  walk(root, 0);
+  }
   return found;
 }
 

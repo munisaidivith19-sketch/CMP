@@ -138,6 +138,32 @@ test("another student cannot attach someone else's document, with or without a l
   assert.equal(await ctx.models.ODLeaveRequest.countDocuments({ student: u.other.u._id }), 0);
 });
 
+test('searching for a leaked document path does not return a signed link', async () => {
+  const up = await upload(u.student, 'document');
+  const res = await call(u.other, 'GET', `/search?q=${encodeURIComponent(bare(up.body.url))}`);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(JSON.stringify(res.body).includes('?t='), false, JSON.stringify(res.body));
+  assert.equal('q' in res.body, false, 'the search text is not repeated back');
+});
+
+test('a document path written as ordinary text is never turned into a link', async () => {
+  const up = await upload(u.student, 'document');
+  // The leading space is trimmed by validation, after the body check ran.
+  const post = await call(u.other, 'POST', '/discussions', { title: ` ${bare(up.body.url)}`, body: 'Has anybody seen this before?', category: 'general' });
+  assert.equal(JSON.stringify(post.body).includes('?t='), false, JSON.stringify(post.body));
+  const list = await call(u.other, 'GET', '/discussions');
+  assert.equal(list.status, 200);
+  assert.equal(JSON.stringify(list.body).includes('?t='), false, 'nor when it is read back');
+});
+
+test("padding a request body does not get someone else's document past the ownership check", async () => {
+  const up = await upload(u.student, 'document');
+  const doc = { ...up.body, url: bare(up.body.url) };
+  const wide = await call(u.other, 'POST', '/attendance/od-leave', { pad: new Array(6000).fill(0), ...odBody(doc) });
+  assert.equal(wide.status, 403, JSON.stringify(wide.body));
+  assert.equal(await ctx.models.ODLeaveRequest.countDocuments({ student: u.other.u._id }), 0);
+});
+
 test('a deactivated viewer’s links stop working', async () => {
   const leaver = await ctx.createUser({ role: 'student', name: 'leaver pd', department: 'CSE', section: 'A', year: 3, semester: 5, rollNo: 'PD003', parentPhone: '9000000013' });
   const who = await ctx.loginMobile(leaver);

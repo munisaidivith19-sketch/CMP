@@ -118,6 +118,20 @@ export async function findDeletedAccount(email) {
 }
 
 /**
+ * Whether an alumni invite for `department` may bring this deleted account back
+ * (`prior`: see findDeletedAccount). Whoever sends the invite holds its link and
+ * so chooses the password, and a restored account keeps its old role: only a
+ * deleted alumni qualifies, never a staff or student login, and not one of
+ * another department (alumni an Admin created have no department at all).
+ */
+export const alumniInviteMayRestore = (prior, department) => {
+  if (!prior) return true;
+  const oldDepartment = prior.user?.department;
+  return prior.role === 'alumni' && (!oldDepartment || oldDepartment === department);
+};
+export const DELETED_ACCOUNT_MESSAGE = 'This email belongs to a recently deleted account. Ask an Admin to restore it.';
+
+/**
  * A brand-new account may not take a register number / employee ID that still
  * belongs to a different deleted account inside its window (that account would
  * lose it on restore). Not checked when an account is being restored: the

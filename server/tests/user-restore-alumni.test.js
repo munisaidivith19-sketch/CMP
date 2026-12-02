@@ -66,3 +66,42 @@ test('a deleted alumni login is restored when the alumni invite is claimed again
   assert.equal((await ctx.models.AlumniProfile.findOne({ user: first.body._id }).lean()).company, 'Old Co', 'old profile kept');
   assert.equal(await ctx.models.Notification.countDocuments({ user: first.body._id, title: 'Alumni record' }), 1);
 });
+
+/** An alumni invite for `email`, claimed with a password the inviter could have chosen. */
+const claimInvite = async (email, department) => {
+  const { hashToken } = await import('../src/utils/tokens.js');
+  const token = `t${uniq()}`.padEnd(40, '0');
+  await ctx.models.AlumniInvite.create({ email, name: 'Any Name', department, gradYear: 2020, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + 3600000) });
+  return ctx.request('POST', `/auth/alumni-claim/${token}`, { body: { password: 'Chosen@12345', accept: true } });
+};
+
+test('an alumni invite never brings back a deleted staff account', async () => {
+  const principal = await ctx.createUser({ role: 'principal', employeeId: `RP-${uniq()}`, email: `prin.${uniq()}@test.edu` });
+  assert.equal((await del(principal._id)).status, 204);
+
+  const claim = await claimInvite(principal.email, 'CSE');
+  assert.equal(claim.status, 409, JSON.stringify(claim.body));
+  assert.equal(claim.body.accessToken, undefined, 'no session');
+  assert.ok((await raw(principal._id)).deletedAt, 'still deleted');
+  assert.equal((await ctx.request('POST', '/auth/login', { body: { email: principal.email, password: 'Chosen@12345' } })).status, 401);
+});
+
+test("an alumni invite never brings back another department's deleted alumni", async () => {
+  const alum = await ctx.createUser({ role: 'alumni', department: 'ECE', email: `ece.${uniq()}@test.edu` });
+  assert.equal((await del(alum._id)).status, 204);
+  assert.equal((await claimInvite(alum.email, 'CSE')).status, 409);
+  assert.ok((await raw(alum._id)).deletedAt, 'still deleted');
+});
+
+test('the import preview refuses a deleted staff email and accepts a deleted alumni of the same department', async () => {
+  const hod = await ctx.loginWeb(await ctx.createUser({ role: 'hod', department: 'CSE', employeeId: `RH-${uniq()}` }));
+  const staff = await ctx.createUser({ role: 'principal', employeeId: `RQ-${uniq()}`, email: `staff.${uniq()}@test.edu` });
+  const alum = await ctx.createUser({ role: 'alumni', department: 'CSE', email: `cse.${uniq()}@test.edu` });
+  assert.equal((await del(staff._id)).status, 204);
+  assert.equal((await del(alum._id)).status, 204);
+
+  const csv = ['name,email,department,gradYear', `Staff,${staff.email},CSE,2019`, `Alum,${alum.email},CSE,2019`].join('\n');
+  const res = await req('POST', '/alumni/import/preview', hod, { csv });
+  assert.equal(res.status, 201, JSON.stringify(res.body));
+  assert.deepEqual(res.body.rows.map((r) => r.state), ['exists', 'valid']);
+});

@@ -235,14 +235,20 @@ async function notifyExamChange(exam, action, actor) {
   const hodFilter = [];
   if (!years.length || years.some((y) => y !== 1)) hodFilter.push(deps.length ? { department: { $in: deps } } : { department: { $ne: FIRST_YEAR_HOD_DEPT } });
   if (!years.length || years.includes(1)) hodFilter.push({ department: FIRST_YEAR_HOD_DEPT });
-  const ids = await User.find({ isActive: true, $or: [{ role: COE_ROLE }, ...(hodFilter.length ? [{ role: 'hod', $or: hodFilter }] : [])] }).distinct('_id');
-  const label = { published: 'Exam published', updated: 'Exam rescheduled', cancelled: 'Exam cancelled' }[action];
-  return notifyUsers(ids, {
-    type: 'timetable',
-    title: `${label}: ${exam.subjectCode}`,
-    message: `${exam.subjectName} · ${dayKey(new Date(exam.date))}, ${to12h(exam.startTime)}–${to12h(exam.endTime)} · ${scopeLabel(exam)}`,
-    link: '/timetable',
-  }, { category: 'exam', eventKey: `exam:${exam._id}:${action}:${new Date(exam.updatedAt || Date.now()).getTime()}`, exclude: actor._id });
+  // Callers fire and forget: never reject (an unhandled rejection stops Node).
+  try {
+    const ids = await User.find({ isActive: true, $or: [{ role: COE_ROLE }, ...(hodFilter.length ? [{ role: 'hod', $or: hodFilter }] : [])] }).distinct('_id');
+    const label = { published: 'Exam published', updated: 'Exam rescheduled', cancelled: 'Exam cancelled' }[action];
+    return await notifyUsers(ids, {
+      type: 'timetable',
+      title: `${label}: ${exam.subjectCode}`,
+      message: `${exam.subjectName} · ${dayKey(new Date(exam.date))}, ${to12h(exam.startTime)}–${to12h(exam.endTime)} · ${scopeLabel(exam)}`,
+      link: '/timetable',
+    }, { category: 'exam', eventKey: `exam:${exam._id}:${action}:${new Date(exam.updatedAt || Date.now()).getTime()}`, exclude: actor._id });
+  } catch (err) {
+    console.error('[exam] change notification failed:', err.message);
+    return [];
+  }
 }
 
 // ── Reads ──────────────────────────────────────────────────────────

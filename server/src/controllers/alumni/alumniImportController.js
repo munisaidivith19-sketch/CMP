@@ -9,6 +9,7 @@ import User from '../../models/User.js';
 import Session from '../../models/Session.js';
 import { ApiError, asyncHandler, pageMeta, paginate, escapeHtml, escapeRegex } from '../../utils/http.js';
 import { logActivity } from '../../utils/activity.js';
+import { isLooseEmail } from '../../utils/strings.js';
 import { sendMail, mailEnabled } from '../../utils/mailer.js';
 import { hashToken, newJti, refreshExpiry, signAccessToken, signRefreshToken, setRefreshCookie, isMobileClient } from '../../utils/tokens.js';
 import { parseDevice } from '../authController.js';
@@ -110,7 +111,7 @@ export const previewImport = asyncHandler(async (req, res) => {
     const errors = [];
 
     if (!name) errors.push('Name is required');
-    if (!email || !/^\S+@\S+\.\S+$/.test(email)) errors.push('Valid email is required');
+    if (!email || !isLooseEmail(email)) errors.push('Valid email is required');
     if (!department) errors.push('Department is required');
     else if (!DEPARTMENTS.includes(department)) errors.push(`Unknown department "${department}"`);
 

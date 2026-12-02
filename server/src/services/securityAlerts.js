@@ -134,9 +134,11 @@ async function send(rule, events) {
     return false;
   }
   sentAt.push(now);
-  const { subject, html, text } = render(rule, events);
-  const message = { from: env.securityAlerts.from, to: env.securityAlerts.to, subject, html, text };
   try {
+    // Inside the try: callers (incl. the grouping timer) do not await, so a
+    // throw here would be an unhandled rejection and stop the Node process.
+    const { subject, html, text } = render(rule, events);
+    const message = { from: env.securityAlerts.from, to: env.securityAlerts.to, subject, html, text };
     if (transport) await transport(message);
     else {
       const res = await fetch(RESEND_URL, {

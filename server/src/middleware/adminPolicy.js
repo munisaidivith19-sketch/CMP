@@ -1,4 +1,5 @@
 import { ApiError } from '../utils/http.js';
+import { trimTrailingSlashes } from '../utils/strings.js';
 import { POLICY_CATALOGUE, grantFor, hasPolicy, isPolicyManaged, isStaffGrantee, staffHolds, withinRoleLimit } from '../policies.js';
 import { ADMIN_MODULES } from '../constants/adminModules.js';
 import { logSecurity } from '../utils/securityLog.js';
@@ -122,7 +123,7 @@ const DENIED = 'Your administrator policies do not include this action';
 
 /** The rule matching this request, with its requirement resolved (or null). */
 function requirementFor(req) {
-  const path = req.path.replace(/\/+$/, '') || '/';
+  const path = trimTrailingSlashes(req.path) || '/';
   const rule = RULES.find(([re, methods]) => re.test(path) && methods.includes(req.method));
   if (!rule) return null;
   return typeof rule[2] === 'function' ? rule[2](req) : rule[2];
@@ -139,7 +140,7 @@ function requirementFor(req) {
 export function staffGrantGuard(req, _res, next) {
   if (!isStaffGrantee(req.user) || !(req.user.policies || []).length) return next();
   const need = requirementFor(req);
-  const path = req.path.replace(/\/+$/, '') || '/';
+  const path = trimTrailingSlashes(req.path) || '/';
   if (need?.length && need.some(([m, a]) => staffHolds(req.user, m, a) && (m !== 'attendance' || elevatesAttendance(req.method, path)))) req.policyGrant = true;
   return next();
 }
@@ -158,7 +159,7 @@ const elevatesAttendance = (method, path) => ATTENDANCE_GRANT_ROUTES.some(([re, 
 
 export function adminPolicyGuard(req, _res, next) {
   if (!isPolicyManaged(req.user)) return next();
-  const path = req.path.replace(/\/+$/, '') || '/';
+  const path = trimTrailingSlashes(req.path) || '/';
   const rule = RULES.find(([re, methods]) => re.test(path) && methods.includes(req.method));
   if (rule) {
     const need = typeof rule[2] === 'function' ? rule[2](req) : rule[2];

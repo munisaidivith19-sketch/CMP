@@ -1,4 +1,5 @@
 import { ApiError } from '../utils/http.js';
+import { trimTrailingSlashes } from '../utils/strings.js';
 import { COE_ROLE, OFFICE_ROLE, SUPER_ADMIN_ROLE, TRANSPORT_ROLE } from '../constants.js';
 
 /**
@@ -90,7 +91,7 @@ export function confinedRoleGuard(req, _res, next) {
   if (!rules) return next();
   // An additional policy granted to this account (Office / COE) covers this admin route.
   if (req.policyGrant === true) return next();
-  const path = req.path.replace(/\/+$/, '') || '/';
+  const path = trimTrailingSlashes(req.path) || '/';
   const ok = rules.some(([re, methods]) => re.test(path) && methods.includes(req.method));
   return ok ? next() : next(new ApiError(403, MESSAGE[req.user.role]));
 }

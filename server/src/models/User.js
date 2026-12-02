@@ -2,6 +2,7 @@ import { FIRST_SIGN_IN_TERMS_ROLES } from '../legal/registry.js';
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { GENDERS, OPTIONAL_NOTIFICATION_CATEGORIES, REMINDER_MINUTES, ROLES, STAY_TYPES, TITLES, yearOfSemester } from '../constants.js';
+import { isLooseEmail } from '../utils/strings.js';
 
 const { Schema } = mongoose;
 
@@ -32,7 +33,9 @@ const userSchema = new Schema(
       unique: true,
       lowercase: true,
       trim: true,
-      match: [/^\S+@\S+\.\S+$/, 'Invalid email'],
+      // Same rule as the old /^\S+@\S+\.\S+$/ match (empty values left to
+      // `required`), checked in linear time: the regex backtracked for minutes.
+      validate: { validator: (v) => v == null || v === '' || isLooseEmail(v), message: 'Invalid email' },
     },
     password: { type: String, required: true, minlength: 8, select: false },
     role: { type: String, enum: ROLES, default: 'student', index: true },

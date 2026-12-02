@@ -1,6 +1,7 @@
 import { getPlatformState, maintenanceBody, platformAllows } from '../services/platformState.js';
 import Session from '../models/Session.js';
 import { ApiError, asyncHandler } from '../utils/http.js';
+import { trimTrailingSlashes } from '../utils/strings.js';
 import { SUPER_ADMIN_ROLE } from '../constants.js';
 import { authenticateAccessToken } from './auth.js';
 import { firstSignInTermsPending, termsAcceptanceRequired } from '../services/legal.js';
@@ -20,7 +21,7 @@ const PUBLIC_OPEN = new Set(['/auth/login', '/auth/login-key', '/auth/refresh', 
  * emergency), and nothing behind the gate runs.
  */
 export const publicPlatformGate = asyncHandler(async (req, res, next) => {
-  if (PUBLIC_OPEN.has(req.path.replace(/\/+$/, ''))) return next();
+  if (PUBLIC_OPEN.has(trimTrailingSlashes(req.path))) return next();
   const state = await getPlatformState();
   if (state.mode === 'normal') return next();
   const header = String(req.headers.authorization || '');
@@ -47,7 +48,7 @@ const PASSWORD_CHANGE_OPEN = [/^\/auth\/me$/, /^\/auth\/change-password$/, /^\/a
 /** A temporary password set by IT support must be replaced before anything else. */
 export function passwordChangeGate(req, _res, next) {
   if (!req.user?.mustChangePassword) return next();
-  const path = req.path.replace(/\/+$/, '') || '/';
+  const path = trimTrailingSlashes(req.path) || '/';
   if (PASSWORD_CHANGE_OPEN.some((re) => re.test(path))) return next();
   // A new account accepts the Terms before choosing its password (firstSignInTermsGate).
   if (req.user.termsAcceptancePending && /^\/legal(\/|$)/.test(path)) return next();
@@ -77,7 +78,7 @@ const FIRST_SIGN_IN_OPEN = [/^\/auth\/me$/, /^\/auth\/activity$/, /^\/auth\/sess
  */
 export const firstSignInTermsGate = asyncHandler(async (req, res, next) => {
   if (!req.user?.termsAcceptancePending) return next();
-  const path = req.path.replace(/\/+$/, '') || '/';
+  const path = trimTrailingSlashes(req.path) || '/';
   if (FIRST_SIGN_IN_OPEN.some((re) => re.test(path))) return next();
   if (!(await firstSignInTermsPending(req.user))) return next();
   return res.status(403).json(TERMS_REQUIRED_BODY);
@@ -91,7 +92,7 @@ export const firstSignInTermsGate = asyncHandler(async (req, res, next) => {
 export const termsGate = asyncHandler(async (req, res, next) => {
   // The web, Android and iOS apps never ask: they show the Terms in the profile (the client comes from the server-side session row).
   if (req.sessionClient !== 'gate_desktop') return next();
-  const path = req.path.replace(/\/+$/, '') || '/';
+  const path = trimTrailingSlashes(req.path) || '/';
   if (TERMS_OPEN.some((re) => re.test(path))) return next();
   if (!(await termsAcceptanceRequired(req.user?._id))) return next();
   return res.status(403).json(TERMS_REQUIRED_BODY);

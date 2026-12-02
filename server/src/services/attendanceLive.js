@@ -23,7 +23,15 @@ export async function announceClassAttendance({ department, year, section, semes
   // Every attendance write passes through here, so this is where cached
   // totals of earlier days are dropped when an earlier day changes.
   pastAttendanceChanged(day);
-  const payload = { kind: 'class', department, section: section || null, date: day ? dayKey(day) : null };
+  // Callers fire and forget: never reject (an unhandled rejection stops Node).
+  // dayKey() throws on a day that is not a valid Date.
+  let payload;
+  try {
+    payload = { kind: 'class', department, section: section || null, date: day ? dayKey(day) : null };
+  } catch (err) {
+    console.error('[attendance] live update skipped, bad day:', err.message);
+    return;
+  }
   try {
     const watchers = await User.find({
       isActive: true,

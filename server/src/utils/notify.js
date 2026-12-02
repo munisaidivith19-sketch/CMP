@@ -67,6 +67,14 @@ export async function notifyUsers(userIds, { type = 'system', title, message, li
 }
 
 export async function notifyRoles(roles, payload, opts) {
-  const ids = await User.find({ role: { $in: roles }, isActive: true }).distinct('_id');
+  // Never rejects, like notifyUsers: callers fire and forget, and an
+  // unhandled rejection would stop the Node process.
+  let ids;
+  try {
+    ids = await User.find({ role: { $in: roles }, isActive: true }).distinct('_id');
+  } catch (err) {
+    console.error('[notify] role lookup failed:', err.message);
+    return [];
+  }
   return notifyUsers(ids, payload, opts);
 }

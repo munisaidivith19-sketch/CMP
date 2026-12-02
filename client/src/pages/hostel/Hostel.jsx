@@ -88,10 +88,10 @@ function StudentsModal({ open, onClose, group, kind }) {
                   <p className="truncate font-bold text-sm">{displayName(s)}</p>
                   <p className="truncate text-xs text-ink-muted">{classLine(s)}</p>
                 </div>
-                {s.phone && (
-                  <a href={`tel:${s.phone}`} className="flex shrink-0 items-center gap-1 text-xs font-semibold text-primary-500 hover:underline">
+                {s.parentPhone && (
+                  <a href={`tel:${s.parentPhone}`} className="flex shrink-0 items-center gap-1 text-xs font-semibold text-primary-500 hover:underline">
                     <Phone className="h-3.5 w-3.5" />
-                    {s.phone}
+                    {s.parentPhone}
                   </a>
                 )}
               </div>

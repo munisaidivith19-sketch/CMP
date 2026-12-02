@@ -17,7 +17,7 @@ before(async () => {
     mk({ name, gender, rollNo, department: 'CSE', section: 'A', semester: 3, stayType: 'hosteler', phone: '9000000000', ...extra });
   const [b1, b2, g1, g2] = await Promise.all([
     stu('Arun Boy', 'male', 'H01'),
-    stu('Bala Boy', 'male', 'H02'),
+    stu('Bala Boy', 'male', 'H02', { parentPhone: '9111111111' }),
     stu('Divya Girl', 'female', 'H03'),
     stu('Kavya Girl', 'female', 'H04'),
   ]);
@@ -68,7 +68,7 @@ test('hostel: totals, inside and outside — overall, boys and girls', async () 
 test('hostel: lists show names by default and search by name or roll number', async () => {
   const all = await get('principal', '/hostel/students');
   assert.equal(all.body.students.length, 4, 'names listed without a search');
-  assert.ok(all.body.students.every((s) => s.phone === undefined), 'no phone numbers in the general lists');
+  assert.ok(all.body.students.every((s) => s.phone === undefined && s.parentPhone === undefined), 'no phone numbers in the general lists');
 
   const boysIn = await get('principal', '/hostel/students?gender=male&status=inside');
   assert.deepEqual(boysIn.body.students.map((s) => s.name), ['Arun Boy']);
@@ -89,12 +89,15 @@ test('hostel: the outside list carries roll no, class, mobile, leave and return 
   assert.equal(bala.section, 'A');
   assert.equal(bala.year, 2);
   assert.equal(bala.phone, '9000000000');
+  assert.equal(bala.parentPhone, '9111111111', 'registered parent number, not student or gate-pass number');
+  assert.equal(res.body.students.find((s) => s.name === 'Divya Girl').parentPhone, undefined, 'no fallback to student or gate-pass phone');
   assert.ok(bala.leftAt && bala.returnBy);
 
   const girlsOut = await get('ao', '/hostel/students?status=outside&gender=female');
   assert.deepEqual(girlsOut.body.students.map((s) => String(s._id)), [String(girlOut._id)]);
   const boysOut = await get('ao', '/hostel/students?status=outside&gender=male');
   assert.deepEqual(boysOut.body.students.map((s) => String(s._id)), [String(boyOut._id)]);
+  assert.equal(boysOut.body.students[0].parentPhone, '9111111111');
 });
 
 test('hostel: bad input is rejected and search text is never a regex or operator', async () => {

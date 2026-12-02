@@ -54,6 +54,7 @@ import { isCompleteGateCode, scanProblem } from '../../utils/gateQr';
 import { ReturnStatus } from './ReturnStatus';
 import { AUTHORITY_LABELS, EmergencyApprovedCode, EmergencyBadge, EmergencyDetails, EmergencyRequestForm, isEmergency } from './EmergencyGatePass';
 import GatePassListModal from './GatePassListModal';
+import { outsideDrilldownEnabled } from './outsideGroups';
 import MassOutpassModal from './MassOutpassModal';
 import { BindButton, BindPanel } from './BindGroups';
 
@@ -1115,6 +1116,7 @@ function StaffGatePass() {
 
       {/* 4 Dashboard Stat Cards Popup Modal */}
       <GatePassListModal
+        groupOutside={outsideDrilldownEnabled(me.role, listModalType, inHistory)}
         type={listModalType}
         open={Boolean(listModalType)}
         onClose={() => setListModalType(null)}

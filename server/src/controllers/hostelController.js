@@ -20,7 +20,7 @@ const hostellerFilter = (gender) => ({
 const OUTSIDE_PASS = { status: 'active', actualExit: { $ne: null }, dayScholarOuting: { $ne: true } };
 
 const LIST_FIELDS = 'name title gender rollNo department year section';
-const OUTSIDE_FIELDS = `${LIST_FIELDS} phone`;
+const OUTSIDE_FIELDS = `${LIST_FIELDS} phone parentPhone`;
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 500;
 

@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DEVICE="${1:-iPhone 16}"
-[ -d VEXON.xcodeproj ] || Scripts/generate-project.sh
+[[ -d VEXON.xcodeproj ]] || Scripts/generate-project.sh
 xcodebuild test \
   -project VEXON.xcodeproj \
   -scheme VEXON \

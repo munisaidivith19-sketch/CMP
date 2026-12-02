@@ -210,8 +210,8 @@ struct MiscTests {
     @Test("Server address normalisation (port of ServerConfig.clean)")
     func clean() throws {
         #expect(try ServerConfiguration.clean(" https://vexon.example.test/api/ ", allowInsecureHTTP: false).get().absoluteString == "https://vexon.example.test")
-        #expect(throws: ServerAddressError.insecure) { try ServerConfiguration.clean("http://10.0.0.5:5000", allowInsecureHTTP: false).get() }
-        #expect(try ServerConfiguration.clean("http://10.0.0.5:5000", allowInsecureHTTP: true).get().absoluteString == "http://10.0.0.5:5000")
+        #expect(throws: ServerAddressError.insecure) { try ServerConfiguration.clean("http://lan.example.test:5000", allowInsecureHTTP: false).get() }
+        #expect(try ServerConfiguration.clean("http://lan.example.test:5000", allowInsecureHTTP: true).get().absoluteString == "http://lan.example.test:5000")
         #expect(throws: ServerAddressError.invalid) { try ServerConfiguration.clean("vexon", allowInsecureHTTP: true).get() }
     }
 

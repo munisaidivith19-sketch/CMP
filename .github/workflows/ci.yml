@@ -57,11 +57,12 @@ jobs:
           cache-dependency-path: |
             server/package-lock.json
             client/package-lock.json
-      - run: npm ci
+      # No dependency needs an install script (only fsevents, macOS-only and optional).
+      - run: npm ci --ignore-scripts
         working-directory: server
       - run: npm test
         working-directory: server
-      - run: npm ci
+      - run: npm ci --ignore-scripts
         working-directory: client
       - run: npm run build
         working-directory: client

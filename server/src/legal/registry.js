@@ -108,7 +108,7 @@ export const POLICY_REGISTRY = [
   {
     policyId: 'terms_management',
     version: 2,
-    status: 'draft',
+    status: 'published',
     effectiveAt: '2026-12-01T00:00:00.000Z',
     file: 'terms-management.md',
     changeSummary: 'Terms for the chairman and the AO, rewritten on the same lines as the staff Terms.',

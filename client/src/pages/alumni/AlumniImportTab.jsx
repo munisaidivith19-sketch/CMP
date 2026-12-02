@@ -286,7 +286,7 @@ export default function AlumniImportTab() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                   {batchData.rows?.map((r, i) => (
-                    <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-white/[0.02]">
+                    <tr key={i} className="hover:bg-slate-50/50 dark:hover:bg-white/2">
                       <td className="p-3 text-slate-400">{r.line || i + 1}</td>
                       <td className="p-3">
                         <Badge
@@ -441,7 +441,7 @@ export default function AlumniImportTab() {
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                 {invites.map((inv) => (
-                  <tr key={inv._id} className="hover:bg-slate-50/50 dark:hover:bg-white/[0.02]">
+                  <tr key={inv._id} className="hover:bg-slate-50/50 dark:hover:bg-white/2">
                     <td className="p-3 font-bold text-ink">{inv.name}</td>
                     <td className="p-3 text-slate-500">{inv.email}</td>
                     <td className="p-3">

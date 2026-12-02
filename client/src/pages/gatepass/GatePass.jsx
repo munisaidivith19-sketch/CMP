@@ -371,7 +371,7 @@ function RequestModal({ open, onClose }) {
             role="radio"
             aria-checked={type === value}
             onClick={() => setType(value)}
-            className={cn('chip min-h-[44px] justify-center text-center', type === value && (value === 'emergency' ? 'bg-rose-500 text-white' : 'chip-active'))}
+            className={cn('chip min-h-11 justify-center text-center', type === value && (value === 'emergency' ? 'bg-rose-500 text-white' : 'chip-active'))}
           >
             {label}
           </button>
@@ -497,7 +497,7 @@ function StudentGatePass() {
                   </Button>
                 )}
               </div>
-              <div className="flex items-center justify-center md:min-w-[280px]">
+              <div className="flex items-center justify-center md:min-w-70">
                 {PENDING.includes(current.status) ? (
                   <EmptyState icon={Clock} title="Waiting for approval" text="You’ll get a notification the moment it moves to the next stage." />
                 ) : (
@@ -653,7 +653,7 @@ export function ReviewCard({ pass, onDone }) {
             </div>
           ) : isOuting(pass) ? (
             <>
-              <p className="mt-2 break-words text-sm">
+              <p className="mt-2 wrap-break-word text-sm">
                 <span className="mr-1.5 rounded-lg bg-sky-500/10 px-1.5 py-0.5 text-[11px] font-bold uppercase text-sky-700 dark:text-sky-300">Day scholar outing</span>
                 <span className="font-bold">{pass.subject}:</span> {pass.description}
               </p>
@@ -670,7 +670,7 @@ export function ReviewCard({ pass, onDone }) {
             </>
           ) : (
             <>
-              <p className="mt-2 break-words text-sm">
+              <p className="mt-2 wrap-break-word text-sm">
                 <span className="font-bold">{GATE_PASS_REGARDING[pass.regarding] || titleCase(pass.regarding)}:</span> {pass.description}
               </p>
               <p className="mt-0.5 flex items-center gap-1 text-xs muted">
@@ -1140,8 +1140,8 @@ function VerifiedStudent({ student }) {
     <div className="flex min-w-0 items-center gap-4 rounded-2xl bg-white/50 p-3 dark:bg-white/5">
       <Avatar user={student} size="lg" />
       <div className="min-w-0">
-        <p className="break-words text-xl font-extrabold leading-tight">{displayName(student)}</p>
-        <p className="mt-0.5 break-words text-sm muted">
+        <p className="wrap-break-word text-xl font-extrabold leading-tight">{displayName(student)}</p>
+        <p className="mt-0.5 wrap-break-word text-sm muted">
           {student?.rollNo || '—'} · {student?.department}
           {student?.year ? ` · Y${student.year}` : ''}
           {student?.section ? ` · Sec ${student.section}` : ''}

@@ -88,7 +88,7 @@ export default function MassOutpassModal({ open, onClose, hostelSummary }) {
       size="md"
       title={
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-primary-500 to-indigo-600 text-white shadow-soft">
+          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-linear-to-br from-primary-500 to-indigo-600 text-white shadow-soft">
             <DoorOpen className="h-5 w-5" />
           </div>
           <div>

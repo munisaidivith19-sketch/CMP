@@ -72,8 +72,8 @@ function RowActions({ items, label }) {
       {pos &&
         createPortal(
           <>
-            <div className="fixed inset-0 z-[1000]" role="presentation" aria-hidden="true" onClick={() => setPos(null)} />
-            <div role="menu" style={pos} className="fixed z-[1001] min-w-[11rem] overflow-hidden rounded-xl border border-white/10 bg-[#1b1b3a] p-1 text-left text-white shadow-xl">
+            <div className="fixed inset-0 z-1000" role="presentation" aria-hidden="true" onClick={() => setPos(null)} />
+            <div role="menu" style={pos} className="fixed z-1001 min-w-44 overflow-hidden rounded-xl border border-white/10 bg-[#1b1b3a] p-1 text-left text-white shadow-xl">
               {list.map(({ key, label: text, icon: Icon, danger, onClick }) => (
                 <button
                   key={key}
@@ -468,7 +468,7 @@ export default function AdminUsers() {
       ) : (
         <Card className="overflow-hidden p-0">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-sm">
+            <table className="w-full min-w-225 text-sm">
               <thead>
                 <tr className="text-left text-[11px] uppercase tracking-wide text-ink-muted">
                   <th className="px-5 py-4 font-bold">User</th>

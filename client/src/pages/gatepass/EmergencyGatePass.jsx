@@ -36,7 +36,7 @@ function StudentFacts({ student }) {
       {facts.map(([label, value]) => (
         <div key={label} className="min-w-0">
           <dt className="muted">{label}</dt>
-          <dd className="break-words font-bold">{value || '—'}</dd>
+          <dd className="wrap-break-word font-bold">{value || '—'}</dd>
         </div>
       ))}
     </dl>
@@ -152,7 +152,7 @@ export function EmergencyDetails({ pass, compact = false }) {
   return (
     <div className="space-y-2">
       {!compact && (
-        <p className="break-words text-sm">
+        <p className="wrap-break-word text-sm">
           <span className="font-bold">Reason:</span> {pass.description}
         </p>
       )}
@@ -160,7 +160,7 @@ export function EmergencyDetails({ pass, compact = false }) {
         {rows.map(([label, value]) => (
           <div key={label} className="min-w-0">
             <dt className="muted">{label}</dt>
-            <dd className="break-words font-bold">{value || '—'}</dd>
+            <dd className="wrap-break-word font-bold">{value || '—'}</dd>
           </div>
         ))}
       </dl>

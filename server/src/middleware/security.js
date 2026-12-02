@@ -210,7 +210,7 @@ export function inputHygieneGuard(req, _res, next) {
 
   // Global Pagination Hard-Cap (enforce maximum 50 rows per request)
   if (req.query?.limit !== undefined) {
-    const parsed = parseInt(req.query.limit, 10);
+    const parsed = Number.parseInt(req.query.limit, 10);
     if (!Number.isNaN(parsed)) {
       req.query.limit = Math.min(50, Math.max(1, parsed));
     }

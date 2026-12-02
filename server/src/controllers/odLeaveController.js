@@ -377,7 +377,7 @@ export async function applyApprovedODLeaveAttendance(request, user) {
   request.attendanceApplied = true;
   await request.save();
   emitToUsers([student], 'attendance:updated', { date: dayKey(startDay) });
-  announceClassAttendance({ ...studentDoc, day: startDay }, user._id);
+  void announceClassAttendance({ ...studentDoc, day: startDay }, user._id);
 }
 
 /**
@@ -415,7 +415,7 @@ export async function revertApprovedODLeaveAttendance(request, user) {
 
   emitToUsers([student], 'attendance:updated', { date: dayKey(startDay) });
   const studentDoc = await User.findById(student).select('department year section semester').lean();
-  if (studentDoc) announceClassAttendance({ ...studentDoc, day: startDay }, user._id);
+  if (studentDoc) void announceClassAttendance({ ...studentDoc, day: startDay }, user._id);
 }
 
 /**

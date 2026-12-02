@@ -15,6 +15,7 @@
  */
 import crypto from 'node:crypto';
 import { haversine, validLatLng } from './geo.js';
+import { trimTrailingSlashes } from '../../utils/strings.js';
 
 export const ROUTING_PROVIDER = 'osrm';
 export const MAX_GEOMETRY_POINTS = 20000; // matches the route API limit
@@ -29,7 +30,7 @@ const num = (name, fallback, min, max) => {
 export function routingConfig() {
   const raw = process.env.ROUTING_OSRM_URL;
   return {
-    baseUrl: (raw === undefined ? 'https://router.project-osrm.org' : raw).trim().replace(/\/+$/, ''),
+    baseUrl: trimTrailingSlashes((raw === undefined ? 'https://router.project-osrm.org' : raw).trim()),
     profile: /^[a-z-]{1,20}$/.test(process.env.ROUTING_OSRM_PROFILE || '') ? process.env.ROUTING_OSRM_PROFILE : 'driving',
     timeoutMs: num('ROUTING_TIMEOUT_MS', 10000, 1000, 60000),
     // A stop farther than this from any road the router knows is an error, not a guess.
@@ -142,7 +143,7 @@ export function parseOsrmRoute(data, stops, cfg = routingConfig()) {
 
   let points = [];
   for (const p of coords) {
-    const [lng, lat] = Array.isArray(p) && p.length >= 2 ? [Number(p[0]), Number(p[1])] : [NaN, NaN];
+    const [lng, lat] = Array.isArray(p) && p.length >= 2 ? [Number(p[0]), Number(p[1])] : [Number.NaN, Number.NaN];
     if (!validLatLng(lat, lng)) throw new RoutingError('bad_response', 'The routing service returned an invalid coordinate', 502);
     const q = [Math.round(lng * 1e6) / 1e6, Math.round(lat * 1e6) / 1e6];
     const prev = points[points.length - 1];
@@ -217,7 +218,7 @@ function routingBase(cfg) {
   } catch {
     throw new RoutingError('disabled', 'Road route generation is misconfigured on this server (ROUTING_OSRM_URL).', 503);
   }
-  return `${base.origin}${base.pathname.replace(/\/+$/, '')}`;
+  return `${base.origin}${trimTrailingSlashes(base.pathname)}`;
 }
 
 /** The OSRM /route URL through `points` (in order). */

@@ -96,8 +96,8 @@ export default function Events() {
         {showFilters && (
           <div className="grid gap-3 border-t border-white/60 pt-4 sm:grid-cols-3 dark:border-white/10 animate-fade-up">
             <div>
-              <label className="label">Club</label>
-              <select value={club} onChange={(e) => set(setClub)(e.target.value)} className="input">
+              <label className="label" htmlFor="events-club">Club</label>
+              <select id="events-club" value={club} onChange={(e) => set(setClub)(e.target.value)} className="input">
                 <option value="">All clubs</option>
                 {clubs?.items?.map((c) => (
                   <option key={c._id} value={c._id}>
@@ -107,12 +107,12 @@ export default function Events() {
               </select>
             </div>
             <div>
-              <label className="label">From</label>
-              <input type="date" value={from} onChange={(e) => set(setFrom)(e.target.value)} className="input" />
+              <label className="label" htmlFor="events-from">From</label>
+              <input id="events-from" type="date" value={from} onChange={(e) => set(setFrom)(e.target.value)} className="input" />
             </div>
             <div>
-              <label className="label">To</label>
-              <input type="date" value={to} onChange={(e) => set(setTo)(e.target.value)} className="input" />
+              <label className="label" htmlFor="events-to">To</label>
+              <input id="events-to" type="date" value={to} onChange={(e) => set(setTo)(e.target.value)} className="input" />
             </div>
           </div>
         )}

@@ -162,7 +162,7 @@ function PromoteTab({ onDone }) {
     if (value === 'default') delete next[id];
     else next[id] = value;
     setChoices(next);
-    load(scope, next);
+    void load(scope, next);
   };
 
   const closeConfirm = () => {

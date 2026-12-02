@@ -117,10 +117,10 @@ export const requestEarlyExit = asyncHandler(async (req, res) => {
       entityType: 'early_exit', entityId: exit._id, summary: `${faculty.name} ${dayKey(day)} from ${departureTime} (${affectedPeriods.length} period(s))`,
     });
     if (onBehalf) {
-      notifyUsers([faculty._id], { type: 'attendance', title: 'Early exit recorded', message: `Your early exit from ${to12h(departureTime)} today was recorded.`, link: '/attendance' }, { category: 'staff', eventKey: `early_exit:${exit._id}:recorded` });
+      void notifyUsers([faculty._id], { type: 'attendance', title: 'Early exit recorded', message: `Your early exit from ${to12h(departureTime)} today was recorded.`, link: '/attendance' }, { category: 'staff', eventKey: `early_exit:${exit._id}:recorded` });
     } else {
       const approvers = faculty.role === 'hod' ? await User.find({ role: 'principal', isActive: true }).distinct('_id') : await hodsOf(faculty.department);
-      notifyUsers(approvers, {
+      void notifyUsers(approvers, {
         type: 'attendance',
         title: 'Early exit request',
         message: `${faculty.name} needs to leave from ${to12h(departureTime)} today — ${affectedPeriods.length} period(s) affected.`,
@@ -158,14 +158,14 @@ export const decideEarlyExit = asyncHandler(async (req, res) => {
   );
   if (!updated) throw new ApiError(409, 'This request has already been decided');
   logActivity(req, `staff.early_exit_${approve ? 'approved' : 'rejected'}`, { entityType: 'early_exit', entityId: exit._id, summary: `${faculty?.name} ${dayKey(exit.date)}` });
-  notifyUsers([exit.faculty], {
+  void notifyUsers([exit.faculty], {
     type: 'attendance',
     title: `Early exit ${approve ? 'approved' : 'rejected'}`,
     message: approve ? `You may leave from ${to12h(exit.departureTime)}. Your remaining periods will be arranged by your HOD.` : req.body.note || 'Your early exit request was not approved.',
     link: '/attendance',
   }, { category: 'staff', eventKey: `early_exit:${exit._id}:decided` });
   if (approve && affectedPeriods.length) {
-    notifyUsers(await hodsOf(faculty.department), {
+    void notifyUsers(await hodsOf(faculty.department), {
       type: 'attendance',
       title: 'Periods need cover',
       message: `${faculty.name} leaves at ${to12h(exit.departureTime)} — ${affectedPeriods.length} period(s) today need a substitute.`,
@@ -396,14 +396,14 @@ export const assignCover = asyncHandler(async (req, res) => {
   const what = `P${slot.period} ${slot.subject?.code || ''} ${slot.department}-${slot.year}${slot.section ? `-${slot.section}` : ''} ${dayKey(day)} ${slot.startTime}`;
   logActivity(req, `staff.cover_${kind}`, { entityType: 'period_cover', entityId: cover._id, summary: `${what}${substitute ? ` → ${substitute.name}` : ''}` });
   if (substitute) {
-    notifyUsers([substitute._id], {
+    void notifyUsers([substitute._id], {
       type: 'timetable',
       title: 'Substitute class assigned',
       message: `${slot.subject?.code || 'Class'} · ${slot.department} Year ${slot.year}${slot.section ? ` Sec ${slot.section}` : ''} · ${to12h(slot.startTime)}${slot.room ? ` · ${slot.room}` : ''} on ${dayKey(day)}.`,
       link: '/attendance',
     }, { category: 'substitute', eventKey: `cover:${cover._id}:assigned` });
   }
-  notifyUsers([slot.faculty], {
+  void notifyUsers([slot.faculty], {
     type: 'timetable',
     title: kind === 'substitute' ? 'Your period is covered' : kind === 'not_conducted' ? 'Period marked not conducted' : 'Period pending verification',
     message: `${slot.subject?.code || 'Class'} at ${to12h(slot.startTime)} on ${dayKey(day)}${substitute ? ` — taken by ${substitute.name}` : ''}.`,
@@ -426,7 +426,7 @@ export const cancelCover = asyncHandler(async (req, res) => {
   await cover.save();
   logActivity(req, 'staff.cover_cancelled', { entityType: 'period_cover', entityId: cover._id, summary: `P${cover.period} ${cover.subjectCode} ${dayKey(cover.date)}` });
   if (cover.substitute) {
-    notifyUsers([cover.substitute], { type: 'timetable', title: 'Substitute class cancelled', message: `${cover.subjectCode || 'Class'} at ${to12h(cover.startTime)} on ${dayKey(cover.date)} no longer needs you.`, link: '/attendance' }, { category: 'substitute', eventKey: `cover:${cover._id}:cancelled` });
+    void notifyUsers([cover.substitute], { type: 'timetable', title: 'Substitute class cancelled', message: `${cover.subjectCode || 'Class'} at ${to12h(cover.startTime)} on ${dayKey(cover.date)} no longer needs you.`, link: '/attendance' }, { category: 'substitute', eventKey: `cover:${cover._id}:cancelled` });
   }
   res.json(cover);
 });

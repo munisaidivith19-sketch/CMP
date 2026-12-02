@@ -79,7 +79,7 @@ export default function AlumniMentorshipTab() {
   const isStudent = currentUser?.role === 'student' || currentUser?.role === 'club_admin';
 
   // Sub-tab view: 'requests', 'sessions', 'slots'
-  const [subTab, setSubTab] = useState(isAlumni ? 'requests' : 'requests');
+  const [subTab, setSubTab] = useState('requests');
 
   // Modals state
   const [respondModalReq, setRespondModalReq] = useState(null);
@@ -136,7 +136,7 @@ export default function AlumniMentorshipTab() {
     try {
       const res = await messageMentor(reqId).unwrap();
       if (res.conversationId) {
-        navigate(`/chat/${res.conversationId}`);
+        void navigate(`/chat/${res.conversationId}`);
       }
     } catch (err) {
       toast.error('Could not initiate direct chat conversation');
@@ -426,7 +426,7 @@ export default function AlumniMentorshipTab() {
                             <button
                               onClick={() => {
                                 const text = window.prompt('Enter new mentorship goal:');
-                                if (text) handleAddGoal(req, text);
+                                if (text) void handleAddGoal(req, text);
                               }}
                               className="mt-2 text-xs font-semibold text-primary-600 hover:underline flex items-center gap-1"
                             >
@@ -814,23 +814,25 @@ export default function AlumniMentorshipTab() {
                     const st = new Date(slot.startsAt);
                     const isSelected = selectedSlotId === slot._id;
                     return (
-                      <div
+                      <button
+                        type="button"
                         key={slot._id}
+                        aria-pressed={isSelected}
                         onClick={() => setSelectedSlotId(slot._id)}
-                        className={`cursor-pointer rounded-xl p-3 border text-xs flex items-center justify-between transition-all ${
+                        className={`w-full text-left cursor-pointer rounded-xl p-3 border text-xs flex items-center justify-between transition-all ${
                           isSelected
                             ? 'border-primary-500 bg-primary-50 dark:bg-primary-500/10 font-bold'
                             : 'border-slate-200 hover:border-primary-300 dark:border-white/10'
                         }`}
                       >
-                        <div>
-                          <p>
+                        <span>
+                          <span className="block">
                             {st.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} at {st.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                          </p>
-                          <p className="muted text-[11px]">{slot.durationMin} mins • {slot.mode}</p>
-                        </div>
+                          </span>
+                          <span className="block muted text-[11px]">{slot.durationMin} mins • {slot.mode}</span>
+                        </span>
                         {isSelected && <CheckCircle className="h-4 w-4 text-primary-600" />}
-                      </div>
+                      </button>
                     );
                   })}
                 </div>

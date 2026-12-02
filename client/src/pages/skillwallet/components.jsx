@@ -183,7 +183,7 @@ export function ProjectImagePicker({ label = 'Project image', currentUrl, onUplo
         onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
-          if (f) start(f);
+          if (f) void start(f);
         }}
       />
     </Field>

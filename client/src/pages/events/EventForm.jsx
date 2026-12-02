@@ -175,9 +175,10 @@ export default function EventForm({ open, onClose, event, defaultClub, onSaved }
 
           {/* Faculty Coordinators Selection */}
           <div className="sm:col-span-2 space-y-2">
-            <label className="label">Faculty Coordinators (All Departments)</label>
+            <label className="label" htmlFor="event-coordinators">Faculty Coordinators (All Departments)</label>
             <div className="flex gap-2">
               <select
+                id="event-coordinators"
                 className="input flex-1"
                 value=""
                 onChange={(e) => {

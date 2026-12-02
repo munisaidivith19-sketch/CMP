@@ -47,7 +47,7 @@ export const createReport = asyncHandler(async (req, res) => {
   if (duplicate) throw new ApiError(409, 'You have already reported this');
 
   const report = await Report.create({ targetType, targetId, replyId, reason, details, reporter: req.user._id });
-  notifyRoles(['admin', 'faculty', 'hod'], {
+  void notifyRoles(['admin', 'faculty', 'hod'], {
     type: 'report',
     title: `New ${targetType} report: ${reason}`,
     message: details?.slice(0, 120),
@@ -137,14 +137,14 @@ export const resolveReport = asyncHandler(async (req, res) => {
   }
 
   if (ownerId && ['hide', 'delete', 'warn'].includes(action)) {
-    notifyUsers([ownerId], {
+    void notifyUsers([ownerId], {
       type: 'report',
       title: action === 'warn' ? 'Community guidelines warning' : 'Your content was moderated',
       message: note || `A moderator took action (${action}) on content you posted.`,
     });
   }
   if (report.reporter && action !== 'dismiss') {
-    notifyUsers([report.reporter], { type: 'report', title: 'Your report was reviewed', message: 'Thanks for keeping CampusConnect safe.' });
+    void notifyUsers([report.reporter], { type: 'report', title: 'Your report was reviewed', message: 'Thanks for keeping CampusConnect safe.' });
   }
 
   logActivity(req, `report.${action}`, { entityType: report.targetType, entityId: report.targetId, summary: note });

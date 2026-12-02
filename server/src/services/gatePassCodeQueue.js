@@ -152,7 +152,7 @@ export function startGatePassCodeQueue() {
   registerJob('gate_pass.code_queue', { intervalMs: batchInterval(), description: 'Issue gate codes and QR for bulk approvals' });
   timer = setInterval(tickCodeQueue, batchInterval());
   timer.unref();
-  tickCodeQueue();
+  void tickCodeQueue();
 }
 
 /** Ask for an immediate tick (e.g. right after an approval) — only once the worker is running. */

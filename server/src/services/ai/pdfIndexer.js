@@ -59,7 +59,8 @@ export function cleanText(text = '') {
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
     .replace(/-\n(?=[a-z])/g, '') // re-join hyphenated line breaks
     .replace(/[ \t ]+/g, ' ')
-    .replace(/ *\r?\n */g, '\n')
+    // Space runs are single spaces by now, so " ?" here is the old " *" (S8786).
+    .replace(/ ?\r?\n ?/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }

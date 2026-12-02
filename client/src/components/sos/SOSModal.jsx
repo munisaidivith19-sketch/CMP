@@ -115,10 +115,10 @@ export default function SOSModal({ open, onClose, onSubmitted }) {
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="label mb-2 block text-xs font-bold uppercase tracking-wider text-ink-soft dark:text-ink-muted">
+          <span id="sos-type-label" className="label mb-2 block text-xs font-bold uppercase tracking-wider text-ink-soft dark:text-ink-muted">
             Emergency Type
-          </label>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          </span>
+          <div role="group" aria-labelledby="sos-type-label" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {SOS_TYPE_OPTIONS.map((opt) => {
               const Icon = opt.icon;
               const selected = type === opt.type;

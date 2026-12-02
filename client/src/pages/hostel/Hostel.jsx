@@ -5,6 +5,7 @@ import { Avatar, Card, EmptyState, ErrorState, PageHeader, Spinner, cn } from '.
 import { useGetHostelStudentsQuery, useGetHostelSummaryQuery } from '../../services/api';
 import { YEAR_LABELS } from '../../utils/constants';
 import { displayName, fmtDateTime } from '../../utils/format';
+import { focusOnMount } from '../../utils/focus';
 
 const GROUPS = [
   { key: 'all', label: 'Hostellers', gender: undefined },
@@ -66,7 +67,7 @@ function StudentsModal({ open, onClose, group, kind }) {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           aria-label="Search hostellers"
-          autoFocus
+          ref={focusOnMount}
         />
       </div>
 

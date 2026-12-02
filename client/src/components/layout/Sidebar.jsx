@@ -179,6 +179,8 @@ export default function Sidebar() {
       <div
         // Phones and tablets: the sidebar covers the page, so dim it. Desktop: the page moves aside (AppLayout).
         className={cn('fixed inset-0 z-30 bg-ink/20 backdrop-blur-xs transition-opacity lg:hidden', pinned ? 'opacity-100' : 'pointer-events-none opacity-0')}
+        role="presentation"
+        aria-hidden="true"
         onClick={close}
       />
       <aside

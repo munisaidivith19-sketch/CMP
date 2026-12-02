@@ -187,9 +187,9 @@ function BusForm({ bus, routes, onClose }) {
         {v.gpsSource === 'tracker' && (
           <label className="flex items-start gap-2 text-sm sm:col-span-2">
             <input type="checkbox" className="mt-0.5" checked={v.autoTrips} onChange={(e) => setV({ ...v, autoTrips: e.target.checked })} />
-            <span>
-              <span className="font-semibold">Start and end trips automatically</span>
-              <span className="block text-xs muted">A trip starts when the bus moves off (about 500 m) and ends at the final stop or after it stays parked for 10 minutes. Leaving the college means a trip towards home.</span>
+            <span className="font-semibold">
+              Start and end trips automatically
+              <span className="block text-xs font-normal muted">A trip starts when the bus moves off (about 500 m) and ends at the final stop or after it stays parked for 10 minutes. Leaving the college means a trip towards home.</span>
             </span>
           </label>
         )}

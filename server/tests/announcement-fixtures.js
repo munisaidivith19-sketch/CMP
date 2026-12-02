@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { startServer } from './helpers.js';
 
 // Shared cast for the announcement-audience tests: one department (CSE) with
@@ -37,7 +38,7 @@ export async function setupAnnouncementCast() {
   const post = (who, audience, extra = {}) =>
     ctx.request('POST', '/announcements', {
       token: tok[who],
-      body: { title: `Notice ${Math.random().toString(36).slice(2, 7)}`, content: 'Please read this notice.', audience, ...extra },
+      body: { title: `Notice ${randomBytes(3).toString('hex')}`, content: 'Please read this notice.', audience, ...extra },
     });
 
   async function visibleTo(who, id) {

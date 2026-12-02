@@ -166,10 +166,10 @@ export const createEvent = asyncHandler(async (req, res) => {
   const endsAt = new Date(body.endsAt);
   const now = new Date();
 
-  if (isNaN(startsAt.getTime()) || startsAt <= now) {
+  if (Number.isNaN(startsAt.getTime()) || startsAt <= now) {
     throw new ApiError(422, 'Start date must be in the future');
   }
-  if (isNaN(endsAt.getTime()) || endsAt <= startsAt) {
+  if (Number.isNaN(endsAt.getTime()) || endsAt <= startsAt) {
     throw new ApiError(422, 'End date must be after start date');
   }
 

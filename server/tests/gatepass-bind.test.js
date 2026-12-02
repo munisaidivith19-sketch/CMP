@@ -298,7 +298,8 @@ test('Queue: a stuck claim is picked up again; a revoked pass never gets a code'
   assert.equal((await req('PATCH', `/gate-pass/bind-groups/${id}/principal-review`, u.principal, { action: 'approve' })).status, 200);
   const [a, b] = passes;
   await ctx.models.GatePass.updateOne({ _id: a.pass._id }, { $set: { 'codeIssue.state': 'processing', 'codeIssue.claimedAt': new Date(Date.now() - 10 * 60000) } });
-  assert.equal((await req('PATCH', `/gate-pass/${b.id}/revoke`, u.principal, { reason: 'Disciplinary' })).status, 200);
+  // A pass revoked before revoking was removed (old data).
+  await ctx.models.GatePass.updateOne({ _id: b.id }, { $set: { status: 'revoked', revokedAt: new Date() } });
 
   const res = await processCodeQueue({ now: new Date(Date.now() + 1000) });
   assert.equal(res.issued, 1);

@@ -63,6 +63,11 @@ const gatePassSchema = new Schema(
     // with a subject instead of a destination and no return-to-campus step —
     // the pass completes when security records the exit.
     dayScholarOuting: { type: Boolean, default: false },
+    // A day scholar's emergency pass: like an Outing, it completes when security
+    // records the exit (day scholars do not scan back in). Set from the account.
+    endsAtExit: { type: Boolean, default: false },
+    // The institutional mass outpass that issued this pass, if any.
+    massOutpass: { type: Schema.Types.ObjectId, ref: 'MassOutpass' },
     subject: { type: String, trim: true, maxlength: 120 },
 
     // Normal passes pick a category; an emergency pass's reason is the description.
@@ -118,6 +123,10 @@ const gatePassSchema = new Schema(
     // default; only the pass owner can fetch it (student reads it aloud).
     verificationCode: { type: String, select: false },
     verificationExpiry: Date,
+    // The student must leave campus by this time: 48 hours after approval, or after
+    // the exit opens if that is later. Unused by then, the pass expires. Passes
+    // approved before this rule have none and do not expire.
+    exitDeadline: Date,
     lastVerifiedAt: Date,
     lastVerifiedBy: { type: Schema.Types.ObjectId, ref: 'User' },
 

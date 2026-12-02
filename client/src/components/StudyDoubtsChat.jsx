@@ -246,7 +246,7 @@ function TitleEditor({ chat, onDone, className }) {
       className={cn('flex min-w-0 flex-1 items-center gap-1', className)}
       onSubmit={(e) => {
         e.preventDefault();
-        save();
+        void save();
       }}
     >
       <input
@@ -521,7 +521,7 @@ export default function StudyDoubtsChat({ className }) {
   const inputRef = useRef(null);
 
   useEffect(() => {
-    if (me?._id) initChats(me._id);
+    if (me?._id) void initChats(me._id);
   }, [me?._id]);
 
   useEffect(() => {
@@ -537,7 +537,7 @@ export default function StudyDoubtsChat({ className }) {
   const send = (text, opts) => {
     if (!text.trim() || s.busy || locked || text.trim().length > MAX_LEN) return;
     setInput('');
-    sendDoubt(text, opts).finally(() => inputRef.current?.focus());
+    void sendDoubt(text, opts).finally(() => inputRef.current?.focus());
   };
 
   const [renaming, setRenaming] = useState(false);

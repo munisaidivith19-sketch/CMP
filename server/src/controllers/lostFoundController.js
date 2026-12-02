@@ -46,7 +46,7 @@ export const reportItem = asyncHandler(async (req, res) => {
   const item = await LostFoundItem.create(data);
   logActivity(req, `lost_found.report_${data.type}`, { entityType: 'lost_found', entityId: item._id, summary: data.itemName });
 
-  notifyRoles(['admin'], {
+  void notifyRoles(['admin'], {
     type: 'lost_found',
     title: `New ${data.type} item reported`,
     message: `${data.itemName} · ${data.location}`,
@@ -210,7 +210,7 @@ export const updateStatus = asyncHandler(async (req, res) => {
     closed: 'This report was closed.',
   };
   const recipients = [item.reporter, ...(counterpart && staff ? [counterpart.reporter] : [])];
-  notifyUsers(recipients, {
+  void notifyUsers(recipients, {
     type: 'lost_found',
     title: `${item.itemName}: ${label}`,
     message: messages[status] || `Status updated to "${label}"`,

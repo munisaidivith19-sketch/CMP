@@ -189,7 +189,7 @@ function Team({ p }) {
             try {
               await leave(p._id).unwrap();
               toast.success('You left the team');
-              navigate('/skill-wallet');
+              void navigate('/skill-wallet');
             } catch (e) {
               toast.error(errMsg(e));
             }
@@ -292,7 +292,7 @@ function Publication({ p }) {
         confirmText="Yes, publish publicly"
         onConfirm={() => {
           setConfirmPublic(false);
-          choose('public');
+          void choose('public');
         }}
       />
     </div>
@@ -429,7 +429,7 @@ export default function ProjectDetail() {
           try {
             await del(p._id).unwrap();
             toast.success('Project deleted');
-            navigate('/skill-wallet');
+            void navigate('/skill-wallet');
           } catch (e) {
             toast.error(errMsg(e));
           }

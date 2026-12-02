@@ -219,7 +219,7 @@ export function ImageUpload({ label, value, onChange, hint, aspect = 'aspect-[16
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
-          onFile(e.dataTransfer.files?.[0]);
+          void onFile(e.dataTransfer.files?.[0]);
         }}
         className={cn(
           'group relative flex w-full cursor-pointer items-center justify-center overflow-hidden rounded-3xl border-2 border-dashed border-primary-300/60 bg-white/40 transition-all duration-300 hover:border-primary-400 hover:bg-white/70 dark:border-primary-400/30 dark:bg-white/5',
@@ -255,7 +255,7 @@ export function ImageUpload({ label, value, onChange, hint, aspect = 'aspect-[16
         accept="image/jpeg,image/png,image/webp,image/gif"
         className="hidden"
         onChange={(e) => {
-          onFile(e.target.files?.[0]);
+          void onFile(e.target.files?.[0]);
           e.target.value = '';
         }}
       />
@@ -303,7 +303,7 @@ export function DocumentUpload({ label, value, onChange, hint }) {
         accept="application/pdf,.doc,.docx,.txt"
         className="hidden"
         onChange={(e) => {
-          onFile(e.target.files?.[0]);
+          void onFile(e.target.files?.[0]);
           e.target.value = '';
         }}
       />
@@ -351,7 +351,7 @@ export function AttachmentInput({ label, value = [], onChange, max = 5 }) {
         accept="application/pdf,.doc,.docx,.txt,image/*"
         className="hidden"
         onChange={(e) => {
-          onFile(e.target.files?.[0]);
+          void onFile(e.target.files?.[0]);
           e.target.value = '';
         }}
       />

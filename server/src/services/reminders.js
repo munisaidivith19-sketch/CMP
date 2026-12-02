@@ -149,8 +149,8 @@ export function startReminders() {
   registerJob('reminders.tick', { intervalMs: 60_000, description: 'Next-period reminders' });
   registerJob('reminders.digest', { intervalMs: 60_000, description: 'Daily attendance digest check' });
   const tick = () => {
-    runJob('reminders.tick', runReminderTick, { logTag: '[reminders] tick' });
-    runJob('reminders.digest', runDailyDigest, { logTag: '[reminders] digest' });
+    void runJob('reminders.tick', runReminderTick, { logTag: '[reminders] tick' });
+    void runJob('reminders.digest', runDailyDigest, { logTag: '[reminders] digest' });
   };
   const timer = setInterval(tick, 60_000);
   timer.unref();

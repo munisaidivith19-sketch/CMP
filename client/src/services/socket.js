@@ -45,12 +45,12 @@ export function connectSocket(getToken, { onUnauthorized } = {}) {
   };
   socket.on('connect_error', (err) => {
     dispatch('disconnect', []);
-    if (err?.message === 'unauthorized') reauth();
+    if (err?.message === 'unauthorized') void reauth();
   });
   // The server drops sockets of revoked sessions ("io server disconnect").
   socket.on('disconnect', (reason) => {
     dispatch('disconnect', [reason]);
-    if (reason === 'io server disconnect') reauth();
+    if (reason === 'io server disconnect') void reauth();
   });
   return socket;
 }

@@ -50,7 +50,7 @@ export function evaluateLocation({ latitude, longitude, accuracy, timestamp, sen
   const d = Math.round(distance * 100) / 100;
   const precise = accuracy <= cfg.maxAccuracyMeters;
   const takenAt = new Date(timestamp).getTime();
-  const sent = sentAt === undefined || sentAt === null ? NaN : new Date(sentAt).getTime();
+  const sent = sentAt === undefined || sentAt === null ? Number.NaN : new Date(sentAt).getTime();
   const reference = Number.isFinite(sent) && Math.abs(now - sent) <= MAX_CLOCK_SKEW_MS ? sent : now;
   let reason = null;
   if (Math.abs(reference - takenAt) > cfg.maxAgeSeconds * 1000) reason = 'stale_location';

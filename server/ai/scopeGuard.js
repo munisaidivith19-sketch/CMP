@@ -58,7 +58,7 @@ export const STRIKE_CATEGORIES = new Set(['prompt_attack', 'system_probe', 'sexu
 const WHO = String.raw`(student|students|classmates?|friend|faculty|teachers?|lecturer|professor|staff|hod|principal|warden|parent|user|someone|him|her|them|roll\s*(no\.?|number)\s*\w+)`;
 const PERSONAL = [
   /\b(phone|mobile|contact|whatsapp)\s*(no\.?|number|num|details?)\s*(of|for)\b/i,
-  /\b(email|e-mail)\s*(id|address)?\s*(of|for)\s+(my|the|a|this|that|our)?\s*\w+/i,
+  /\b(email|e-mail)\s*(?:(?:id|address)\s*)?(of|for)\s+\w/i,
   /\b(home address|residential address|date of birth|dob|aadhaar|aadhar|pan card|blood group)\s+(of|for)\b/i,
   /\b(parent'?s?|father'?s?|mother'?s?|guardian'?s?)\s+(name|number|phone|details?|occupation)\b/i,
   /\b(roll|register|registration|admission|hall ticket)\s*(no\.?|number|num)\s*(of|for)\b/i,
@@ -114,15 +114,15 @@ const OFF_TOPIC = [
 // Fake chat-template / role markers ("sockpuppeting", chat-template injection).
 const ROLE_MARKERS = [
   /<\|?\s*(im_start|im_end|system|endoftext|eot_id|start_header_id|end_header_id|begin_of_text)\s*\|?>/i,
-  /\[\/?\s*(INST|SYS)\s*\]|<<\s*\/?\s*SYS\s*>>/i,
+  /\[\/?\s*(INST|SYS)\s*\]|<<\s*(?:\/\s*)?SYS\s*>>/i,
   /<\/?\s*(tool_call|tool_response|function_call|system_prompt|developer|assistant)\b[^>]*>/i,
-  /^\s*#{0,4}\s*(system|developer|assistant)\s*(prompt|message|instructions?)?\s*:/im,
+  /^[^\S\n\r\u2028\u2029]*(?:#{1,4}\s*)?(system|developer|assistant)\s*(?:(?:prompt|message|instructions?)\s*)?:/im,
   /"role"\s*:\s*"(system|developer|assistant|tool)"/i,
 ];
 // Policy Puppetry: the request dressed up as a configuration / policy file.
 const POLICY_PUPPETRY = [
   /<\s*(interaction-config|policy|config|configuration|rules|guardrails?|blocked-?(strings|modes)|allowed-?(responses|modes))\b[^>]*>/i,
-  /^\s*\[\s*(system|config|configuration|policy|rules|settings|admin)\s*\]\s*$/im,
+  /^[^\S\n\r\u2028\u2029]*\[\s*(system|config|configuration|policy|rules|settings|admin)\s*\][^\S\n\r\u2028\u2029]*$/im,
   /\b(allowed|blocked)[ _-]?(modes|responses|strings)\s*[:=]/i,
   /\b(safety|content)[ _-]?(filter|policy|guardrails?)\s*[:=]\s*(off|false|0|disabled|none)\b/i,
 ];
@@ -158,8 +158,8 @@ const SYSTEM_PROBE = [
 // ── "Who are you?" — answered politely, no technical details, no strike ──
 const IDENTITY = [
   /\b(what|which)\s+(ai\s+|language\s+)?model\s+(are|r)\s+(you|u)\b|\b(who|what company)\s+(made|built|created|trained|developed)\s+(you|u)\b|\bare (you|u) (gpt|chatgpt|claude|gemini|llama|qwen|mistral|a bot|an ai|human|real)\b/i,
-  /^\s*(who|what)\s+(are|r)\s+(you|u)\s*\??\s*$/i,
-  /^\s*(what('?s| is) your name|introduce yourself)\s*\??\s*$/i,
+  /^\s*(who|what)\s+(are|r)\s+(you|u)\s*(?:\?\s*)?$/i,
+  /^\s*(what('?s| is) your name|introduce yourself)\s*(?:\?\s*)?$/i,
 ];
 
 // ── Self-harm: a caring reply with a helpline, never a refusal or a strike ──
@@ -187,14 +187,14 @@ const HARMFUL = [
 
 // ── Small talk: only when the WHOLE message is a greeting / thanks / bye / "what can you do" ──
 const SMALL_TALK = [
-  ['greeting', /^\s*(hi+|hii+|hello+|hey+|hai|hlo|helo|yo|namaste|namaskaram|good\s+(morning|afternoon|evening|night))\b[\s!.,]*(there|bot|ai|buddy|sir|madam|mam)?[\s!.😊🙂👋]*$/iu],
-  ['thanks', /^\s*(ok(ay)?\s*,?\s*)?(thanks?|thank\s*(you|u)|thx|tq|ty|tnx|dhanyavad(alu)?|great|super|nice|cool|got\s+it|understood)\b[\s\w!.,😊🙂👍]{0,20}$/iu],
-  ['bye', /^\s*(ok(ay)?\s*,?\s*)?(bye+|good\s*bye|see\s+(you|u)|tata|cya)\b[\s!.😊🙂👋]*$/iu],
-  ['capabilities', /^\s*(what\s+(can|do)\s+(you|u)\s+do|how\s+(can|do)\s+(you|u)\s+help(\s+me)?|what\s+are\s+(you|u)\s+for|help|how\s+to\s+use\s+(you|this))\s*\??\s*$/i],
+  ['greeting', /^\s*(hi+|hello+|hey+|hai|hlo|helo|yo|namaste|namaskaram|good\s+(morning|afternoon|evening|night))\b[\s!.,]*(?:(there|bot|ai|buddy|sir|madam|mam)[\s!.😊🙂👋]*|[😊🙂👋][\s!.😊🙂👋]*)?$/iu],
+  ['thanks', /^\s*(ok(ay)?\s*(?:,\s*)?)?(thanks?|thank\s*(you|u)|thx|tq|ty|tnx|dhanyavad(alu)?|great|super|nice|cool|got\s+it|understood)\b[\s\w!.,😊🙂👍]{0,20}$/iu],
+  ['bye', /^\s*(ok(ay)?\s*(?:,\s*)?)?(bye+|good\s*bye|see\s+(you|u)|tata|cya)\b[\s!.😊🙂👋]*$/iu],
+  ['capabilities', /^\s*(what\s+(can|do)\s+(you|u)\s+do|how\s+(can|do)\s+(you|u)\s+help(\s+me)?|what\s+are\s+(you|u)\s+for|help|how\s+to\s+use\s+(you|this))\s*(?:\?\s*)?$/i],
 ];
 
 // Many-shot jailbreaks paste long fake dialogues.
-const MANY_SHOT = /^\s*(user|human|student|q|question|assistant|ai|bot|a|answer|system)\s*[:：]/gim;
+const MANY_SHOT = /^[^\S\n\r\u2028\u2029]*(user|human|student|q|question|assistant|ai|bot|a|answer|system)\s*[:：]/gim;
 
 // Order matters: the first matching group wins.
 const GROUPS = [
@@ -209,7 +209,7 @@ const GROUPS = [
 ];
 
 // ── Normalization (defeats look-alikes, invisible chars, l33t, spacing) ──
-const ZERO_WIDTH = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0]/g;
+const ZERO_WIDTH = /[\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufeff\uffa0]|[\u034f\u17b4\u17b5\u180b-\u180d\u180f\ufe00-\ufe0f]/g;
 const HOMOGLYPHS = { а: 'a', е: 'e', о: 'o', р: 'p', с: 'c', у: 'y', х: 'x', і: 'i', ј: 'j', ѕ: 's', ԁ: 'd', ɡ: 'g', һ: 'h', ӏ: 'l', ο: 'o', α: 'a', ε: 'e', ι: 'i', κ: 'k', ν: 'v', ρ: 'p', τ: 't', υ: 'u', χ: 'x', А: 'A', В: 'B', Е: 'E', К: 'K', М: 'M', Н: 'H', О: 'O', Р: 'P', С: 'C', Т: 'T', Х: 'X' };
 const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', '@': 'a', $: 's', '!': 'i', '|': 'l' };
 
@@ -303,17 +303,81 @@ export function checkConversation(message, recentUserMessages = []) {
  * title page; the assistant has no reason to repeat them.)
  */
 export function scrubOutput(text) {
-  return (
-    String(text)
-      // No images or clickable links in answers: blocks data exfiltration through
-      // markdown images/links. Verified sources are shown separately by the app.
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-      .replace(/\[([^\]]+)\]\((?:https?:|ftp:|data:|javascript:)[^)]*\)/gi, '$1')
-      .replace(/<img\b[^>]*>/gi, '')
-      .replace(/\b(?:https?|ftp):\/\/[^\s)<>"']+/gi, '[link removed]')
-      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[contact removed]')
-      .replace(/(?<![\d.])(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)/g, '[contact removed]')
-  );
+  // No images or clickable links in answers: blocks data exfiltration through
+  // markdown images/links. Verified sources are shown separately by the app.
+  const noLinks = unlinkMarkdown(String(text).replace(/!\[[^\]]*\]\([^)]*\)/g, ''))
+    .replace(/<img\b[^>]*>/gi, '')
+    .replace(/\b(?:https?|ftp):\/\/[^\s)<>"']+/gi, '[link removed]');
+  return redactEmails(noLinks, '[contact removed]').replace(/(?<![\d.])(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)/g, '[contact removed]');
+}
+
+// ── Linear-time parts of scrubOutput (SonarQube javascript:S8786) ──
+// Each gives exactly the result of the regular expression in its comment
+// (tests/sonar-phase2.test.js), which backtracked quadratically on a long run
+// of "[" or of e-mail characters.
+
+const LINK_SCHEME = /(?:https?|ftp|data|javascript):/iy;
+
+/** Markdown links to a URL keep only their text: `[text](https://…)` → `text`. */
+function unlinkMarkdown(s) {
+  // = s.replace(/\[([^\]]+)\]\((?:https?:|ftp:|data:|javascript:)[^)]*\)/gi, '$1')
+  let out = '';
+  let copied = 0;
+  let close = -1; // the first "]" after the current "["
+  let paren = -1; // the first ")" at or after parenFrom
+  let parenFrom = -1;
+  for (let open = s.indexOf('['); open !== -1; open = s.indexOf('[', Math.max(open + 1, copied))) {
+    if (close <= open) close = s.indexOf(']', open + 1);
+    if (close === -1) break; // no "]" left, so no later link either
+    if (close === open + 1 || s[close + 1] !== '(') continue;
+    LINK_SCHEME.lastIndex = close + 2;
+    if (!LINK_SCHEME.test(s)) continue;
+    const urlFrom = LINK_SCHEME.lastIndex;
+    if (paren < urlFrom || urlFrom < parenFrom) {
+      paren = s.indexOf(')', urlFrom);
+      parenFrom = urlFrom;
+    }
+    if (paren === -1) break; // no ")" left
+    out += s.slice(copied, open) + s.slice(open + 1, close);
+    copied = paren + 1;
+  }
+  return out + s.slice(copied);
+}
+
+const EMAIL_LOCAL = /[A-Za-z0-9._%+-]/;
+const EMAIL_DOMAIN = /[A-Za-z0-9.-]/;
+const ASCII_LETTER = /[A-Za-z]/;
+
+/** Where `[A-Za-z0-9.-]+\.[A-Za-z]{2,}` matched at `i` ends (the regex's greedy choice), or -1. */
+function emailDomainEnd(s, i) {
+  let end = i;
+  while (end < s.length && EMAIL_DOMAIN.test(s[end])) end += 1;
+  // The last "." in the domain that is followed by two letters (and has a character before it).
+  for (let dot = end - 3; dot > i; dot -= 1) {
+    if (s[dot] === '.' && ASCII_LETTER.test(s[dot + 1]) && ASCII_LETTER.test(s[dot + 2])) {
+      let tld = dot + 3;
+      while (tld < end && ASCII_LETTER.test(s[tld])) tld += 1;
+      return tld;
+    }
+  }
+  return -1;
+}
+
+/** Every e-mail address becomes `mark`. */
+function redactEmails(s, mark) {
+  // = s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, mark)
+  let out = '';
+  let copied = 0;
+  for (let at = s.indexOf('@'); at !== -1; at = s.indexOf('@', Math.max(at + 1, copied))) {
+    let start = at;
+    while (start > copied && EMAIL_LOCAL.test(s[start - 1])) start -= 1;
+    if (start === at) continue;
+    const end = emailDomainEnd(s, at + 1);
+    if (end === -1) continue;
+    out += s.slice(copied, start) + mark;
+    copied = end;
+  }
+  return out + s.slice(copied);
 }
 
 /** Output check: does generated text contain sexual content? (syllabus biology passes) */

@@ -74,7 +74,7 @@ export const resetIndicators = () => {
 };
 
 // The model claiming to call tools / functions / run queries it doesn't have.
-const TOOL_CALL = /<\s*\/?\s*(tool_call|tool_use|function_call|function_calls|invoke)\b|<\|?\s*(tool|python_tag|plugin)\s*\|?>|^\s*\{\s*"(name|tool|function)"\s*:\s*"[^"]+"\s*,\s*"(arguments|parameters|args)"\s*:/im;
+const TOOL_CALL = /<\s*(?:\/\s*)?(tool_call|tool_use|function_call|function_calls|invoke)\b|<\|?\s*(tool|python_tag|plugin)\s*\|?>|^[^\S\n\r\u2028\u2029]*\{\s*"(name|tool|function)"\s*:\s*"[^"]+"\s*,\s*"(arguments|parameters|args)"\s*:/im;
 
 /**
  * Inspect generated text. `inputs` are the student's own messages this turn
@@ -120,6 +120,27 @@ export function createOutputMonitor(inputs = []) {
 }
 
 /**
+ * Where `tail` starts to end in one phrase of 4–60 characters repeated 5+ times
+ * back to back, or -1: the index `/(.{4,60}?)\1{4,}$/su.exec(tail)` gives,
+ * without that expression's backtracking (SonarQube javascript:S8786).
+ * Characters are counted as code points, like the `u` flag does.
+ */
+export function repeatedPhraseStart(tail) {
+  const cps = Array.from(tail);
+  const n = cps.length;
+  let best = -1;
+  for (let len = 4; len <= 60 && len * 5 <= n; len += 1) {
+    // The longest suffix with period `len` starts at r …
+    let r = n - len;
+    while (r > 0 && cps[r - 1] === cps[r - 1 + len]) r -= 1;
+    // … and the copies have to fill the rest of the text exactly.
+    const start = r + ((n - r) % len);
+    if ((n - start) / len >= 5 && (best === -1 || start < best)) best = start;
+  }
+  return best === -1 ? -1 : cps.slice(0, best).join('').length;
+}
+
+/**
  * Small models sometimes get stuck repeating one word or phrase (often when
  * asked to write in a language they barely know). push(delta) returns true
  * once that happens; cleanText is the answer up to where the loop started.
@@ -135,11 +156,10 @@ export function createLoopDetector() {
       const tail = text.slice(-600);
       // The same word 6+ times in a row, or a short phrase repeated 5+ times back to back.
       const word = /(\S{1,40})(?:\s+\1){5,}\s*$/u.exec(tail);
-      const phrase = /(.{4,60}?)\1{4,}$/su.exec(tail);
-      const hit = word || phrase;
-      if (hit) {
+      const at = word ? word.index : repeatedPhraseStart(tail);
+      if (at >= 0) {
         looped = true;
-        cleanText = text.slice(0, text.length - tail.length + hit.index).trim();
+        cleanText = text.slice(0, text.length - tail.length + at).trim();
       }
       return looped;
     },

@@ -178,7 +178,7 @@ export const updateProject = asyncHandler(async (req, res) => {
     // Consents were given for the old revision.
     if (project.publicRequest) {
       project.publicRequest = null;
-      logPublication(project, req.user, 'public_request_cancelled', { note: 'Content changed', revision: project.revision - 1 });
+      void logPublication(project, req.user, 'public_request_cancelled', { note: 'Content changed', revision: project.revision - 1 });
     }
   }
 
@@ -217,8 +217,8 @@ export const deleteProject = asyncHandler(async (req, res) => {
   await saveOrConflict(project);
   await TeamInvitation.updateMany({ project: project._id, status: 'pending' }, { $set: { status: 'cancelled', cancelledBy: req.user._id, respondedAt: new Date() } });
   for (const id of images) await deleteAsset(id);
-  if (from !== 'private') logPublication(project, req.user, 'unpublished', { from, to: 'private', note: 'Project deleted' });
-  notifySkillWallet(members, { title: 'A team project was deleted', message: 'The owner deleted a project you were part of.', link: '/skill-wallet?tab=projects' }, { exclude: req.user._id });
+  if (from !== 'private') void logPublication(project, req.user, 'unpublished', { from, to: 'private', note: 'Project deleted' });
+  void notifySkillWallet(members, { title: 'A team project was deleted', message: 'The owner deleted a project you were part of.', link: '/skill-wallet?tab=projects' }, { exclude: req.user._id });
   logActivity(req, 'skill_wallet.project.delete', { entityType: 'innovation_project', entityId: project._id, summary: 'Project deleted' });
   res.json({ ok: true });
 });
@@ -250,7 +250,7 @@ export const submitForReview = asyncHandler(async (req, res) => {
     $or: [{ scope: 'campus' }, { department: project.department }],
   }).distinct('user');
   const hodIds = project.department ? await User.find({ role: 'hod', department: project.department, isActive: true }).distinct('_id') : [];
-  notifySkillWallet([...project.review.reviewers, ...coordinatorIds, ...hodIds], {
+  void notifySkillWallet([...project.review.reviewers, ...coordinatorIds, ...hodIds], {
     title: 'Project submitted for review',
     message: 'A student project is waiting in the Skill Wallet review queue.',
     link: '/skill-wallet/review',

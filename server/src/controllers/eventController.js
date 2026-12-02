@@ -194,7 +194,7 @@ export const createEvent = asyncHandler(async (req, res) => {
     const keys = [event.category, ...(event.tags || [])];
     audience = await User.find({ isActive: true, interests: { $in: keys } }).distinct('_id');
   }
-  notifyUsers(
+  void notifyUsers(
     audience,
     {
       type: 'event',
@@ -228,7 +228,7 @@ export const updateEvent = asyncHandler(async (req, res) => {
   await promoteWaitlist(event._id);
 
   if (before.start !== String(event.startDate) || before.venue !== event.venue) {
-    notifyUsers(
+    void notifyUsers(
       event.registrations.map((r) => r.user),
       {
         type: 'event',
@@ -251,7 +251,7 @@ export const deleteEvent = asyncHandler(async (req, res) => {
   const { event, club } = await loadEvent(req.params.id);
   if (!canEditEvent(req.user, event, club)) throw new ApiError(403, 'You cannot delete this event');
   await event.deleteOne();
-  notifyUsers(
+  void notifyUsers(
     event.registrations.map((r) => r.user),
     { type: 'event', title: `Cancelled: ${event.title}`, message: 'This event has been cancelled by the organiser.' },
     { exclude: req.user._id }
@@ -296,7 +296,7 @@ export const registerForEvent = asyncHandler(async (req, res) => {
     status = 'waitlisted';
   }
 
-  notifyUsers([uid], {
+  void notifyUsers([uid], {
     type: 'event',
     title: status === 'registered' ? `You're in! ${event.title}` : `Waitlisted for ${event.title}`,
     message:
@@ -352,7 +352,7 @@ async function promoteWaitlist(eventId) {
       { $set: { 'registrations.$.status': 'registered' }, $inc: { registeredCount: 1 } }
     );
     if (!promoted) return;
-    notifyUsers([next.user], {
+    void notifyUsers([next.user], {
       type: 'event',
       title: `A seat opened up — you're in for ${ev.title}! 🎉`,
       link: `/events/${eventId}`,
@@ -533,7 +533,7 @@ export const markAttendance = asyncHandler(async (req, res) => {
     }
 
     // The student's class screens (in-charge, HOD, college dashboards) refresh live.
-    announceClassAttendance({ department: student.department, year: student.year, section: student.section, day: studentDay }, req.user._id);
+    void announceClassAttendance({ department: student.department, year: student.year, section: student.section, day: studentDay }, req.user._id);
 
     const cic = await User.findOne({
       role: 'faculty',

@@ -11,6 +11,7 @@ import { useLoginMutation } from '../../services/api';
 import { setCredentials } from '../../features/authSlice';
 import { IDLE_LOGOUT_MESSAGE, clearLogoutReason, peekLogoutReason } from '../../services/sessionSync';
 import { errMsg } from '../../utils/format';
+import { isLooseEmail } from '../../utils/strings';
 import { encryptPassword } from '../../services/loginCrypto';
 import TurnstileWidget from '../../components/TurnstileWidget';
 
@@ -113,7 +114,7 @@ export default function Login() {
       setRemainingAttempts(null);
       dispatch(setCredentials(data));
       toast.success(`Welcome back, ${data.user.name.split(' ')[0]}!`);
-      navigate(location.state?.from || '/', { replace: true });
+      void navigate(location.state?.from || '/', { replace: true });
     } catch (err) {
       const data = err?.data;
 
@@ -204,7 +205,7 @@ export default function Login() {
           error={errors.email}
           {...register('email', {
             required: 'Email is required',
-            pattern: { value: /^\S+@\S+\.\S+$/, message: 'Enter a valid email' },
+            validate: (v) => !v || isLooseEmail(v) || 'Enter a valid email',
           })}
         />
 

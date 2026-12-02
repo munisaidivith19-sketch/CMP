@@ -17,6 +17,7 @@ import {
   principalFilter,
   publish,
   verificationExpiryFor,
+  exitDeadlineFor,
 } from './gatePassController.js';
 import { kickCodeQueue, queuedFields, scheduleSlots } from '../services/gatePassCodeQueue.js';
 
@@ -377,7 +378,7 @@ export const principalReviewBindGroup = asyncHandler(async (req, res) => {
   }
 
   const members = await GatePass.find({ bindGroup: group._id, status: 'pending_principal' })
-    .select('student toDate')
+    .select('student fromDate toDate leaveAt')
     .populate('student', 'name rollNo')
     .lean();
   if (!members.length) throw new ApiError(422, 'No students are left in this group — reject it instead');
@@ -394,7 +395,7 @@ export const principalReviewBindGroup = asyncHandler(async (req, res) => {
       updateOne: {
         filter: { _id: m._id, bindGroup: group._id, status: 'pending_principal' },
         update: {
-          $set: { status: 'approved', principalReview: review, verificationExpiry: verificationExpiryFor(), ...queuedFields(slots[i]) },
+          $set: { status: 'approved', principalReview: review, verificationExpiry: verificationExpiryFor(), exitDeadline: exitDeadlineFor(m, now), ...queuedFields(slots[i]) },
           $unset: { verificationCode: 1 },
         },
       },

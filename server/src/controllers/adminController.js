@@ -250,7 +250,7 @@ const CREATE_FIELDS = {
 /** Refuse (and record) an admin action outside the actor's policies. */
 function requirePolicy(req, module, action, department, target) {
   if (module && adminAllows(req.user, module, action, department)) return;
-  logSecurity(req, 'POLICY_DENIED', { success: false, target, reason: module ? `${module}.${action}` : 'admin_account_target', entityType: 'user', entityId: target?._id });
+  void logSecurity(req, 'POLICY_DENIED', { success: false, target, reason: module ? `${module}.${action}` : 'admin_account_target', entityType: 'user', entityId: target?._id });
   throw new ApiError(403, module ? 'Your administrator policies do not include this action' : 'Admin accounts are managed by IT support');
 }
 
@@ -261,8 +261,8 @@ function requirePolicy(req, module, action, department, target) {
 function requireRoleLimit(req, kind, role, target) {
   if (withinRoleLimit(req.user, kind, role)) return;
   const reason = `role_${kind}_outside_delegation`;
-  logAudit(req, 'PRIVILEGE_ESCALATION_BLOCKED', { outcome: 'denied', target, reason, details: { role } });
-  logSecurity(req, 'POLICY_DENIED', { success: false, target, reason, entityType: 'user', entityId: target?._id });
+  void logAudit(req, 'PRIVILEGE_ESCALATION_BLOCKED', { outcome: 'denied', target, reason, details: { role } });
+  void logSecurity(req, 'POLICY_DENIED', { success: false, target, reason, entityType: 'user', entityId: target?._id });
   throw new ApiError(403, `You are not authorized to ${kind} ${role} accounts. Ask IT support to add this role to your delegation.`, undefined, { code: 'DELEGATION_EXCEEDED' });
 }
 
@@ -320,13 +320,13 @@ export const createUser = asyncHandler(async (req, res) => {
     summary: `${user.role}: ${user.email}${restored ? ' (restored with previous records)' : ''}`,
   });
   if (policies.length) await auditCreationPolicies(req, user, policies);
-  logSecurity(req, 'USER_CREATED', {
+  void logSecurity(req, 'USER_CREATED', {
     target: user,
     entityType: 'user',
     entityId: user._id,
     details: { role: user.role, ...snapshot(user, ['department', 'year', 'section', 'semester']), via: 'admin', ...(restored ? { restored: true } : {}) },
   });
-  notifyUsers([user._id], {
+  void notifyUsers([user._id], {
     type: 'system',
     title: 'Your Vexon account is ready',
     message: `Sign in with ${user.email} using the password your administrator gave you.`,
@@ -487,24 +487,24 @@ export const updateUser = asyncHandler(async (req, res) => {
 
   // Security & Logs: one record per kind of change, then the overall update.
   const sec = { target: user, entityType: 'user', entityId: user._id };
-  if (before.role !== user.role) logSecurity(req, 'ROLE_CHANGED', { ...sec, details: { previousRole: before.role, newRole: user.role } });
-  if (before.isActive !== user.isActive) logSecurity(req, user.isActive ? 'USER_ENABLED' : 'USER_DISABLED', sec);
+  if (before.role !== user.role) void logSecurity(req, 'ROLE_CHANGED', { ...sec, details: { previousRole: before.role, newRole: user.role } });
+  if (before.isActive !== user.isActive) void logSecurity(req, user.isActive ? 'USER_ENABLED' : 'USER_DISABLED', sec);
   const scope = snapshot(user, SCOPE_KEYS);
-  if (differs(before.scope, scope)) logSecurity(req, 'ACADEMIC_SCOPE_CHANGED', { ...sec, details: { previous: before.scope, new: scope } });
+  if (differs(before.scope, scope)) void logSecurity(req, 'ACADEMIC_SCOPE_CHANGED', { ...sec, details: { previous: before.scope, new: scope } });
   const inCharge = snapshot(user, IN_CHARGE_KEYS);
   if ((before.role === 'faculty' || user.role === 'faculty') && differs(before.inCharge, inCharge)) {
-    logSecurity(req, 'CLASS_IN_CHARGE_CHANGED', { ...sec, details: { previous: before.inCharge, new: inCharge } });
+    void logSecurity(req, 'CLASS_IN_CHARGE_CHANGED', { ...sec, details: { previous: before.inCharge, new: inCharge } });
   }
-  if (changedFields.length) logSecurity(req, 'USER_UPDATED', { ...sec, details: { fields: changedFields } });
-  if (forced) logSecurity(req, 'FORCED_LOGOUT', { ...sec, reason: 'admin_change', details: { sessions: forced } });
+  if (changedFields.length) void logSecurity(req, 'USER_UPDATED', { ...sec, details: { fields: changedFields } });
+  if (forced) void logSecurity(req, 'FORCED_LOGOUT', { ...sec, reason: 'admin_change', details: { sessions: forced } });
   if (academic.length) {
     logActivity(req, 'admin.user_academic', { entityType: 'user', entityId: user._id, summary: `${user.email}: ${academic.join(', ')}` });
-    if (!changes.length) notifyUsers([user._id], { type: 'system', title: 'Your class details were updated', message: academic.join(', '), link: '/timetable' });
+    if (!changes.length) void notifyUsers([user._id], { type: 'system', title: 'Your class details were updated', message: academic.join(', '), link: '/timetable' });
   }
 
   if (changes.length) {
     if (user.isActive) {
-      notifyUsers([user._id], { type: 'system', title: 'Your account was updated', message: changes.join(', ') });
+      void notifyUsers([user._id], { type: 'system', title: 'Your account was updated', message: changes.join(', ') });
     }
     logActivity(req, 'admin.user_update', { entityType: 'user', entityId: user._id, summary: `${user.email}: ${changes.join(', ')}` });
   }
@@ -525,7 +525,7 @@ export const deleteUser = asyncHandler(async (req, res) => {
   if (live.length) {
     await Session.updateMany({ _id: { $in: live } }, { $set: { revokedAt: new Date(), revokedReason: 'admin_delete' } });
     disconnectSessions(live);
-    logSecurity(req, 'FORCED_LOGOUT', { target: user, reason: 'admin_delete', details: { sessions: live.length } });
+    void logSecurity(req, 'FORCED_LOGOUT', { target: user, reason: 'admin_delete', details: { sessions: live.length } });
   }
 
   const { name, email, role } = user;
@@ -545,7 +545,7 @@ export const deleteUser = asyncHandler(async (req, res) => {
   );
 
   logActivity(req, 'admin.user_delete', { entityType: 'user', entityId: req.params.id, summary: `${role}: ${email} (${name})` });
-  logSecurity(req, 'USER_DELETED', { target: { _id: req.params.id, role }, entityType: 'user', entityId: req.params.id, details: { name, email, purgeAt } });
+  void logSecurity(req, 'USER_DELETED', { target: { _id: req.params.id, role }, entityType: 'user', entityId: req.params.id, details: { name, email, purgeAt } });
   res.status(204).end();
 });
 

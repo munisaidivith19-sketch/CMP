@@ -37,13 +37,30 @@ const RULES = [
 ];
 
 /** Real secret values from server/.env (if present) must not appear either. */
+/**
+ * One KEY=value line (the value optionally in double quotes) as [line, KEY, value],
+ * or null: the lines /^\s*([A-Z0-9_]+)\s*=\s*"?([^"\r\n]*)"?\s*$/ matched, without
+ * its quadratic backtracking on trailing spaces (SonarQube javascript:S8786).
+ */
+export function envLine(line) {
+  const eq = line.indexOf('=');
+  if (eq < 0) return null;
+  const name = line.slice(0, eq).trim();
+  if (!/^[A-Z0-9_]+$/.test(name)) return null;
+  let value = line.slice(eq + 1).trim();
+  if (value.startsWith('"')) value = value.slice(1);
+  if (value.endsWith('"')) value = value.slice(0, -1);
+  if (/["\r\n]/.test(value)) return null;
+  return [line, name, value];
+}
+
 function localSecretValues() {
   const file = path.join(ROOT, 'server', '.env');
   if (!fs.existsSync(file)) return [];
   return fs
     .readFileSync(file, 'utf8')
     .split(/\r?\n/)
-    .map((line) => /^\s*([A-Z0-9_]+)\s*=\s*"?([^"\r\n]*)"?\s*$/.exec(line))
+    .map(envLine)
     .filter((m) => m && /SECRET|KEY|PASS|TOKEN|MONGO_URI/.test(m[1]) && m[2].trim().length >= 12)
     .map((m) => ({ name: m[1], value: m[2].trim() }));
 }

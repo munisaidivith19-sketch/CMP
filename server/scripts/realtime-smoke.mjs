@@ -1,5 +1,7 @@
 /**
- * Live cross-client check against a RUNNING server (default http://localhost:5000):
+ * Live cross-client check against a RUNNING server on this machine (default
+ * http://localhost:5000; only localhost / 127.0.0.1 / [::1] are accepted, since
+ * it signs in with the demo accounts):
  * a "web" user (cookie session) and an "Android" user (mobile session, refresh
  * token in the body) exchange chat messages over REST + Socket.io.
  *
@@ -11,12 +13,24 @@
 import mongoose from 'mongoose';
 import { io } from 'socket.io-client';
 import dotenv from 'dotenv';
+import { oneLine } from '../src/utils/strings.js';
 
 dotenv.config({ quiet: true });
-const [base = 'http://localhost:5000', webEmail = 'student@campus.edu', mobileEmail = 'arjun@campus.edu', password = 'Password@123'] = process.argv.slice(2);
+const [baseArg = 'http://localhost:5000', webEmail = 'student@campus.edu', mobileEmail = 'arjun@campus.edu', password = 'Password@123'] = process.argv.slice(2);
+
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+/** The origin of a server on this machine; anything else is refused. */
+function localOrigin(raw) {
+  const url = new URL(raw);
+  if (!['http:', 'https:'].includes(url.protocol) || !LOOPBACK.has(url.hostname)) {
+    throw new Error('realtime-smoke only runs against a server on this machine (localhost, 127.0.0.1 or [::1])');
+  }
+  return url.origin;
+}
+const base = localOrigin(baseArg);
 
 const call = async (path, { token, body, headers = {}, method = body ? 'POST' : 'GET' } = {}) => {
-  const res = await fetch(`${base}/api${path}`, {
+  const res = await fetch(new URL(`/api${path}`, base), {
     method,
     headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers },
     body: body ? JSON.stringify(body) : undefined,
@@ -42,7 +56,7 @@ const connect = (token) =>
     s.once('connect', () => resolve(s));
     s.once('connect_error', reject);
   });
-const ok = (msg) => console.log(`  ✔ ${msg}`);
+const ok = (msg) => console.log(`  ✔ ${oneLine(msg)}`);
 
 const web = await call('/auth/login', { body: { email: webEmail, password } });
 const phone = await call('/auth/login', {

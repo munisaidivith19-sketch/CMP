@@ -41,6 +41,11 @@ export const env = {
   timezone: process.env.APP_TIMEZONE || 'Asia/Kolkata',
   mongoUri: mongo.uri,
   dbTarget: mongo.target,
+  // DNS resolvers for this process (config/db.js); empty = the system DNS.
+  dnsServers: (process.env.DNS_SERVERS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
   clientUrls: (process.env.CLIENT_URL || 'http://localhost:5173')
     .split(',')
     .map((s) => s.trim())
@@ -173,7 +178,7 @@ if (isProd && env.sms.allowInsecureHttp) {
 
 const decimal = (name, fallback, min, max) => {
   const raw = process.env[name];
-  const n = raw === undefined || raw === '' ? NaN : Number(raw);
+  const n = raw === undefined || raw === '' ? Number.NaN : Number(raw);
   return Number.isFinite(n) && n >= min && n <= max ? n : fallback;
 };
 

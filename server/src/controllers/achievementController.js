@@ -193,7 +193,7 @@ export const createAchievement = asyncHandler(async (req, res) => {
   });
   if (announcement) await Achievement.updateOne({ _id: a._id }, { $set: { announcement } });
 
-  notifyUsers(
+  void notifyUsers(
     students.map((s) => s._id),
     {
       type: 'achievement',
@@ -231,7 +231,7 @@ export const updateAchievement = asyncHandler(async (req, res) => {
   await a.save();
 
   if (added.length) {
-    notifyUsers(
+    void notifyUsers(
       added.map((s) => s._id),
       { type: 'achievement', title: 'Congratulations! You were featured', message: a.title.slice(0, 140), link: `/achievements/${a._id}` },
       { exclude: req.user._id }
@@ -302,7 +302,7 @@ export const requestHide = asyncHandler(async (req, res) => {
   }
   a.hideRequests.push({ student: req.user._id, reason: String(req.body.reason || '').slice(0, 300) });
   await a.save();
-  notifyUsers([a.postedBy], {
+  void notifyUsers([a.postedBy], {
     type: 'achievement',
     title: 'Hide request on an achievement',
     message: `${req.user.name} asked to be removed from "${a.title}"`.slice(0, 140),
@@ -335,7 +335,7 @@ export const resolveHideRequest = asyncHandler(async (req, res) => {
     }
   }
   await a.save();
-  notifyUsers([request.student], {
+  void notifyUsers([request.student], {
     type: 'achievement',
     title: approve ? 'Your hide request was approved' : 'Your hide request was declined',
     message: a.title.slice(0, 140),

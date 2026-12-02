@@ -186,7 +186,7 @@ export function createShareSession({ geo, secure, api, onChange = () => {}, now 
       emit({ phase: 'sharing', tripId: r.tripId, error: null });
       if (firstGood) keep(firstGood);
       firstGood = null;
-      flush();
+      void flush();
     } catch (e) {
       if (gen !== generation) return;
       const info = errorInfo(e);
@@ -206,11 +206,11 @@ export function createShareSession({ geo, secure, api, onChange = () => {}, now 
     if (state.phase === 'locating') {
       firstGood = fix;
       emit({ phase: 'starting' });
-      beginTrip(state.busId, generation);
+      void beginTrip(state.busId, generation);
     } else if (state.phase === 'starting') {
       firstGood = fix; // the newest one is sent once the trip exists
     } else if (keep(fix)) {
-      if (buffer.length === 1 && !state.lastSentAt) flush(); // the first position goes out at once
+      if (buffer.length === 1 && !state.lastSentAt) void flush(); // the first position goes out at once
       else emit({});
     }
   }
@@ -228,7 +228,7 @@ export function createShareSession({ geo, secure, api, onChange = () => {}, now 
   function tick() {
     if (state.phase !== 'sharing') return;
     if (lastFixSeenAt && now() - lastFixSeenAt > cfg.noFixWarnMs && state.warning !== 'no_fix') emit({ warning: 'no_fix' });
-    flush();
+    void flush();
   }
 
   function watch() {

@@ -102,7 +102,7 @@ export default function QrScannerModal({ open, onClose, onScanned, title = 'Scan
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
-    start();
+    void start();
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       stop();

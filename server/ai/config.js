@@ -1,4 +1,5 @@
 import '../src/config/env.js'; // loads server/.env into process.env (read-only use)
+import { trimTrailingSlashes } from '../src/utils/strings.js';
 
 /**
  * Settings for the self-hosted AI Doubts model. Kept here (not in
@@ -12,7 +13,7 @@ const num = (name, fallback, { min = 1, max = Number.MAX_SAFE_INTEGER } = {}) =>
 const bool = (name, fallback) => (process.env[name] === undefined || process.env[name] === '' ? fallback : process.env[name] === 'true');
 const urls = (process.env.LOCAL_AI_URLS || process.env.LOCAL_AI_URL || 'http://127.0.0.1:11434')
   .split(',')
-  .map((u) => u.trim().replace(/\/+$/, ''))
+  .map((u) => trimTrailingSlashes(u.trim()))
   .filter(Boolean);
 
 export const localAi = {

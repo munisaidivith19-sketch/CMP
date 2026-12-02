@@ -8,7 +8,8 @@
  */
 export const SEED_OVERRIDE_VALUE = 'yes-i-am-sure';
 
-const ATLAS_URI = /^mongodb\+srv:\/\/|\.mongodb\.net(?=[:/?,]|$)/i;
+// Either an SRV connection string, or a *.mongodb.net host anywhere in it.
+const ATLAS_URI = /(?:^mongodb\+srv:\/\/)|(?:\.mongodb\.net(?=[:/?,]|$))/i;
 
 /** Why seeding is refused for this environment, or null when it may run. */
 export function seedRefusalReason(environ = process.env, uri = environ.MONGO_URI) {

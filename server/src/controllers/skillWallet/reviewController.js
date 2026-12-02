@@ -216,13 +216,13 @@ export const submitReview = asyncHandler(async (req, res) => {
   }
   if (kinds.length) {
     const coordinators = await SkillWalletDesignation.find({ capability: 'innovation_coordinator', revokedAt: null, $or: [{ scope: 'campus' }, { department: project.department }] }).distinct('user');
-    notifySkillWallet(coordinators, { title: 'New innovation recommendation', message: 'A reviewer recommended a project for funding or incubation.', link: '/skill-wallet/innovation' }, { exclude: req.user._id });
-    logAudit(req, 'SKILL_WALLET_RECOMMENDATION', { target: project.owner, details: { project: String(project._id), revision, kinds } });
+    void notifySkillWallet(coordinators, { title: 'New innovation recommendation', message: 'A reviewer recommended a project for funding or incubation.', link: '/skill-wallet/innovation' }, { exclude: req.user._id });
+    void logAudit(req, 'SKILL_WALLET_RECOMMENDATION', { target: project.owner, details: { project: String(project._id), revision, kinds } });
   }
 
-  logAudit(req, 'SKILL_WALLET_REVIEW_DECISION', { target: project.owner, details: { project: String(project._id), revision, decision, totalScore, rubricVersion: config.rubric.version } });
+  void logAudit(req, 'SKILL_WALLET_REVIEW_DECISION', { target: project.owner, details: { project: String(project._id), revision, decision, totalScore, rubricVersion: config.rubric.version } });
   const members = await activeMemberIds(project._id);
   const words = { approve: 'approved', request_changes: 'needs changes', reject: 'was not approved' }[decision];
-  notifySkillWallet(members, { title: 'Project review update', message: `Faculty review: your project ${words}.`, link: `/skill-wallet/projects/${project._id}?tab=reviews` }, { eventKey: `sw-review:${review._id}` });
+  void notifySkillWallet(members, { title: 'Project review update', message: `Faculty review: your project ${words}.`, link: `/skill-wallet/projects/${project._id}?tab=reviews` }, { eventKey: `sw-review:${review._id}` });
   res.status(201).json({ review, status: updated.review.status, approvedRevision: updated.review.approvedRevision, visibility: updated.visibility });
 });

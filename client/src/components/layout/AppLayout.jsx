@@ -119,7 +119,7 @@ function useRealtime() {
       dispatch(api.util.invalidateTags(['Chat']));
       const mine = String(message?.sender?._id) === String(userId);
       if (mine || pathRef.current.startsWith('/chat')) return;
-      textOf(conversationId, message).then((body) => toast.custom(
+      void textOf(conversationId, message).then((body) => toast.custom(
         (t) => (
           <Link
             to={`/chat/${conversationId}`}

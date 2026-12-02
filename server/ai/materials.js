@@ -95,21 +95,21 @@ const romanOf = (n) => Object.keys(ROMAN).find((k) => ROMAN[k] === n)?.toUpperCa
 /** Unit / part / question number the student refers to, if any. */
 export function parseReference(text) {
   const t = String(text || '').toLowerCase();
-  const unit = toNum((/\bunit\s*[-:]?\s*(\d{1,2}|i{1,3}|iv|v|vi{0,3}|ix|x)\b/.exec(t) || [])[1]);
-  const part = (/\bpart\s*[-:]?\s*([abc])\b/.exec(t) || /\bpart([abc])\b/.exec(t) || [])[1]?.toUpperCase() || null;
-  const qm = /\b(?:q(?:uestion)?|qn|ques)\s*(?:no\.?|number|#)?\s*[-:.]?\s*(\d{1,2})\b/.exec(t) || /\b(\d{1,2})(?:st|nd|rd|th)\s+(?:question|q)\b/.exec(t);
+  const unit = toNum((/\bunit\s*(?:[-:]\s*)?(\d{1,2}|i{1,3}|iv|v|vi{0,3}|ix|x)\b/.exec(t) || [])[1]);
+  const part = (/\bpart\s*(?:[-:]\s*)?([abc])\b/.exec(t) || /\bpart([abc])\b/.exec(t) || [])[1]?.toUpperCase() || null;
+  const qm = /\b(?:q(?:uestion)?|qn|ques)\s*(?:(?:no\.?|number|#)\s*)?(?:[-:.]\s*)?(\d{1,2})\b/.exec(t) || /\b(\d{1,2})(?:st|nd|rd|th)\s+(?:question|q)\b/.exec(t);
   const question = qm ? Number(qm[1]) : null;
   return unit || part || question ? { unit, part, question } : null;
 }
 
-const unitRe = (n) => new RegExp(String.raw`\bUNIT\s*[-:]?\s*(?:${n}|${romanOf(n) || n})\b`, 'i');
-const ANY_UNIT = /\bUNIT\s*[-:]?\s*(?:\d{1,2}|[IVX]{1,4})\b/i;
-const partRe = (p) => new RegExp(String.raw`\bPART\s*[-–:]?\s*${p}\b`, 'i');
-const ANY_PART = /\bPART\s*[-–:]?\s*[ABC]\b/i;
+const unitRe = (n) => new RegExp(String.raw`\bUNIT\s*(?:[-:]\s*)?(?:${n}|${romanOf(n) || n})\b`, 'i');
+const ANY_UNIT = /\bUNIT\s*(?:[-:]\s*)?(?:\d{1,2}|[IVX]{1,4})\b/i;
+const partRe = (p) => new RegExp(String.raw`\bPART\s*(?:[-–:]\s*)?${p}\b`, 'i');
+const ANY_PART = /\bPART\s*(?:[-–:]\s*)?[ABC]\b/i;
 
 // Question-bank markers that follow a real question (not a numbered list inside an answer):
 // Bloom's level "BT1", "CO2", "K3", marks "(13)", "13 marks", "[2M]".
-const QUESTION_MARKER = /\bBT\s*-?\s*[1-6]\b|\bCO\s*-?\s*\d\b|\bK[1-6]\b|\(\s*\d{1,2}\s*(?:m|marks?)?\s*\)|\b\d{1,2}\s*marks?\b|\[\s*\d{1,2}\s*M\s*\]/i;
+const QUESTION_MARKER = /\bBT\s*(?:-\s*)?[1-6]\b|\bCO\s*(?:-\s*)?\d\b|\bK[1-6]\b|\(\s*\d{1,2}\s*(?:(?:m|marks?)\s*)?\)|\b\d{1,2}\s*marks?\b|\[\s*\d{1,2}\s*M\s*\]/i;
 
 /**
  * Position of question N between from and to: a number at the start of a
@@ -118,7 +118,7 @@ const QUESTION_MARKER = /\bBT\s*-?\s*[1-6]\b|\bCO\s*-?\s*\d\b|\bK[1-6]\b|\(\s*\d
  * inside an answer isn't taken for question 2. -1 if not found.
  */
 export function findQuestion(full, n, from, to) {
-  const re = new RegExp(String.raw`(?:^|\s)(?:Q\.?\s*)?${n}\s*[.)]?\s+(?=[A-Z(“"])`, 'g');
+  const re = new RegExp(String.raw`(?:^|\s)(?:Q\.?\s*)?${n}(?:\s*[.)])?\s+(?=[A-Z(“"])`, 'g');
   const slice = full.slice(from, to);
   let first = -1;
   let m;
@@ -128,7 +128,7 @@ export function findQuestion(full, n, from, to) {
     // Look for the marker only in this item's own text (up to the next numbered item).
     const own = full.slice(pos, pos + 400);
     // ("13 BT1" is marks + Bloom level, not a new item.)
-    const next = /\s(?:Q\.?\s*)?\d{1,2}\s*[.)]?\s+(?=[A-Z(“"])(?!BT\s*-?\d|CO\s*-?\d|K\d)/g;
+    const next = /\s(?:Q\.?\s*)?\d{1,2}(?:\s*[.)])?\s+(?=[A-Z(“"])(?!BT\s*-?\d|CO\s*-?\d|K\d)/g;
     next.lastIndex = 3;
     const cut = next.exec(own);
     if (QUESTION_MARKER.test(cut ? own.slice(0, cut.index) : own)) return pos;

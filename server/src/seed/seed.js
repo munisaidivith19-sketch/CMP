@@ -2,6 +2,7 @@
  * Demo data seeder.  Usage:  npm run seed
  * WARNING: wipes the CampusConnect collections in the configured database.
  */
+import { randomInt } from 'node:crypto';
 import mongoose from 'mongoose';
 import { connectDB } from '../config/db.js';
 import { env } from '../config/env.js';
@@ -34,7 +35,15 @@ const days = (n, hour = 10) => {
   d.setHours(hour, 0, 0, 0);
   return d;
 };
-const pickN = (arr, n) => [...arr].sort(() => Math.random() - 0.5).slice(0, n);
+// n distinct items in random order (Fisher-Yates shuffle of a copy).
+const pickN = (arr, n) => {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i -= 1) {
+    const j = randomInt(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a.slice(0, n);
+};
 
 const DEPARTMENTS = ['CSE (Cyber Security)', 'CSE', 'AI & DS', 'ECE', 'VLSI', 'Robotics', 'Agri', 'Bio Medical'];
 
@@ -325,12 +334,12 @@ async function seed() {
     const start = days(offset, 10);
     const end = new Date(start.getTime() + (category === 'hackathon' ? 24 : 3) * 3600000);
     const past = offset < 0;
-    const want = capacity ? Math.min(capacity, 3 + Math.floor(Math.random() * 8)) : 4 + Math.floor(Math.random() * 7);
+    const want = capacity ? Math.min(capacity, randomInt(3, 11)) : randomInt(4, 11);
     const attendees = pickN(everyone, Math.min(want, everyone.length));
     const registrations = attendees.map((u, i) => ({
       user: u._id,
       status: past ? (i % 4 === 0 ? 'registered' : 'attended') : 'registered',
-      registeredAt: new Date(start.getTime() - (5 + Math.random() * 25) * DAY),
+      registeredAt: new Date(start.getTime() - randomInt(5 * DAY, 30 * DAY)),
     }));
     const extra =
       capacity && capacity <= 3
@@ -448,12 +457,12 @@ async function seed() {
   const actions = ['auth.login', 'event.register', 'discussion.reply', 'club.join_request', 'discussion.create', 'profile.update'];
   const activity = [];
   for (let d = 0; d < 14; d += 1) {
-    const n = 4 + Math.floor(Math.random() * 12);
+    const n = randomInt(4, 16);
     for (let k = 0; k < n; k += 1) {
       activity.push({
         user: pickN(everyone, 1)[0]._id,
-        action: actions[Math.floor(Math.random() * actions.length)],
-        createdAt: new Date(Date.now() - d * DAY - Math.random() * DAY * 0.9),
+        action: actions[randomInt(actions.length)],
+        createdAt: new Date(Date.now() - d * DAY - randomInt(Math.floor(DAY * 0.9))),
       });
     }
   }

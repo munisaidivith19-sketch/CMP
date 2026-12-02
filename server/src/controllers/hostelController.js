@@ -17,7 +17,7 @@ const hostellerFilter = (gender) => ({
   stayType: 'hosteler',
   ...(gender ? { gender } : {}),
 });
-const OUTSIDE_PASS = { status: 'active', actualExit: { $ne: null }, dayScholarOuting: { $ne: true } };
+const OUTSIDE_PASS = { status: 'active', actualExit: { $ne: null }, dayScholarOuting: { $ne: true }, endsAtExit: { $ne: true } };
 
 const LIST_FIELDS = 'name title gender rollNo department year section';
 const OUTSIDE_FIELDS = `${LIST_FIELDS} phone parentPhone`;

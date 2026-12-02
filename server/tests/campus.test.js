@@ -171,7 +171,7 @@ test('gate pass: security verifies the code and records OUT then IN; class facul
   assert.ok(notified.body.items.some((n) => n.title === '🔔 Student Returned to Campus'));
 });
 
-test('gate pass: student can cancel while pending; admin/principal can revoke; passes never expire', async () => {
+test('gate pass: student can cancel while pending; nobody can revoke; passes never expire', async () => {
   const body = gateBody();
   const p1 = await ctx.request('POST', '/gate-pass', { token: student.token, body });
   assert.equal((await ctx.request('PATCH', `/gate-pass/${p1.body._id}/cancel`, { token: other.token })).status, 404);
@@ -183,10 +183,11 @@ test('gate pass: student can cancel while pending; admin/principal can revoke; p
   await ctx.request('PATCH', `/gate-pass/${p2.body._id}/hod-review`, { token: hod.token, body: { action: 'forward' } });
   await ctx.request('PATCH', `/gate-pass/${p2.body._id}/principal-review`, { token: principal.token, body: { action: 'approve' } });
   const qr = await ctx.request('GET', `/gate-pass/${p2.body._id}/qr`, { token: student.token });
-  assert.equal((await ctx.request('PATCH', `/gate-pass/${p2.body._id}/revoke`, { token: staff.token, body: {} })).status, 403, 'only admin/principal can revoke');
-  const rv = await ctx.request('PATCH', `/gate-pass/${p2.body._id}/revoke`, { token: principal.token, body: { reason: 'Campus lockdown' } });
-  assert.equal(rv.body.status, 'revoked');
-  assert.equal((await ctx.request('POST', '/gate-pass/verify', { token: security.token, body: { code: qr.body.code } })).status, 404, 'revoked code is dead');
+  // Revoking was removed: the endpoint is gone and the pass stays usable.
+  assert.equal((await ctx.request('PATCH', `/gate-pass/${p2.body._id}/revoke`, { token: principal.token, body: { reason: 'Campus lockdown' } })).status, 404, 'no revoke endpoint');
+  assert.equal((await ctx.request('POST', '/gate-pass/verify', { token: security.token, body: { code: qr.body.code } })).body.valid, true, 'approved code still works');
+  // Clear p2 so the student may request the next pass.
+  await ctx.models.GatePass.updateOne({ _id: p2.body._id }, { $set: { status: 'completed' }, $unset: { verificationCode: 1 } });
 
   // Gate passes never expire: the sweep changes nothing.
   const p3 = await ctx.request('POST', '/gate-pass', { token: student.token, body });

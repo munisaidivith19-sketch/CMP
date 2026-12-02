@@ -12,6 +12,7 @@ import { digestFor, loadAttachable, materialVersion, parseReference, retrieveFro
 import LocalAIConversation from './LocalAIConversation.js';
 import { LocalAIAnswerCache } from './models.js';
 import { logAudit } from '../src/utils/auditLog.js';
+import { trimEndWhere } from '../src/utils/strings.js';
 // Read-only reuse of the existing, already-authorized retrieval. These modules
 // are not modified; they only ever return materials the user may read.
 import StudyMaterial from '../src/models/StudyMaterial.js';
@@ -48,7 +49,7 @@ export function requestedLanguage(text) {
  */
 export function examMarks(text, ref = parseReference(text)) {
   const t = String(text || '');
-  const m = /\b(\d{1,2})\s*-?\s*(?:marks?|mks?|m)\b/i.exec(t);
+  const m = /\b(\d{1,2})\s*(?:-\s*)?(?:marks?|mks?|m)\b/i.exec(t);
   if (m && Number(m[1]) >= 1 && Number(m[1]) <= 20) return Number(m[1]);
   if (/\b(?:long|big|essay|descriptive)[\s-]*(?:type\s*)?(?:answer|question)s?\b|\bessay\b/i.test(t)) return 13;
   if (/\bshort[\s-]*(?:answer|note)s?\b/i.test(t)) return 2;
@@ -57,7 +58,7 @@ export function examMarks(text, ref = parseReference(text)) {
 }
 
 // "continue" after an answer that reached the length limit.
-const CONTINUE = /^\s*(?:please\s+|pls\s+|ok\s+)?(?:continue|go on|keep going|carry on|cont|continue (?:the |your )?(?:answer|rest)|(?:give|show|write) (?:me )?the rest|rest of (?:the )?answer)\s*(?:please|pls)?\s*[.!]*\s*$/i;
+const CONTINUE = /^\s*(?:please\s+|pls\s+|ok\s+)?(?:continue|go on|keep going|carry on|cont|continue (?:the |your )?(?:answer|rest)|(?:give|show|write) (?:me )?the rest|rest of (?:the )?answer)\s*(?:(?:please|pls)\s*)?(?:[.!]+\s*)?$/i;
 export const isContinue = (text) => CONTINUE.test(String(text || ''));
 
 /** Output tokens for an exam answer of this many marks. */
@@ -72,13 +73,13 @@ function examTokens(marks) {
  */
 export const CONTINUE_NOTE = '\n\n*(This answer reached its length limit. Type **continue** to get the rest.)*';
 export function endCleanly(text) {
-  const t = String(text || '').replace(/\s+$/, '');
+  const t = String(text || '').trimEnd();
   const line = t.lastIndexOf('\n');
   const sentence = Math.max(...['. ', '! ', '? ', '.\n', '!\n', '?\n'].map((p) => t.lastIndexOf(p)));
   // Keep a complete last line if it ends a sentence; otherwise the last full stop or line break.
   if (/[.!?:)|*`]$/.test(t)) return t;
   const cut = Math.max(line, sentence >= 0 ? sentence + 1 : -1);
-  return cut > t.length * 0.5 ? t.slice(0, cut).replace(/\s+$/, '') : t;
+  return cut > t.length * 0.5 ? t.slice(0, cut).trimEnd() : t;
 }
 
 const httpError = (status, message, code) => Object.assign(new Error(message), { status, code, expose: true });
@@ -398,7 +399,7 @@ async function answer({ user, conversationId, text, mode, materialId, onDelta, o
 
     // 6) Output scrub + only sources that were actually given to the model.
     let content = scrubOutput(full);
-    if (content.replace(/[\s"'.]+$/g, '').replace(/^["'\s]+/, '') === REFUSAL_LINE.replace(/\.$/, '')) {
+    if (trimEndWhere(content, (c) => /[\s"'.]/.test(c)).replace(/^["'\s]+/, '') === REFUSAL_LINE.replace(/\.$/, '')) {
       // The model itself judged it out of scope: a refusal (free, not cached).
       await credits.settle(user, reservation, 'refused');
       return result(await saveTurn(user, convo, text, { content: REFUSAL_LINE, refused: true, cost: 0 }, { mode, material }));

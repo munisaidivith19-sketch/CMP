@@ -2,6 +2,7 @@
  * Integration-test harness: a real Express + Socket.io server on a random port,
  * backed by a throw-away MongoDB database (never the development database).
  */
+import { randomBytes } from 'node:crypto';
 import http from 'node:http';
 import { io as ioClient } from 'socket.io-client';
 
@@ -60,7 +61,7 @@ export async function startServer() {
     },
 
     async createUser(overrides = {}) {
-      const n = Math.random().toString(36).slice(2, 8);
+      const n = randomBytes(4).toString('hex');
       // Students get a complete, consistent class placement unless a test says otherwise.
       const placement = {};
       if (['student', 'club_admin'].includes(overrides.role || 'student')) {

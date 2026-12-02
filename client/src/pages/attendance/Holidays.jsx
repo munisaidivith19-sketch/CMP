@@ -113,7 +113,7 @@ function HolidayForm({ editing, onDone }) {
     e.preventDefault();
     if (!validate()) return;
     if (form.department === 'ALL') setConfirmCollege(true);
-    else save();
+    else void save();
   };
 
   const departments = opts?.departments || [];

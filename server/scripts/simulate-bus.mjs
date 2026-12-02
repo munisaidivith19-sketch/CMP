@@ -18,6 +18,7 @@
 import mongoose from 'mongoose';
 import crypto from 'node:crypto';
 import 'dotenv/config';
+import { oneLine } from '../src/utils/strings.js';
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to send synthetic GPS data in production.');
@@ -61,7 +62,7 @@ async function send(p, heading) {
   const ts = String(Date.now());
   const sig = `sha256=${crypto.createHmac('sha256', secret).update(`${ts}.${body}`).digest('hex')}`;
   const res = await fetch(`${api}/api/transport/tracker/locations`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-tracker-timestamp': ts, 'x-tracker-signature': sig }, body });
-  console.log(`[SYNTHETIC] ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)} → ${res.status} ${await res.text()}`);
+  console.log(`[SYNTHETIC] ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)} → ${res.status} ${oneLine(await res.text(), 200)}`);
 }
 
 console.log(`[SYNTHETIC] Driving "${routeName}" as ${device} at ${speed} m/s, one fix every ${every} s. Ctrl+C to stop.`);

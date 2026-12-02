@@ -1,6 +1,7 @@
 import os from 'node:os';
 import { env } from '../config/env.js';
 import { SUPER_ADMIN_ROLE } from '../constants.js';
+import { oneLine } from '../utils/strings.js';
 
 /**
  * Email alerts for the IT support account and other protected operations,
@@ -114,7 +115,7 @@ export function securityAlert(source, name, e) {
     const entry = { events: [], timer: null };
     entry.timer = setTimeout(() => {
       groups.delete(rule.group);
-      if (entry.events.length) send({ ...rule, title: `${rule.title} — ${entry.events.length} more in the last ${GROUP_WINDOW_MS / 60000} minutes` }, entry.events);
+      if (entry.events.length) void send({ ...rule, title: `${rule.title} — ${entry.events.length} more in the last ${GROUP_WINDOW_MS / 60000} minutes` }, entry.events);
     }, GROUP_WINDOW_MS);
     entry.timer.unref?.();
     groups.set(rule.group, entry);
@@ -154,7 +155,7 @@ async function send(rule, events) {
   } catch (err) {
     stats.failed += 1;
     stats.lastError = { at: new Date(), message: String(err.message).slice(0, 200) };
-    console.error(`[security-alert] send failed for "${rule.title}":`, err.message);
+    console.error(`[security-alert] send failed for "${oneLine(rule.title, 120)}":`, oneLine(err?.message, 200));
     return false;
   }
 }

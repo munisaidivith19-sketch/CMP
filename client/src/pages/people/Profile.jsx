@@ -270,7 +270,7 @@ export default function Profile() {
                   accept="image/jpeg,image/png,image/webp"
                   className="hidden"
                   onChange={(e) => {
-                    onAvatar(e.target.files?.[0]);
+                    void onAvatar(e.target.files?.[0]);
                     e.target.value = '';
                   }}
                 />

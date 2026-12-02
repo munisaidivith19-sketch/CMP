@@ -107,7 +107,7 @@ export default function AlumniImportTab() {
         setDownloadLinksCsv(res.downloadLinksCsv);
       }
       setStep(3);
-      refetchInvites();
+      void refetchInvites();
     } catch (err) {
       toast.error(err?.data?.message || 'Failed to commit import');
     }
@@ -118,8 +118,10 @@ export default function AlumniImportTab() {
       const res = await resendInvite(id).unwrap();
       toast.success('Invitation token rotated and resent!');
       if (res.claimUrl) {
-        navigator.clipboard.writeText(res.claimUrl);
-        toast('Claim link copied to clipboard', { icon: '📋' });
+        navigator.clipboard.writeText(res.claimUrl).then(
+          () => toast('Claim link copied to clipboard', { icon: '📋' }),
+          () => toast.error("Invitation resent, but the claim link couldn't be copied")
+        );
       }
     } catch (err) {
       toast.error(err?.data?.message || 'Failed to resend invite');
@@ -131,7 +133,7 @@ export default function AlumniImportTab() {
     try {
       await revokeInvite(id).unwrap();
       toast.success('Invitation revoked');
-      refetchInvites();
+      void refetchInvites();
     } catch (err) {
       toast.error(err?.data?.message || 'Failed to revoke invite');
     }
@@ -139,8 +141,10 @@ export default function AlumniImportTab() {
 
   const copyClaimLink = (token) => {
     const link = `${window.location.origin}/alumni/claim?token=${token}`;
-    navigator.clipboard.writeText(link);
-    toast.success('Claim URL copied to clipboard!');
+    navigator.clipboard.writeText(link).then(
+      () => toast.success('Claim URL copied to clipboard!'),
+      () => toast.error("Couldn't copy the claim URL")
+    );
   };
 
   return (

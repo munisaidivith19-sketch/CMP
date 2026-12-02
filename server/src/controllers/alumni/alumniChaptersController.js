@@ -9,6 +9,7 @@ import { logActivity } from '../../utils/activity.js';
 import { notifyUsers } from '../../utils/notify.js';
 import { emitTo } from '../../config/socket.js';
 import { sameId } from '../../utils/permissions.js';
+import { trimChar } from '../../utils/strings.js';
 
 // No contact fields: a chapter feed or member list never hands out email
 // addresses (an alumnus's email follows their privacy settings elsewhere).
@@ -35,12 +36,14 @@ async function assertCanParticipate(chapterId, user) {
 }
 
 function slugify(text) {
-  return text
-    .toString()
-    .toLowerCase()
-    .trim()
-    .replace(/[\s\W-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+  return trimChar(
+    text
+      .toString()
+      .toLowerCase()
+      .trim()
+      .replace(/[\s\W-]+/g, '-'),
+    '-'
+  );
 }
 
 // ── GET /api/alumni/chapters ───────────────────────────────────────

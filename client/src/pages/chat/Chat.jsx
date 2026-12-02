@@ -40,6 +40,7 @@ import { errMsg, fmtTime, timeAgo, displayName } from '../../utils/format';
 import HodGroupModal from './HodGroupModal';
 import GroupInfoModal from './GroupInfoModal';
 import { useDebounced } from '../../utils/useDebounced';
+import { focusOnMount } from '../../utils/focus';
 import { ensureDevice, sendSecure, useDecrypted } from '../../services/e2e';
 
 const convIdOf = (c) => c._id;
@@ -128,7 +129,7 @@ function NewChatModal({ open, onClose, me, onHodGroup }) {
       ).unwrap();
       onClose();
       if (group) toast.success('Group created');
-      navigate(`/chat/${conv._id}`);
+      void navigate(`/chat/${conv._id}`);
     } catch (e) {
       toast.error(errMsg(e, 'Could not start the conversation'));
     }
@@ -184,7 +185,7 @@ function NewChatModal({ open, onClose, me, onHodGroup }) {
           ))}
         </div>
       )}
-      <Input icon={Search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people by name, department or skill" autoFocus />
+      <Input icon={Search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people by name, department or skill" ref={focusOnMount} />
       <div className="mt-3 max-h-[46vh] space-y-1 overflow-y-auto">
         {isFetching && !people.length && <Skeleton className="h-14" />}
         {!isFetching && !people.length && <p className="py-8 text-center text-sm muted">No people match “{q}”.</p>}
@@ -547,7 +548,7 @@ function Thread({ id, me, presence, typingUsers }) {
       {d.group && <GroupInfoModal open={infoOpen} onClose={() => setInfoOpen(false)} conv={conv} me={me} />}
       {searchOpen && (
         <div className="border-b border-white/60 p-3 dark:border-white/10">
-          <Input icon={Search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search in this conversation" autoFocus />
+          <Input icon={Search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search in this conversation" ref={focusOnMount} />
           {q && <p className="mt-1.5 text-xs muted">{shown.length} match{shown.length === 1 ? '' : 'es'} in loaded messages</p>}
         </div>
       )}
@@ -639,7 +640,7 @@ function Thread({ id, me, presence, typingUsers }) {
             value={text}
             onChange={(e) => onType(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) submit(e);
+              if (e.key === 'Enter' && !e.shiftKey) void submit(e);
             }}
             rows={1}
             maxLength={5000}

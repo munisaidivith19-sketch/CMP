@@ -50,6 +50,8 @@ export default function RestrictionPopupModal({
       {/* Backdrop with red ambient glow */}
       <div
         className="absolute inset-0 bg-[#16060c]/60 backdrop-blur-md animate-fade-up"
+        role="presentation"
+        aria-hidden="true"
         onClick={onClose}
       />
 

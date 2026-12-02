@@ -56,11 +56,16 @@ export async function permissionState(nav) {
   }
 }
 
+/** Why a position could not be read: an Error that carries `kind` for the callers. */
+function fixError(kind) {
+  return Object.assign(new Error(`location ${kind}`), { kind });
+}
+
 /**
  * Listen for fresh high-accuracy positions for up to `sampleMs`, keeping the
  * most precise one that is still recent — never a cached position. Stops
- * listening before it settles. Resolves the position; rejects with
- * { kind } — 'denied' | 'unavailable' | 'timeout' | 'stale' | 'aborted'.
+ * listening before it settles. Resolves the position; rejects with an Error
+ * whose `kind` is 'denied' | 'unavailable' | 'timeout' | 'stale' | 'aborted'.
  */
 export function readFreshFix(geo, { signal, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout, sampleMs = SAMPLE_MS, goodEnoughM = GOOD_ENOUGH_M } = {}) {
   return new Promise((resolve, reject) => {
@@ -76,9 +81,9 @@ export function readFreshFix(geo, { signal, now = () => Date.now(), setTimer = s
       if (watchId !== null) geo.clearWatch(watchId);
       clearTimer(timer);
       signal?.removeEventListener?.('abort', onAbort);
-      if (kind === 'aborted') return reject({ kind });
+      if (kind === 'aborted') return reject(fixError(kind));
       if (best && recent(best)) return resolve(best);
-      reject({ kind: kind || (sawOld || best ? 'stale' : 'timeout') });
+      reject(fixError(kind || (sawOld || best ? 'stale' : 'timeout')));
     };
     function onAbort() {
       finish('aborted');

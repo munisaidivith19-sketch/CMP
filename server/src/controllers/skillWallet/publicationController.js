@@ -120,7 +120,7 @@ export const setPublication = asyncHandler(async (req, res) => {
       action = from === 'public' ? 'republished' : 'public_published';
     } else {
       action = 'public_requested';
-      notifySkillWallet(others, {
+      void notifySkillWallet(others, {
         title: 'Confirm public publication',
         message: 'Your team project owner wants to publish it publicly. Your confirmation is needed.',
         link: LINK(project),
@@ -130,8 +130,8 @@ export const setPublication = asyncHandler(async (req, res) => {
 
   await saveOrConflict(project);
   if (cleanup) await cleanup();
-  logPublication(project, req.user, action, { from, to: project.visibility });
-  audit(req, project, 'success', { action, from, to: project.visibility });
+  void logPublication(project, req.user, action, { from, to: project.visibility });
+  void audit(req, project, 'success', { action, from, to: project.visibility });
   res.json(await publicationView(project));
 });
 
@@ -162,11 +162,11 @@ export const setConsent = asyncHandler(async (req, res) => {
     }
     await saveOrConflict(project);
     if (cleanup) await cleanup();
-    logPublication(project, req.user, 'public_consent', { from, to: project.visibility });
+    void logPublication(project, req.user, 'public_consent', { from, to: project.visibility });
     if (complete) {
-      logPublication(project, req.user, from === 'public' ? 'republished' : 'public_published', { from, to: 'public' });
-      audit(req, project, 'success', { action: 'public_published', from, to: 'public' });
-      notifySkillWallet(members, { title: 'Project published publicly', message: 'Every team member confirmed — your project is now public.', link: LINK(project) }, { exclude: req.user._id });
+      void logPublication(project, req.user, from === 'public' ? 'republished' : 'public_published', { from, to: 'public' });
+      void audit(req, project, 'success', { action: 'public_published', from, to: 'public' });
+      void notifySkillWallet(members, { title: 'Project published publicly', message: 'Every team member confirmed — your project is now public.', link: LINK(project) }, { exclude: req.user._id });
     }
     return res.json(await publicationView(project));
   }
@@ -185,10 +185,10 @@ export const setConsent = asyncHandler(async (req, res) => {
   }
   if (!changed) return res.json(await publicationView(project));
   await saveOrConflict(project);
-  logPublication(project, req.user, 'public_consent_withdrawn', { from, to: project.visibility });
+  void logPublication(project, req.user, 'public_consent_withdrawn', { from, to: project.visibility });
   if (from === 'public') {
-    audit(req, project, 'success', { action: 'public_consent_withdrawn', from, to: project.visibility });
-    notifySkillWallet([project.owner], { title: 'Public publication withdrawn', message: 'A team member withdrew consent; the project is now college-only.', link: LINK(project) }, { exclude: req.user._id });
+    void audit(req, project, 'success', { action: 'public_consent_withdrawn', from, to: project.visibility });
+    void notifySkillWallet([project.owner], { title: 'Public publication withdrawn', message: 'A team member withdrew consent; the project is now college-only.', link: LINK(project) }, { exclude: req.user._id });
   }
   res.json(await publicationView(project));
 });

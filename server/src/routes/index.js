@@ -2060,6 +2060,8 @@ router.get(
   gatePass.gateDashboard
 );
 router.get('/gate-pass/dashboard/security', authorize(...GATE_SECURITY), gatePass.securityDashboard);
+// Students left out of a recent mass outpass, with the reason (each role sees its own scope).
+router.get('/gate-pass/mass-outpass/not-issued', authorize(...STUDENT_ROLES, 'faculty', 'hod', 'principal', 'admin', SUPER_ADMIN_ROLE), gatePass.listMassOutpassNotIssued);
 // Who each Security home card counts (Students in / out / Left today), with the leave period.
 router.get(
   '/gate-pass/dashboard/security/students',
@@ -2233,14 +2235,6 @@ router.patch(
   body('reason').isString().withMessage('Give a reason').bail().trim().isLength({ min: 3, max: 300 }).withMessage('Reason must be 3–300 characters'),
   validate,
   gatePass.adminReturnOverride
-);
-router.patch(
-  '/gate-pass/:id/revoke',
-  idParam('id'),
-  authorize('admin', 'principal'),
-  body('reason').optional().trim().isLength({ max: 300 }),
-  validate,
-  gatePass.revokeGatePass
 );
 
 // ── Development OTP portal — stand-in for the college SMS vendor ───

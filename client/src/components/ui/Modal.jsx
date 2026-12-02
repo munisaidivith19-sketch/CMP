@@ -21,7 +21,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size =
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true">
-      <div className="absolute inset-0 bg-[#1b1d3a]/30 backdrop-blur-md animate-fade-up" onClick={onClose} />
+      <div className="absolute inset-0 bg-[#1b1d3a]/30 backdrop-blur-md animate-fade-up" role="presentation" aria-hidden="true" onClick={onClose} />
       <div
         className={cn(
           'glass-strong relative flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-[32px] animate-scale-in sm:rounded-[32px]',

@@ -68,6 +68,9 @@ export function createRepeatGate(onScan, { windowMs = 3000, now = () => Date.now
 
 /** A fresh scan id for POST /gate-scanner/scans (the server processes each id once). */
 export function newScanId() {
-  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
-  return `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  const c = globalThis.crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  // randomUUID needs a secure context; getRandomValues does not.
+  const bytes = c.getRandomValues(new Uint8Array(8));
+  return `s-${Date.now().toString(36)}-${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }

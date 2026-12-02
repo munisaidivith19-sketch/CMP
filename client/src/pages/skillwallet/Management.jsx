@@ -29,6 +29,7 @@ import { DEPARTMENTS } from '../../utils/constants';
 import { displayName, errMsg, fmtDateTime, titleCase } from '../../utils/format';
 import { SectionNote, StatusBadge } from './components';
 import { useDebounced } from '../../utils/useDebounced';
+import { trimChar } from '../../utils/strings';
 
 function StaffPicker({ onPick, exclude = [] }) {
   const [q, setQ] = useState('');
@@ -292,7 +293,7 @@ function Designations() {
   );
 }
 
-const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+const slug = (s) => trimChar(String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_'), '_').slice(0, 40);
 
 function OptionsEditor({ title, items, onSave, saving }) {
   const [list, setList] = useState(items);

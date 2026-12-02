@@ -2316,7 +2316,7 @@ export default function StaffAttendance() {
             {/* Dropdown Menu */}
             {moreOpen && (
               <>
-                <div className="fixed inset-0 z-30" onClick={() => setMoreOpen(false)} />
+                <div className="fixed inset-0 z-30" role="presentation" aria-hidden="true" onClick={() => setMoreOpen(false)} />
                 <div className="glass-strong absolute left-0 top-full mt-2 z-40 w-56 rounded-2xl border border-slate-200/80 bg-white/95 dark:border-white/15 dark:bg-[#131427]/95 p-1.5 shadow-2xl backdrop-blur-xl animate-fade-in">
                   {secondaryTabs.map((t) => {
                     const isCorrections = t.value === 'corrections';

@@ -35,7 +35,8 @@ echo "Pinning Ollama to NUMA node $NUMA_NODE: $CPU_COUNT CPUs, $THREADS threads,
 
 echo "==> 1/5 Installing Ollama (official installer)"
 if ! command -v ollama >/dev/null 2>&1; then
-  curl -fsSL https://ollama.com/install.sh | sh
+  # HTTPS only, also on redirects.
+  curl --proto '=https' --tlsv1.2 -fsSL https://ollama.com/install.sh | sh
 else
   echo "    Ollama already installed: $(ollama --version)"
 fi

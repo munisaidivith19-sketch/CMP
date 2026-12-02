@@ -340,7 +340,7 @@ export default function ClubDetail() {
           {club.upcomingEvents.length ? (
             <div className="grid gap-3 sm:grid-cols-2">
               {club.upcomingEvents.map((e) => (
-                <Link key={e._id} to={`/events/${e._id}`} className="rounded-3xl bg-white/50 p-4 transition-all hover:-translate-y-0.5 hover:bg-white/80 dark:bg-white/[0.03]">
+                <Link key={e._id} to={`/events/${e._id}`} className="rounded-3xl bg-white/50 p-4 transition-all hover:bg-white/80 dark:bg-white/[0.03]">
                   <CategoryBadge category={e.category} />
                   <p className="mt-2 font-bold">{e.title}</p>
                   <p className="text-xs muted">

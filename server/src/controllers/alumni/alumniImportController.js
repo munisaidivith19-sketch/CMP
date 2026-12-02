@@ -145,7 +145,7 @@ export const previewImport = asyncHandler(async (req, res) => {
       name,
       email,
       department,
-      gradYear: isNaN(gradYear) ? undefined : gradYear,
+      gradYear: Number.isNaN(gradYear) ? undefined : gradYear,
       company,
       designation,
       location,

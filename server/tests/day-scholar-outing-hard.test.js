@@ -322,9 +322,9 @@ test('H17 gate passes never expire: an approved but unused Outing still works af
 });
 
 // 18
-test('H18 revoked or cancelled Outing: code is dead, and a new Outing can then be requested', async () => {
+test('H18 revoked (old data) or cancelled Outing: code is dead, and a new Outing can then be requested', async () => {
   const { s, id, code } = await approvedOuting();
-  assert.equal((await ctx.request('PATCH', `/gate-pass/${id}/revoke`, { token: staff.admin.token, body: { reason: 'Test revoke' } })).status, 200);
+  await ctx.models.GatePass.updateOne({ _id: id }, { $set: { status: 'revoked', revokedAt: new Date() }, $unset: { verificationCode: 1 } });
   assert.notEqual((await outAt(id, code)).status, 200);
   assert.equal((await outing(s, valid())).status, 201, 'a revoked pass does not block a new one');
 

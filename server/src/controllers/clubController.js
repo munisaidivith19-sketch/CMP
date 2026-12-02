@@ -118,7 +118,7 @@ export const createClub = asyncHandler(async (req, res) => {
   logActivity(req, isAdmin ? 'club.create' : 'club.request', { entityType: 'club', entityId: club._id, summary: club.name });
 
   if (!isAdmin) {
-    notifyRoles(['admin'], {
+    void notifyRoles(['admin'], {
       type: 'club',
       title: 'New club awaiting approval',
       message: `${req.user.name} requested “${club.name}”`,
@@ -162,7 +162,7 @@ export const reviewClub = asyncHandler(async (req, res) => {
   if (status === 'approved' && club.createdBy) {
     await User.updateOne({ _id: club.createdBy, role: 'student' }, { role: 'club_admin' });
   }
-  notifyUsers([club.createdBy], {
+  void notifyUsers([club.createdBy], {
     type: 'club',
     title: status === 'approved' ? `“${club.name}” was approved 🎉` : `“${club.name}” was not approved`,
     message: note || (status === 'approved' ? 'Your club is now live.' : 'Contact the administrator for details.'),
@@ -181,7 +181,7 @@ export const requestJoin = asyncHandler(async (req, res) => {
   club.pendingRequests.push({ user: req.user._id, message: req.body.message });
   await club.save();
 
-  notifyUsers(club.admins, {
+  void notifyUsers(club.admins, {
     type: 'club',
     title: `New join request for ${club.name}`,
     message: `${req.user.name} wants to join`,
@@ -234,7 +234,7 @@ export const handleRequest = asyncHandler(async (req, res) => {
   }
   await club.save();
 
-  notifyUsers([userId], {
+  void notifyUsers([userId], {
     type: 'club',
     title: action === 'approve' ? `Welcome to ${club.name}! 🎉` : `Your request to join ${club.name} was declined`,
     link: `/clubs/${club.slug}`,
@@ -271,7 +271,7 @@ export const setMemberRole = asyncHandler(async (req, res) => {
     club.admins.pull(userId);
   }
   await club.save();
-  notifyUsers([userId], {
+  void notifyUsers([userId], {
     type: 'club',
     title: req.body.makeAdmin ? `You are now an admin of ${club.name}` : `Your admin role in ${club.name} was removed`,
     link: `/clubs/${club.slug}`,

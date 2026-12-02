@@ -199,7 +199,7 @@ export default function AlumniDashboard() {
             <div className="mt-5 flex flex-wrap gap-2.5">
               <Button
                 variant="plain"
-                className="bg-white text-primary-600 shadow-lg hover:bg-white/90 hover:-translate-y-0.5 font-bold"
+                className="bg-white text-primary-600 shadow-lg hover:bg-white/90 font-bold"
                 onClick={() => setSlotModalOpen(true)}
               >
                 <Plus className="mr-1 h-4 w-4" /> Publish Open Slot

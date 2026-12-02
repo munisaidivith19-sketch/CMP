@@ -35,7 +35,6 @@ import {
   useHodReviewGatePassMutation,
   usePrincipalReviewGatePassMutation,
   useRecordGateOutMutation,
-  useRevokeGatePassMutation,
   useUploadFileMutation,
   useVerifyGatePassMutation,
 } from '../../services/api';
@@ -56,7 +55,9 @@ import { AUTHORITY_LABELS, EmergencyApprovedCode, EmergencyBadge, EmergencyDetai
 import GatePassListModal from './GatePassListModal';
 import { outsideDrilldownEnabled } from './outsideGroups';
 import MassOutpassModal from './MassOutpassModal';
+import MassOutpassNotIssued from './MassOutpassNotIssued';
 import { BindButton, BindPanel } from './BindGroups';
+import { focusOnMount } from '../../utils/focus';
 
 const OPEN = ['pending_faculty', 'parent_verified', 'pending_hod', 'pending_principal', 'pending_authority', 'approved', 'active'];
 const PENDING = ['pending_faculty', 'parent_verified', 'pending_hod', 'pending_principal', 'pending_authority'];
@@ -109,9 +110,9 @@ export function PassTimeline({ pass }) {
   const steps = [
     { label: 'Requested', at: pass.createdAt, done: true },
     ...approvalSteps,
-    // An Outing has no return step: leaving campus completes it.
-    ...(isOuting(pass)
-      ? [{ label: 'Left campus · outing complete', at: pass.actualExit, done: Boolean(pass.actualExit) }]
+    // An Outing (or a day scholar's emergency pass) has no return step: leaving campus completes it.
+    ...(isOuting(pass) || pass.endsAtExit
+      ? [{ label: isOuting(pass) ? 'Left campus · outing complete' : 'Left campus · pass complete', at: pass.actualExit, done: Boolean(pass.actualExit) }]
       : [
           { label: 'Left campus', at: pass.actualExit, done: Boolean(pass.actualExit) },
           ...(pass.actualExit && pass.returnOverride?.at && !pass.returnLocationVerifiedAt
@@ -123,7 +124,7 @@ export function PassTimeline({ pass }) {
         ]),
   ];
   if (['cancelled', 'revoked', 'expired'].includes(pass.status)) {
-    steps.push({ label: titleCase(pass.status), at: pass.cancelledAt || pass.revokedAt || pass.verificationExpiry, done: true, bad: true });
+    steps.push({ label: titleCase(pass.status), at: pass.cancelledAt || pass.revokedAt || pass.exitDeadline || pass.verificationExpiry, done: true, bad: true });
   }
   return (
     <ol className="space-y-3">
@@ -188,7 +189,13 @@ function IssuedQr({ pass }) {
         <img src={data.qr} alt="Gate pass code" className="h-52 w-52" />
       </div>
       <p className="mt-3 font-mono text-4xl font-extrabold tracking-[0.3em]">{data.code}</p>
-      <p className="mt-1 text-xs muted">Tell this code to security at the gate · valid until you use it</p>
+      {data.exitDeadline ? (
+        <p className="mt-1 text-xs muted">
+          Tell this code to security at the gate · leave campus by <span className="font-bold">{fmtMoment(data.exitDeadline)}</span>, or this pass expires
+        </p>
+      ) : (
+        <p className="mt-1 text-xs muted">Tell this code to security at the gate · valid until you use it</p>
+      )}
     </div>
   );
 }
@@ -442,6 +449,7 @@ function StudentGatePass() {
         }
         actions={!current && <Button icon={Plus} onClick={() => setOpen(true)}>{requestLabel}</Button>}
       />
+      <MassOutpassNotIssued student />
       {isLoading ? (
         <Skeleton className="h-72" />
       ) : error ? (
@@ -866,12 +874,9 @@ function HistoryPicker({ date, onChange }) {
 }
 
 function AllPasses() {
-  const me = useSelector(selectUser);
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
-  const [revoke, setRevoke] = useState(null);
   const { data, isLoading, error, refetch } = useGetGatePassesQuery({ status: status || undefined, page });
-  const [doRevoke, { isLoading: revoking }] = useRevokeGatePassMutation();
   return (
     <Card>
       <CardHeader
@@ -903,37 +908,18 @@ function AllPasses() {
                 </Link>
                 <span className="text-xs muted">{fmtClassDay(p.fromDate)}</span>
                 <StatusBadge status={p.status} />
-                {['approved', ...PENDING].includes(p.status) && me.role !== 'super_admin' && (
-                  <Button size="sm" variant="ghost" onClick={() => setRevoke(p)}>
-                    Revoke
-                  </Button>
-                )}
               </li>
             ))}
           </ul>
           <Pagination page={data.pagination.page} pages={data.pagination.pages} onChange={setPage} />
         </>
       )}
-      <ConfirmDialog
-        open={Boolean(revoke)}
-        onClose={() => setRevoke(null)}
-        title="Revoke this gate pass?"
-        text="The student is notified and, if approved, their code stops working."
-        confirmText="Revoke"
-        loading={revoking}
-        onConfirm={async () => {
-          try {
-            await doRevoke({ id: revoke._id }).unwrap();
-            toast.success('Gate pass revoked');
-          } catch (e) {
-            toast.error(errMsg(e));
-          }
-          setRevoke(null);
-        }}
-      />
     </Card>
   );
 }
+
+// Who sees the students left out of a mass outpass (each in their own scope).
+const NOT_ISSUED_ROLES = ['principal', 'hod', 'faculty', 'admin', 'super_admin'];
 
 function StaffGatePass() {
   const me = useSelector(selectUser);
@@ -1014,6 +1000,7 @@ function StaffGatePass() {
           </div>
         }
       />
+      {!inHistory && NOT_ISSUED_ROLES.includes(me.role) && <MassOutpassNotIssued />}
       {inHistory && (
         <p className="flex items-center gap-2 rounded-2xl border border-primary-500/20 bg-primary-500/5 px-4 py-2.5 text-sm">
           <CalendarDays className="h-4 w-4 shrink-0 text-primary-500" />
@@ -1189,7 +1176,7 @@ function SecurityConsole() {
   const onCodeChange = (e) => {
     const next = e.target.value.toUpperCase();
     setCode(next);
-    if (isCompleteGateCode(next)) check(null, next);
+    if (isCompleteGateCode(next)) void check(null, next);
     else if (result) setResult(null); // never leave the previous student on screen
   };
 
@@ -1200,7 +1187,7 @@ function SecurityConsole() {
       toast.success(msg);
       setResult({ ...result, pass: { ...result.pass, ...pass }, nextAction: null, done: true });
       setCode('');
-      refetch();
+      void refetch();
     } catch (err) {
       toast.error(errMsg(err));
     }
@@ -1239,7 +1226,7 @@ function SecurityConsole() {
               onChange={onCodeChange}
               placeholder="A4G5"
               aria-label="Verification code"
-              autoFocus
+              ref={focusOnMount}
               autoComplete="off"
               className="input flex-1 font-mono text-2xl tracking-[0.3em]"
               maxLength={4}
@@ -1309,7 +1296,7 @@ function SecurityConsole() {
         open={fastOpen}
         onClose={() => {
           setFastOpen(false);
-          refetch();
+          void refetch();
         }}
       />
       <QrScannerModal
@@ -1319,7 +1306,7 @@ function SecurityConsole() {
           setScanOpen(false);
           const problem = scanProblem(value, 'exit');
           if (problem) setResult({ valid: false, problems: [problem] });
-          else check(null, value);
+          else void check(null, value);
         }}
       />
     </div>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { AlertOctagon, CalendarDays, Menu, Moon, Search, Sun, X } from 'lucide-react';
@@ -42,6 +42,11 @@ export default function Topbar() {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [sosOpen, setSosOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchInput = useRef(null);
+  // Opening search on a phone puts the cursor in the box.
+  useEffect(() => {
+    if (searchOpen) searchInput.current?.focus();
+  }, [searchOpen]);
   // The COE and the Office have no search or campus calendar (the server refuses both).
   const isCoe = user?.role === COE || user?.role === 'office' || user?.role === 'transport';
 
@@ -49,7 +54,7 @@ export default function Topbar() {
     e.preventDefault();
     if (q.trim().length >= 2) {
       setSearchOpen(false);
-      navigate(`/search?q=${encodeURIComponent(q.trim())}`);
+      void navigate(`/search?q=${encodeURIComponent(q.trim())}`);
     }
   };
 
@@ -90,7 +95,7 @@ export default function Topbar() {
             placeholder="Search clubs, events, people…"
             className="input rounded-full py-3 pl-12 text-[15px]"
             aria-label="Search"
-            autoFocus={searchOpen}
+            ref={searchInput}
           />
         </div>
         {searchOpen && (

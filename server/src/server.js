@@ -3,7 +3,7 @@ import { env } from './config/env.js';
 import { connectDB } from './config/db.js';
 import { initSocket } from './config/socket.js';
 import { createApp } from './app.js';
-import { expireGatePasses } from './controllers/gatePassController.js';
+import { completeDayScholarEmergencyPasses, expireGatePasses } from './controllers/gatePassController.js';
 import { startGatePassCodeQueue } from './services/gatePassCodeQueue.js';
 import { startKeepAlive } from './utils/keepAlive.js';
 import { syncSubjects } from './utils/syncSubjects.js';
@@ -46,6 +46,11 @@ async function start() {
   const app = createApp();
   const server = http.createServer(app);
   initSocket(server);
+
+  // Day scholars' emergency passes now complete at the exit: finish any left "outside" from before.
+  await completeDayScholarEmergencyPasses()
+    .then((n) => n && console.log(`[gate-pass] completed ${n} day scholar emergency pass(es) left outside`))
+    .catch((err) => console.error('[gate-pass] day scholar emergency clean-up failed:', err.message));
 
   // Close gate passes whose validity window has passed (also runs lazily on verify).
   registerJob('gate_pass.expiry_sweep', { intervalMs: 5 * 60 * 1000, description: 'Close expired gate passes' });
@@ -103,7 +108,7 @@ async function start() {
   // then removed for good. Checked every 10 minutes and once at start-up.
   registerJob('users.purge_deleted', { intervalMs: 10 * 60 * 1000, description: 'Remove deleted accounts whose 15-day restore window has ended' });
   const purgeUsers = () => runJob('users.purge_deleted', purgeDeletedUsers, { logTag: '[users] purge' });
-  purgeUsers();
+  void purgeUsers();
   setInterval(purgeUsers, 10 * 60 * 1000).unref();
 
   server.listen(env.port, () => {
@@ -120,4 +125,9 @@ async function start() {
   process.on('SIGTERM', () => shutdown('SIGTERM'));
 }
 
-start();
+// A failed start-up (e.g. the Terms versions could not be published) must stop
+// the process with a clear message, not as an unhandled rejection.
+start().catch((err) => {
+  console.error('[api] start-up failed:', err);
+  process.exit(1);
+});

@@ -123,7 +123,7 @@ async function issueSession(req, res, user, existingSession) {
 
     const meta = clientMeta(req);
     session = await Session.create({ user: user._id, jti, expiresAt: refreshExpiry(), idleTimeoutMs: idleTimeoutFor(meta.client, user.role), ...meta });
-    logSecurity(req, 'SESSION_CREATED', { actor: user, target: user, entityType: 'session', entityId: session._id });
+    void logSecurity(req, 'SESSION_CREATED', { actor: user, target: user, entityType: 'session', entityId: session._id });
   }
 
   const refreshToken = signRefreshToken(user, session._id, jti);
@@ -184,7 +184,7 @@ export const register = asyncHandler(async (req, res) => {
   const user = await User.create({ ...data, role: 'student' });
   req.user = user;
   logActivity(req, 'auth.register', { entityType: 'user', entityId: user._id, summary: user.name });
-  recordLogin(req, user, true);
+  void recordLogin(req, user, true);
   res.status(201).json(await issueSession(req, res, user));
 });
 
@@ -240,7 +240,7 @@ export const login = asyncHandler(async (req, res) => {
   if (captchaMode && (await captchaRequiredFor({ userId: user?._id, email: normalizedEmail, ip: req.ip }))) {
     const check = await verifyTurnstile(req.body.captchaToken, req.ip);
     if (!check.ok) {
-      logSecurity(req, 'LOGIN_FAILED', { actor: null, ...(user ? { target: user } : {}), success: false, identifier: normalizedEmail, reason: `captcha_${check.reason}` });
+      void logSecurity(req, 'LOGIN_FAILED', { actor: null, ...(user ? { target: user } : {}), success: false, identifier: normalizedEmail, reason: `captcha_${check.reason}` });
       throw captchaError(check.reason === 'missing_token' ? 'Complete the security check to sign in.' : 'The security check could not be verified. Please try it again.');
     }
   }
@@ -260,7 +260,7 @@ export const login = asyncHandler(async (req, res) => {
 
     await bcrypt.compare(String(password), DUMMY_HASH); // equalize response timing
     await recordIpFailure(req.ip);
-    logSecurity(req, 'LOGIN_FAILED', { actor: null, success: false, identifier: normalizedEmail, reason: 'unknown_account' });
+    void logSecurity(req, 'LOGIN_FAILED', { actor: null, success: false, identifier: normalizedEmail, reason: 'unknown_account' });
     const anonRes = await recordAnonFailure(normalizedEmail, req.ip);
     if (captchaMode) throw await invalidWithCaptcha(null);
 
@@ -296,8 +296,8 @@ export const login = asyncHandler(async (req, res) => {
   // (ACCOUNT_WIDE_LOCK_AFTER failures across networks); a network the owner
   // has recently signed in from is let past it, never past its own lock.
   const lockedOut = (lockUntil) => {
-    recordLogin(req, user, false, 'account_locked');
-    logSecurity(req, 'LOGIN_FAILED', { actor: null, target: user, success: false, identifier: normalizedEmail, reason: 'account_locked' });
+    void recordLogin(req, user, false, 'account_locked');
+    void logSecurity(req, 'LOGIN_FAILED', { actor: null, target: user, success: false, identifier: normalizedEmail, reason: 'account_locked' });
     const retryAfterSeconds = Math.ceil((new Date(lockUntil).getTime() - Date.now()) / 1000);
     const mins = Math.ceil(retryAfterSeconds / 60);
     return new ApiError(423, `Too many failed attempts. Try again in ${mins} minute(s).`, null, {
@@ -321,20 +321,20 @@ export const login = asyncHandler(async (req, res) => {
   const ok = passwordOk && !outsideNetwork;
   if (!ok) {
     await recordIpFailure(req.ip);
-    logSecurity(req, 'LOGIN_FAILED', { actor: null, target: user, success: false, identifier: normalizedEmail, reason: outsideNetwork ? 'outside_allowed_network' : 'invalid_password', details: outsideNetwork ? { credentialsCorrect: passwordOk } : undefined });
+    void logSecurity(req, 'LOGIN_FAILED', { actor: null, target: user, success: false, identifier: normalizedEmail, reason: outsideNetwork ? 'outside_allowed_network' : 'invalid_password', details: outsideNetwork ? { credentialsCorrect: passwordOk } : undefined });
     // Running total across every network (drives the backstop and the admin view).
     user.failedLogins = (user.failedLogins || 0) + 1;
     user.lastFailedLoginAt = new Date();
     if (user.failedLogins >= ACCOUNT_WIDE_LOCK_AFTER && !(user.lockUntil && user.lockUntil > new Date())) {
       user.lockUntil = new Date(Date.now() + ACCOUNT_WIDE_LOCK_MS);
-      logSecurity(req, 'LOGIN_FAILED', { actor: null, target: user, success: false, identifier: normalizedEmail, reason: 'account_wide_lock' });
+      void logSecurity(req, 'LOGIN_FAILED', { actor: null, target: user, success: false, identifier: normalizedEmail, reason: 'account_wide_lock' });
     }
 
     // This network's strikes: 3 fails -> 5m, 6 fails -> 10m, 9 fails -> 30m, 12+ fails -> 60m
     const strikes = await recordAccountFailure(user._id, req.ip);
     if (captchaMode) {
       await user.save({ validateModifiedOnly: true });
-      recordLogin(req, user, false, 'invalid_password');
+      void recordLogin(req, user, false, 'invalid_password');
       throw await invalidWithCaptcha(user._id);
     }
     if (strikes.locked) {
@@ -342,14 +342,14 @@ export const login = asyncHandler(async (req, res) => {
       const lockMins = strikes.mins;
       user.lockoutCount = (user.lockoutCount || 0) + 1;
       await user.save({ validateModifiedOnly: true });
-      recordLogin(req, user, false, 'invalid_password');
+      void recordLogin(req, user, false, 'invalid_password');
       logActivity(req, 'auth.lockout', { user, entityType: 'user', entityId: user._id, summary: `${lockMins}m lockout` });
 
       const device = parseDevice(req.headers['user-agent'], req);
       const retryAfterSeconds = Math.ceil(lockMs / 1000);
 
       // Automated Security Alerts: In-App Notification + Push
-      notifyUsers([user._id], {
+      void notifyUsers([user._id], {
         type: 'system',
         title: 'Security Alert: Account Temporarily Locked',
         message: `Sign-in from ${device} (${req.ip}) was blocked for ${lockMins} minutes after repeated failed attempts. Your usual devices are not affected. If this wasn't you, contact your Class In-Charge or Admin.`,
@@ -357,7 +357,7 @@ export const login = asyncHandler(async (req, res) => {
       });
 
       // Automated Security Alerts: HTML Email
-      sendMail({
+      void sendMail({
         to: user.email,
         subject: 'Security Alert: Account Temporarily Locked - CampusConnect',
         text: `Hi ${user.name},\n\nWe detected ${strikes.count} failed sign-in attempts to your CampusConnect account from one network.\n\n• Device: ${device}\n• IP Address: ${req.ip}\n• Date & Time: ${new Date().toUTCString()}\n\nAs a security precaution, sign-in from that network has been blocked for ${lockMins} minutes. Your other devices and networks are not affected.\n\nIf this was you, you may try again once the timer expires.\n\nIf this was NOT you, someone may be attempting to access your account. Contact your Class In-Charge or Admin to reset your password.\n\nCampusConnect Security Team`,
@@ -383,7 +383,7 @@ export const login = asyncHandler(async (req, res) => {
       });
     } else {
       await user.save({ validateModifiedOnly: true });
-      recordLogin(req, user, false, 'invalid_password');
+      void recordLogin(req, user, false, 'invalid_password');
       throw new ApiError(401, `Invalid email or password. ${strikes.remainingAttempts} attempt(s) remaining before ${strikes.nextLockMinutes}-minute lock.`, null, {
         remainingAttempts: strikes.remainingAttempts,
         nextLockMinutes: strikes.nextLockMinutes,
@@ -392,26 +392,26 @@ export const login = asyncHandler(async (req, res) => {
   }
 
   if (!user.isActive) {
-    recordLogin(req, user, false, 'account_suspended');
-    logSecurity(req, 'LOGIN_FAILED', { actor: null, target: user, success: false, identifier: normalizedEmail, reason: 'account_disabled' });
+    void recordLogin(req, user, false, 'account_suspended');
+    void logSecurity(req, 'LOGIN_FAILED', { actor: null, target: user, success: false, identifier: normalizedEmail, reason: 'account_disabled' });
     throw new ApiError(403, 'This account has been suspended. Contact the administrator.');
   }
 
   // IT support signs in on the web console only: the Android app has no
   // IT support screens, and keeping the role off mobile narrows its exposure.
   if (user.role === SUPER_ADMIN_ROLE && isMobileClient(req)) {
-    logSecurity(req, 'LOGIN_FAILED', { actor: null, target: user, success: false, identifier: normalizedEmail, reason: 'super_admin_web_only' });
+    void logSecurity(req, 'LOGIN_FAILED', { actor: null, target: user, success: false, identifier: normalizedEmail, reason: 'super_admin_web_only' });
     throw new ApiError(403, 'Sign in from the web dashboard.');
   }
   // The Windows Gate Scanner is for the Security role only (role read from the database).
   if (isGateDesktopClient(req) && user.role !== GATE_SCANNER_ROLE) {
-    recordLogin(req, user, false, 'gate_scanner_role');
-    logSecurity(req, 'LOGIN_FAILED', { actor: null, target: user, success: false, identifier: normalizedEmail, reason: 'gate_scanner_role' });
+    void recordLogin(req, user, false, 'gate_scanner_role');
+    void logSecurity(req, 'LOGIN_FAILED', { actor: null, target: user, success: false, identifier: normalizedEmail, reason: 'gate_scanner_role' });
     throw new ApiError(403, GATE_SCANNER_ROLE_MESSAGE, undefined, { code: 'GATE_SCANNER_ROLE_REQUIRED' });
   }
   // Maintenance / lockdown / recovery: correct credentials, but only IT support gets a session.
   if (!(await platformAllows(user))) {
-    logSecurity(req, 'MAINTENANCE_BLOCKED', { actor: null, target: user, success: false, identifier: normalizedEmail, reason: 'login' });
+    void logSecurity(req, 'MAINTENANCE_BLOCKED', { actor: null, target: user, success: false, identifier: normalizedEmail, reason: 'login' });
     throw new ApiError(503, maintenanceBody(await getPlatformState()).message, undefined, { code: 'MAINTENANCE', maintenance: true });
   }
 
@@ -434,12 +434,12 @@ export const login = asyncHandler(async (req, res) => {
 
   req.user = user;
   logActivity(req, 'auth.login', { entityType: 'user', entityId: user._id, summary: device });
-  logSecurity(req, 'LOGIN_SUCCESS', { actor: user, target: user });
+  void logSecurity(req, 'LOGIN_SUCCESS', { actor: user, target: user });
   await recordLogin(req, user, true);
 
   const session = await issueSession(req, res, user);
   if (hasHistory && !seenDevice) {
-    notifyUsers([user._id], {
+    void notifyUsers([user._id], {
       type: 'system',
       title: 'New sign-in to your account',
       message: `${device} · If this wasn't you, change your password and sign out other sessions.`,
@@ -476,14 +476,14 @@ export const refresh = asyncHandler(async (req, res) => {
     // A rotated-out refresh token was replayed: treat the session as stolen.
     await revokeSessions({ _id: session._id }, 'refresh_token_reuse');
     logActivity(req, 'auth.token_reuse', { user: { _id: session.user }, entityType: 'session', entityId: session._id });
-    logSecurity(req, 'SESSION_REVOKED', { actor: null, target: { _id: session.user }, success: false, reason: 'refresh_token_reuse', entityType: 'session', entityId: session._id });
+    void logSecurity(req, 'SESSION_REVOKED', { actor: null, target: { _id: session.user }, success: false, reason: 'refresh_token_reuse', entityType: 'session', entityId: session._id });
     throw fail('Session is no longer valid');
   }
 
   const user = await User.findById(payload.sub).select('+tokenVersion');
   if (!user || !user.isActive || (user.tokenVersion || 0) !== payload.v) {
     await revokeSessions({ _id: session._id }, 'token_version');
-    logSecurity(req, 'REFRESH_FAILED', {
+    void logSecurity(req, 'REFRESH_FAILED', {
       actor: null,
       target: user || { _id: session.user },
       success: false,
@@ -497,7 +497,7 @@ export const refresh = asyncHandler(async (req, res) => {
   // A Gate Scanner session ends for good once its account is no longer Security.
   if (session.client === GATE_DESKTOP_CLIENT && user.role !== GATE_SCANNER_ROLE) {
     await revokeSessions({ _id: session._id }, 'gate_scanner_role');
-    logSecurity(req, 'REFRESH_FAILED', { actor: null, target: user, success: false, reason: 'gate_scanner_role', entityType: 'session', entityId: session._id });
+    void logSecurity(req, 'REFRESH_FAILED', { actor: null, target: user, success: false, reason: 'gate_scanner_role', entityType: 'session', entityId: session._id });
     const err = fail(GATE_SCANNER_ROLE_MESSAGE);
     err.data = { code: 'GATE_SCANNER_ROLE_REQUIRED' };
     throw err;
@@ -506,7 +506,7 @@ export const refresh = asyncHandler(async (req, res) => {
   // An IT support session refreshed from outside CONSOLE_ALLOWED_NETWORKS ends for good.
   if (user.role === SUPER_ADMIN_ROLE && !consoleNetworkAllowed(requestOrigin(req))) {
     await revokeSessions({ _id: session._id }, 'outside_allowed_network');
-    logSecurity(req, 'REFRESH_FAILED', { actor: null, target: user, success: false, reason: 'outside_allowed_network', entityType: 'session', entityId: session._id });
+    void logSecurity(req, 'REFRESH_FAILED', { actor: null, target: user, success: false, reason: 'outside_allowed_network', entityType: 'session', entityId: session._id });
     throw fail('Session is no longer valid');
   }
 
@@ -540,7 +540,7 @@ export const logout = asyncHandler(async (req, res) => {
         await revokeSessions({ _id: sid, user: sub }, idle ? 'idle_timeout_client' : 'logout');
         logActivity(req, idle ? 'auth.idle_logout' : 'auth.logout', { user: { _id: sub }, entityType: 'session', entityId: sid });
         const who = (await User.findById(sub).select('role').lean()) || { _id: sub };
-        logSecurity(req, idle ? 'SESSION_EXPIRED' : 'LOGOUT', { actor: who, target: who, reason: idle ? 'idle_timeout_client' : undefined, entityType: 'session', entityId: sid });
+        void logSecurity(req, idle ? 'SESSION_EXPIRED' : 'LOGOUT', { actor: who, target: who, reason: idle ? 'idle_timeout_client' : undefined, entityType: 'session', entityId: sid });
       }
       if (typeof req.body?.pushToken === 'string') {
         // The device stops receiving this user's pushes once it signs out.
@@ -577,7 +577,7 @@ export const changePassword = asyncHandler(async (req, res) => {
   const { currentPassword, newPassword } = req.body;
   const user = await User.findById(req.user._id).select('+password +tokenVersion');
   if (!(await user.comparePassword(currentPassword))) {
-    logSecurity(req, 'PASSWORD_CHANGED', { target: req.user, success: false, reason: 'wrong_current_password' });
+    void logSecurity(req, 'PASSWORD_CHANGED', { target: req.user, success: false, reason: 'wrong_current_password' });
     throw new ApiError(400, 'Current password is incorrect');
   }
   if (await user.comparePassword(newPassword)) throw new ApiError(422, 'New password must be different from the current one');
@@ -588,11 +588,11 @@ export const changePassword = asyncHandler(async (req, res) => {
 
   // Every other device is signed out; this device gets a rotated session.
   const signedOut = await revokeSessions({ user: user._id, _id: { $ne: req.sessionId } }, 'password_change');
-  logSecurity(req, 'PASSWORD_CHANGED', { target: req.user, details: { otherSessionsSignedOut: signedOut } });
-  if (signedOut) logSecurity(req, 'SESSION_REVOKED', { target: req.user, reason: 'password_change', details: { count: signedOut } });
+  void logSecurity(req, 'PASSWORD_CHANGED', { target: req.user, details: { otherSessionsSignedOut: signedOut } });
+  if (signedOut) void logSecurity(req, 'SESSION_REVOKED', { target: req.user, reason: 'password_change', details: { count: signedOut } });
   const current = req.sessionId ? await Session.findById(req.sessionId) : null;
   logActivity(req, 'auth.password_change', { entityType: 'user', entityId: user._id });
-  notifyUsers([user._id], {
+  void notifyUsers([user._id], {
     type: 'system',
     title: 'Your password was changed',
     message: 'All other sessions were signed out.',
@@ -630,22 +630,22 @@ export const revokeSession = asyncHandler(async (req, res) => {
   const n = await revokeSessions({ _id: req.params.id, user: req.user._id }, 'user_revoked');
   if (!n) throw new ApiError(404, 'Session not found');
   logActivity(req, 'auth.session_revoke', { entityType: 'session', entityId: req.params.id });
-  logSecurity(req, 'SESSION_REVOKED', { target: req.user, reason: 'user_revoked', entityType: 'session', entityId: req.params.id });
+  void logSecurity(req, 'SESSION_REVOKED', { target: req.user, reason: 'user_revoked', entityType: 'session', entityId: req.params.id });
   res.json({ message: 'Session signed out' });
 });
 
 export const revokeOtherSessions = asyncHandler(async (req, res) => {
   const n = await revokeSessions({ user: req.user._id, _id: { $ne: req.sessionId } }, 'user_revoked_others');
   logActivity(req, 'auth.session_revoke_others', { entityType: 'user', entityId: req.user._id, summary: `${n} sessions` });
-  if (n) logSecurity(req, 'SESSION_REVOKED', { target: req.user, reason: 'user_revoked_others', details: { count: n } });
+  if (n) void logSecurity(req, 'SESSION_REVOKED', { target: req.user, reason: 'user_revoked_others', details: { count: n } });
   res.json({ message: n ? `Signed out ${n} other session(s)` : 'No other active sessions', count: n });
 });
 
 // ── Login history ──────────────────────────────────────────────────
 
 export const getLoginHistory = asyncHandler(async (req, res) => {
-  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
   const skip = (page - 1) * limit;
 
   const [records, total] = await Promise.all([

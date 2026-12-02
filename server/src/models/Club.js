@@ -1,15 +1,17 @@
 import mongoose from 'mongoose';
 import { CLUB_CATEGORIES } from '../constants.js';
+import { trimChar } from '../utils/strings.js';
 
 const { Schema } = mongoose;
 
 const slugify = (s) =>
-  String(s)
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60);
+  trimChar(
+    String(s)
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-'),
+    '-'
+  ).slice(0, 60);
 
 const clubSchema = new Schema(
   {

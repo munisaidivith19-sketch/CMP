@@ -193,7 +193,7 @@ export async function openChat(id) {
     if (state.activeId === id) set({ messages: convo.messages || [], questionsLeft: convo.questionsLeft ?? null });
   } catch (err) {
     set({ activeId: null, messages: [{ _id: `err-${Date.now()}`, role: 'assistant', error: err.message }] });
-    refreshList();
+    void refreshList();
   } finally {
     set({ opening: false });
   }
@@ -218,7 +218,7 @@ export async function removeChat(id) {
   if (state.busy) return;
   set((s) => ({ chats: s.chats.filter((c) => c._id !== id), ...(s.activeId === id ? { activeId: null, messages: [], questionsLeft: null } : {}) }));
   await deleteChat(id).catch(() => {});
-  refreshList();
+  void refreshList();
 }
 
 export const attachMaterial = (m) => set({ attached: m ? { id: m.id, title: m.title } : null });
@@ -262,7 +262,7 @@ export async function sendDoubt(text, { mode = 'short', material } = {}) {
       ...(result.questionsLeft !== undefined && result.conversationId ? { questionsLeft: result.questionsLeft } : {}),
       ...(result.credits ? { credits: result.credits } : {}),
     }));
-    if (result.conversationId) refreshList();
+    if (result.conversationId) void refreshList();
   } catch (err) {
     const chatFull = err.code === 'AI_CHAT_FULL';
     set((s) => ({
@@ -273,8 +273,8 @@ export async function sendDoubt(text, { mode = 'short', material } = {}) {
       ...(err.status === 404 ? { activeId: null } : {}),
       ...(chatFull ? { questionsLeft: 0 } : {}),
     }));
-    if (err.status === 404) refreshList();
-    if (err.status === 402 || err.code === 'AI_BLOCKED') refreshMe();
+    if (err.status === 404) void refreshList();
+    if (err.status === 402 || err.code === 'AI_BLOCKED') void refreshMe();
   } finally {
     clearTimeout(slowTimer);
     set({ busy: false, slow: false, queuePosition: 0 });
@@ -286,5 +286,5 @@ export function explainInDetail(answerId) {
   const i = state.messages.findIndex((m) => m._id === answerId);
   const question = i > 0 ? state.messages[i - 1] : null;
   if (!question || question.role !== 'user') return;
-  sendDoubt(question.content, { mode: 'detailed', material: question.material?.id ? { id: String(question.material.id), title: question.material.title } : null });
+  void sendDoubt(question.content, { mode: 'detailed', material: question.material?.id ? { id: String(question.material.id), title: question.material.title } : null });
 }

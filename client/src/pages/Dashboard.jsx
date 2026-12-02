@@ -205,12 +205,12 @@ function SecurityDashboard() {
       </div>
 
       <div className="grid gap-5 sm:grid-cols-2">
-        <Link to="/gate-pass/in" className="group block overflow-hidden rounded-[28px] bg-gradient-to-br from-emerald-400 to-teal-600 p-8 text-center text-white shadow-glow transition-transform duration-300 hover:-translate-y-0.5">
+        <Link to="/gate-pass/in" className="group block overflow-hidden rounded-[28px] bg-gradient-to-br from-emerald-400 to-teal-600 p-8 text-center text-white shadow-glow transition-transform duration-300">
           <LogIn className="mx-auto h-10 w-10" />
           <p className="mt-3 text-2xl font-extrabold">IN</p>
           <p className="mt-1 text-sm text-white/85">Return verification · scan Return QR or code</p>
         </Link>
-        <Link to="/gate-pass/out" className="group block overflow-hidden rounded-[28px] bg-gradient-to-br from-rose-400 to-pink-600 p-8 text-center text-white shadow-glow transition-transform duration-300 hover:-translate-y-0.5">
+        <Link to="/gate-pass/out" className="group block overflow-hidden rounded-[28px] bg-gradient-to-br from-rose-400 to-pink-600 p-8 text-center text-white shadow-glow transition-transform duration-300">
           <LogOut className="mx-auto h-10 w-10" />
           <p className="mt-3 text-2xl font-extrabold">OUT</p>
           <p className="mt-1 text-sm text-white/85">Verify a student leaving</p>
@@ -451,7 +451,7 @@ export default function Dashboard() {
                 <Link
                   key={e._id}
                   to={`/events/${e._id}`}
-                  className="group flex items-start gap-3 rounded-3xl bg-white/50 p-4 transition-all duration-300 hover:-translate-y-0.5 hover:bg-white/80 hover:shadow-soft dark:bg-white/[0.03] dark:hover:bg-white/[0.06]"
+                  className="group flex items-start gap-3 rounded-3xl bg-white/50 p-4 transition-all duration-300 hover:bg-white/80 hover:shadow-soft dark:bg-white/[0.03] dark:hover:bg-white/[0.06]"
                 >
                   <div className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white', catStyle(e.category).grad)}>
                     <CalendarDays className="h-5 w-5" />

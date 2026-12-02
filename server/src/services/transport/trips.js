@@ -124,7 +124,7 @@ export async function createTrip(bus, { source, direction = null, sharedBy, star
   await recordTripStart(trip).catch((err) => console.error('[transport] trip start event failed:', err.message));
   if (bus.route) {
     const riders = await TransportAssignment.find({ route: bus.route }).distinct('user');
-    notifyUsers(riders, { type: 'transport', title: `${bus.number} has started its trip`, message: 'Live tracking is on — open Bus Tracking to follow it.', link: `/transport?bus=${bus._id}` }, { category: 'transport', eventKey: `bus:trip:${trip._id}` });
+    void notifyUsers(riders, { type: 'transport', title: `${bus.number} has started its trip`, message: 'Live tracking is on — open Bus Tracking to follow it.', link: `/transport?bus=${bus._id}` }, { category: 'transport', eventKey: `bus:trip:${trip._id}` });
   }
   return trip;
 }

@@ -190,7 +190,7 @@ export const addComment = asyncHandler(async (req, res) => {
   const c = await ProjectComment.create({ project: p._id, user: req.user._id, body });
   await InnovationProject.updateOne({ _id: p._id }, { $inc: { commentCount: 1 } });
   const members = await TeamMembership.find({ project: p._id, status: 'active' }).distinct('user');
-  notifySkillWallet(members, { title: 'New comment on your project', message: `${req.user.name} commented on your gallery project.`, link: `/skill-wallet/gallery/${p._id}` }, { exclude: req.user._id });
+  void notifySkillWallet(members, { title: 'New comment on your project', message: `${req.user.name} commented on your gallery project.`, link: `/skill-wallet/gallery/${p._id}` }, { exclude: req.user._id });
   const fresh = await ProjectComment.findById(c._id).populate('user', 'name title avatar department').lean();
   res.status(201).json(commentView(fresh, req.user, req.swActor));
 });
@@ -242,7 +242,7 @@ export const requestContact = asyncHandler(async (req, res) => {
     if (err.code === 11000) throw new ApiError(409, 'You already have a pending contact request for this project');
     throw err;
   }
-  notifySkillWallet([p.owner], { title: 'New contact request', message: 'Someone wants to get in touch about your gallery project.', link: '/skill-wallet?tab=invitations&box=contact' });
+  void notifySkillWallet([p.owner], { title: 'New contact request', message: 'Someone wants to get in touch about your gallery project.', link: '/skill-wallet?tab=invitations&box=contact' });
   res.status(201).json({ ok: true });
 });
 
@@ -290,7 +290,7 @@ export const respondContact = asyncHandler(async (req, res) => {
     { returnDocument: 'after' }
   );
   if (!r) throw new ApiError(404, 'Contact request not found or already answered');
-  notifySkillWallet([r.requester], {
+  void notifySkillWallet([r.requester], {
     title: status === 'accepted' ? 'Contact request accepted' : 'Contact request declined',
     message: status === 'accepted' ? 'The project team shared their college email with you.' : 'The project team declined your contact request.',
     link: '/skill-wallet?tab=invitations&box=contact',

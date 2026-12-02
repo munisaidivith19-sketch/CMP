@@ -62,11 +62,11 @@ export const reauth = asyncHandler(async (req, res) => {
   const user = await User.findById(req.user._id).select('+password');
   const ok = user && typeof req.body.password === 'string' && (await user.comparePassword(req.body.password));
   if (!ok) {
-    logAudit(req, 'SUPER_ADMIN_REAUTH', { outcome: 'denied', target: req.user });
+    void logAudit(req, 'SUPER_ADMIN_REAUTH', { outcome: 'denied', target: req.user });
     throw new ApiError(400, 'Password is incorrect');
   }
   await Session.updateOne({ _id: req.sessionId }, { $set: { reauthAt: new Date() } });
-  logAudit(req, 'SUPER_ADMIN_REAUTH', { target: req.user });
+  void logAudit(req, 'SUPER_ADMIN_REAUTH', { target: req.user });
   noStore(res);
   res.json({ ok: true, validForSec: 300 });
 });
@@ -126,7 +126,7 @@ export const createAdmin = asyncHandler(async (req, res) => {
   // email, password and policies are legitimate on create (policies are catalogue-validated below).
   const tampered = PROTECTED.filter((k) => !['email', 'password', 'policies'].includes(k) && req.body[k] !== undefined);
   if (tampered.length) {
-    logAudit(req, 'PRIVILEGE_ESCALATION_BLOCKED', { outcome: 'denied', reason: 'protected_fields_on_create', details: { fields: tampered } });
+    void logAudit(req, 'PRIVILEGE_ESCALATION_BLOCKED', { outcome: 'denied', reason: 'protected_fields_on_create', details: { fields: tampered } });
     throw new ApiError(422, `These fields cannot be set here: ${tampered.join(', ')}`);
   }
   const email = String(req.body.email).toLowerCase().trim();
@@ -156,7 +156,7 @@ export const createAdmin = asyncHandler(async (req, res) => {
     createdBy: req.user._id,
   });
   await logAudit(req, 'ADMIN_CREATED', { target: saved, details: { email, employeeId: saved.employeeId, role: 'admin', policies } });
-  notifyUsers([saved._id], {
+  void notifyUsers([saved._id], {
     type: 'system',
     title: 'Your VEXON administrator account is ready',
     message: 'Sign in with the temporary password IT support gave you. You must choose a new password at first sign-in.',
@@ -168,7 +168,7 @@ export const createAdmin = asyncHandler(async (req, res) => {
 export const updateAdmin = asyncHandler(async (req, res) => {
   const tampered = PROTECTED.filter((k) => req.body[k] !== undefined);
   if (tampered.length) {
-    logAudit(req, 'PRIVILEGE_ESCALATION_BLOCKED', { outcome: 'denied', reason: 'protected_fields_on_edit', details: { fields: tampered, target: req.params.id } });
+    void logAudit(req, 'PRIVILEGE_ESCALATION_BLOCKED', { outcome: 'denied', reason: 'protected_fields_on_edit', details: { fields: tampered, target: req.params.id } });
     throw new ApiError(422, `These fields cannot be edited here: ${tampered.join(', ')}`);
   }
   const admin = await loadAdmin(req.params.id);
@@ -198,7 +198,7 @@ export const setAdminStatus = asyncHandler(async (req, res) => {
   let revoked = 0;
   if (!isActive) revoked = await revokeSessions({ user: admin._id }, 'super_admin_deactivate');
   await logAudit(req, isActive ? 'ADMIN_ACTIVATED' : 'ADMIN_DEACTIVATED', { target: admin, reason, details: { sessionsRevoked: revoked } });
-  if (isActive) notifyUsers([admin._id], { type: 'system', title: 'Your administrator account was reactivated', message: 'You can sign in again.' }, { push: false });
+  if (isActive) void notifyUsers([admin._id], { type: 'system', title: 'Your administrator account was reactivated', message: 'You can sign in again.' }, { push: false });
   noStore(res);
   res.json({ admin: await User.findById(admin._id).select(ADMIN_FIELDS).lean(), sessionsRevoked: revoked });
 });
@@ -220,7 +220,7 @@ export const resetAdminPassword = asyncHandler(async (req, res) => {
   const revoked = await revokeSessions({ user: admin._id }, 'super_admin_password_reset');
   const reason = String(req.body.reason || '').trim() || undefined;
   await logAudit(req, 'ADMIN_PASSWORD_RESET', { target: admin, reason, details: { sessionsRevoked: revoked, forcedChange: true } });
-  notifyUsers([admin._id], {
+  void notifyUsers([admin._id], {
     type: 'system',
     title: 'Your password was reset',
     message: 'IT support reset your password. Sign in with the temporary password and choose a new one.',
@@ -413,14 +413,14 @@ export const chatMessages = asyncHandler(async (req, res) => {
     editedAt: m.editedAt,
     createdAt: m.createdAt,
   }));
-  if (page === 1) logAudit(req, 'CHAT_VIEWED', { details: { conversation: String(conv._id), type: conv.type } });
+  if (page === 1) void logAudit(req, 'CHAT_VIEWED', { details: { conversation: String(conv._id), type: conv.type } });
   noStore(res);
   res.json({ conversation: conv, items: messages, ...pageMeta(total, page, limit) });
 });
 
 // ── Backup & recovery ───────────────────────────────────────────────
 export const recoveryStatus = asyncHandler(async (req, res) => {
-  logAudit(req, 'RECOVERY_VIEWED');
+  void logAudit(req, 'RECOVERY_VIEWED');
   const [backup, state] = await Promise.all([backupStatus(), getPlatformState({ fresh: true })]);
   noStore(res);
   res.json({ backup, lastHealthCheck: state.lastHealthCheck || null, healthCheckValidMs: HEALTH_CHECK_VALID_MS });
@@ -483,7 +483,7 @@ export const emergencyTransition = asyncHandler(async (req, res) => {
     await logAudit(req, 'EMERGENCY_TRANSITION', { reason, details: { to, version: result.state.version, ...effects } });
     // Alert every IT support (protected channel — never broadcast to other roles).
     const supers = await User.find({ role: SUPER_ADMIN_ROLE, isActive: true }).distinct('_id');
-    notifyUsers(supers, { type: 'system', title: `Emergency mode: ${to}`, message: `${req.user.name} switched the platform to ${to}. Reason: ${String(reason).slice(0, 120)}` }, { push: true });
+    void notifyUsers(supers, { type: 'system', title: `Emergency mode: ${to}`, message: `${req.user.name} switched the platform to ${to}. Reason: ${String(reason).slice(0, 120)}` }, { push: true });
     emitToRoles([SUPER_ADMIN_ROLE], 'platform:state', { mode: to, version: result.state.version });
     noStore(res);
     res.json({ state: stateView(result.state), changed: true, effects });

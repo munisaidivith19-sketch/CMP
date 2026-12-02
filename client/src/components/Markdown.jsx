@@ -13,7 +13,8 @@ const SAFE_URL = /^https?:\/\//i;
 function inline(text, keyBase = 'i') {
   const out = [];
   // Order matters: code first so its contents aren't formatted.
-  const re = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\n]+\*|_[^_\n]+_)|(\[([^\]\n]+)\]\(([^)\s]+)\))|(\[S\d+\])/g;
+  // Link text has no "[" (S8786): "[a [b](url)" links only "b".
+  const re = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\n]+\*|_[^_\n]+_)|(\[([^\][\n]+)\]\(([^)\s]+)\))|(\[S\d+\])/g;
   let last = 0;
   let m;
   let k = 0;
@@ -46,7 +47,14 @@ function inline(text, keyBase = 'i') {
   return out;
 }
 
-const isTableSep = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+// A table's separator row ("|---|:--:|"): the rows the old
+// /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/ accepted, without its backtracking.
+const isTableSep = (l) => {
+  let s = l.trim();
+  if (s.startsWith('|')) s = s.slice(1);
+  if (s.endsWith('|')) s = s.slice(0, -1);
+  return s.split('|').every((c) => /^:?-{2,}:?$/.test(c.trim()));
+};
 const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
 
 export default function Markdown({ text = '' }) {
@@ -78,10 +86,10 @@ export default function Markdown({ text = '' }) {
       continue;
     }
 
-    const heading = /^(#{1,4})\s+(.*)$/.exec(line);
+    const heading = /^(#{1,4})\s+(\S.*)?$/.exec(line);
     if (heading) {
       const size = heading[1].length <= 2 ? 'text-base' : 'text-sm';
-      blocks.push(<p key={blocks.length} className={`${size} font-extrabold tracking-tight`}>{inline(heading[2], `h${i}`)}</p>);
+      blocks.push(<p key={blocks.length} className={`${size} font-extrabold tracking-tight`}>{inline(heading[2] ?? '', `h${i}`)}</p>);
       i += 1;
       continue;
     }
@@ -112,12 +120,12 @@ export default function Markdown({ text = '' }) {
     }
 
     // Lists
-    const listRe = /^\s*([-*•]|\d+[.)])\s+(.*)$/;
+    const listRe = /^\s*([-*•]|\d+[.)])\s+(\S.*)?$/;
     if (listRe.test(line)) {
       const ordered = /^\s*\d/.test(line);
       const items = [];
       while (i < lines.length && listRe.test(lines[i])) {
-        const [, , content] = listRe.exec(lines[i]);
+        const [, , content = ''] = listRe.exec(lines[i]);
         const indent = /^\s*/.exec(lines[i])[0].length;
         items.push({ content, indent });
         i += 1;

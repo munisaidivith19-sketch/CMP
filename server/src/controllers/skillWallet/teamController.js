@@ -114,7 +114,7 @@ export const inviteByRollNo = asyncHandler(async (req, res) => {
   }
 
   // Generic text: no project title in push payloads (see services/skillWallet/notify.js).
-  notifySkillWallet([invitee._id], {
+  void notifySkillWallet([invitee._id], {
     title: 'Team project invitation',
     message: `${req.user.name} invited you to join a team project.`,
     link: INVITE_LINK,
@@ -241,15 +241,15 @@ export const acceptInvitation = asyncHandler(async (req, res) => {
         { $set: { visibility: 'college', publicRequest: null }, $inc: { __v: 1 } }
       );
       if (narrowed.modifiedCount) {
-        logPublication(outcome.project, req.user, 'unpublished', { from: 'public', to: 'college', note: 'New member joined; public publication needs every member to confirm' });
-        notifySkillWallet([outcome.project.owner], {
+        void logPublication(outcome.project, req.user, 'unpublished', { from: 'public', to: 'college', note: 'New member joined; public publication needs every member to confirm' });
+        void notifySkillWallet([outcome.project.owner], {
           title: 'Project moved to college-only',
           message: 'A new member joined, so public publication needs every member to confirm again.',
           link: `/skill-wallet/projects/${inv.project}?tab=publication`,
         });
       }
     }
-    notifySkillWallet([inv.inviter, outcome.project.owner], {
+    void notifySkillWallet([inv.inviter, outcome.project.owner], {
       title: 'Invitation accepted',
       message: `${req.user.name} joined your team project.`,
       link: `/skill-wallet/projects/${inv.project}`,
@@ -274,7 +274,7 @@ export const declineInvitation = asyncHandler(async (req, res) => {
     if (fresh?.status === 'declined') return res.json({ status: 'declined', alreadyDeclined: true });
     throw finished(fresh || inv);
   }
-  notifySkillWallet([inv.inviter], {
+  void notifySkillWallet([inv.inviter], {
     title: 'Invitation declined',
     message: `${req.user.name} declined your team project invitation.`,
     link: `/skill-wallet/projects/${inv.project}`,
@@ -327,7 +327,7 @@ export const removeMember = asyncHandler(async (req, res) => {
   if (sameId(req.params.userId, req.user)) throw new ApiError(422, 'Transfer ownership before leaving your own project');
   const ok = await endMembership(project, req.params.userId, 'removed', req.user);
   if (!ok) throw new ApiError(404, 'That student is not an active member of this team');
-  notifySkillWallet([req.params.userId], { title: 'Removed from a team project', message: 'The project owner removed you from a team project.', link: '/skill-wallet?tab=projects' });
+  void notifySkillWallet([req.params.userId], { title: 'Removed from a team project', message: 'The project owner removed you from a team project.', link: '/skill-wallet?tab=projects' });
   logActivity(req, 'skill_wallet.team.remove', { entityType: 'innovation_project', entityId: project._id, summary: 'Member removed' });
   res.json({ ok: true });
 });
@@ -338,7 +338,7 @@ export const leaveTeam = asyncHandler(async (req, res) => {
   if (sameId(project.owner, req.user)) throw new ApiError(422, 'Transfer ownership to another member before leaving');
   const ok = await endMembership(project, req.user._id, 'left', req.user);
   if (!ok) throw new ApiError(404, 'Project not found');
-  notifySkillWallet([project.owner], { title: 'A member left your team project', message: `${req.user.name} left a team project.`, link: `/skill-wallet/projects/${project._id}` });
+  void notifySkillWallet([project.owner], { title: 'A member left your team project', message: `${req.user.name} left a team project.`, link: `/skill-wallet/projects/${project._id}` });
   res.json({ ok: true });
 });
 
@@ -359,14 +359,14 @@ export const transferOwnership = asyncHandler(async (req, res) => {
     // A pending public request was the old owner's choice.
     if (project.publicRequest) {
       project.publicRequest = null;
-      logPublication(project, req.user, 'public_request_cancelled', { note: 'Ownership transferred' });
+      void logPublication(project, req.user, 'public_request_cancelled', { note: 'Ownership transferred' });
     }
     await saveOrConflict(project, { session });
     await TeamMembership.updateOne({ project: project._id, user: req.user._id, status: 'active' }, { $set: { role: 'member' } }, { session });
     await TeamMembership.updateOne({ _id: target._id }, { $set: { role: 'owner' } }, { session });
     await TeamInvitation.updateMany({ project: project._id, status: 'pending' }, { $set: { status: 'cancelled', cancelledBy: req.user._id, respondedAt: new Date() } }, { session });
   });
-  notifySkillWallet([target.user._id], { title: 'You now own a team project', message: `${req.user.name} transferred project ownership to you.`, link: `/skill-wallet/projects/${project._id}` });
+  void notifySkillWallet([target.user._id], { title: 'You now own a team project', message: `${req.user.name} transferred project ownership to you.`, link: `/skill-wallet/projects/${project._id}` });
   logActivity(req, 'skill_wallet.team.transfer', { entityType: 'innovation_project', entityId: project._id, summary: 'Ownership transferred' });
   res.json({ ok: true });
 });

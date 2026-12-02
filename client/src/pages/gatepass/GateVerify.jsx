@@ -10,6 +10,7 @@ import { isCompleteGateCode, scanProblem } from '../../utils/gateQr';
 import { StatusBadge } from '../../components/insights';
 import { errMsg, fmtClassDay, titleCase, displayName } from '../../utils/format';
 import { GATE_PASS_REGARDING, YEAR_LABELS } from '../../utils/constants';
+import { focusOnMount } from '../../utils/focus';
 
 const regardingLabel = (r) => GATE_PASS_REGARDING[r] || titleCase(r);
 
@@ -68,7 +69,7 @@ export default function GateVerify({ direction }) {
     const raw = e.target.value;
     const next = isReturn && /^ccrt:/i.test(raw) ? raw : raw.toUpperCase();
     setCode(next);
-    if (isCompleteGateCode(next)) check(null, next);
+    if (isCompleteGateCode(next)) void check(null, next);
     else if (result) setResult(null); // never leave the previous student on screen
   };
 
@@ -119,7 +120,7 @@ export default function GateVerify({ direction }) {
               onChange={onCodeChange}
               placeholder={copy.placeholder}
               aria-label={isReturn ? 'Return code or scanned Return QR' : 'Verification code'}
-              autoFocus
+              ref={focusOnMount}
               autoComplete="off"
               className="input min-w-0 flex-1 font-mono text-2xl tracking-[0.3em]"
               maxLength={isReturn ? 80 : 4}
@@ -197,7 +198,7 @@ export default function GateVerify({ direction }) {
           setScanOpen(false);
           const problem = scanProblem(value, isReturn ? 'return' : 'exit');
           if (problem) setResult({ valid: false, problems: [problem] });
-          else check(null, value);
+          else void check(null, value);
         }}
       />
     </div>

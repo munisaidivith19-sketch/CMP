@@ -22,6 +22,7 @@ import User from '../src/models/User.js';
 import Session from '../src/models/Session.js';
 import AuditLog from '../src/models/AuditLog.js';
 import { securityAlert, shellClient } from '../src/services/securityAlerts.js';
+import { isLooseEmail } from '../src/utils/strings.js';
 
 const args = new Set(process.argv.slice(2));
 const email = String(process.env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase();
@@ -33,7 +34,7 @@ function fail(msg) {
   process.exit(1);
 }
 
-if (!/^\S+@\S+\.\S+$/.test(email)) fail('Set SUPER_ADMIN_EMAIL to a valid email address');
+if (!isLooseEmail(email)) fail('Set SUPER_ADMIN_EMAIL to a valid email address');
 if (password.length < 8 || password.length > 72) fail('SUPER_ADMIN_PASSWORD must be 8–72 characters');
 if (!/[A-Za-z]/.test(password) || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
   fail('SUPER_ADMIN_PASSWORD must contain a letter, a number and a symbol');

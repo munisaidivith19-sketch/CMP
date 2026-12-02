@@ -381,20 +381,16 @@ const normalizeDigits = (val) => {
       ) : hiddenRoles > 0 ? (
         <p className="mb-3 text-xs muted">Only the account types delegated to you are shown. Other roles require IT support authorization.</p>
       ) : null}
-      <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Account type">
-        {creatable.map((r) => (
-          <button
-            key={r}
-            type="button"
-            role="tab"
-            aria-selected={role === r}
-            className={cn('chip', role === r && 'chip-active')}
-            onClick={() => chooseRole(r)}
-          >
-            {ROLE_LABELS[r]}
-          </button>
-        ))}
-      </div>
+      {creatable.length > 0 && (
+        <Select
+          label="Account type"
+          keepCase
+          className="mb-4 sm:max-w-xs"
+          value={role}
+          onChange={(e) => chooseRole(e.target.value)}
+          options={creatable.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
+        />
+      )}
       <form id="create-user-form" onSubmit={submit} className="grid gap-3 sm:grid-cols-2" autoComplete="off">
         {fields.map(field)}
         <PolicyAssignment
@@ -472,9 +468,9 @@ function PolicyAssignment({ role, mode, onMode, access, policies, onPolicies, er
                 disabled={disabled}
                 onChange={() => onMode(o.value)}
               />
-              <span>
-                <span className="font-bold">{o.label}</span>
-                <span className="block text-xs muted">{o.text}</span>
+              <span className="font-bold">
+                {o.label}
+                <span className="block text-xs font-normal muted">{o.text}</span>
               </span>
             </label>
           );

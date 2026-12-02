@@ -78,11 +78,11 @@ export function initSocket(httpServer) {
   io.on('connection', (socket) => {
     const { userId, sessionId, roleRoom } = socket.data;
     const { role } = socket.data;
-    socket.join([`user:${userId}`, `session:${sessionId}`, roleRoom]);
+    void socket.join([`user:${userId}`, `session:${sessionId}`, roleRoom]);
 
     const count = (online.get(userId) || 0) + 1;
     online.set(userId, count);
-    if (count === 1) broadcastPresence(userId, true);
+    if (count === 1) void broadcastPresence(userId, true);
 
     socket.on('disconnect', () => {
       const left = (online.get(userId) || 1) - 1;
@@ -92,7 +92,7 @@ export function initSocket(httpServer) {
       }
       online.delete(userId);
       User.updateOne({ _id: userId }, { $set: { lastSeenAt: new Date() } }).catch(() => {});
-      broadcastPresence(userId, false);
+      void broadcastPresence(userId, false);
     });
 
     // ── Discussions (public threads; hidden ones only for moderators) ──
@@ -102,11 +102,11 @@ export function initSocket(httpServer) {
       if (!mongoose.isValidObjectId(id)) return ack(cb, { ok: false });
       const d = await Discussion.findById(id).select('isHidden').lean().catch(() => null);
       if (!d || (d.isHidden && !['admin', 'faculty', 'hod', 'principal'].includes(role))) return ack(cb, { ok: false });
-      socket.join(`discussion:${id}`);
+      void socket.join(`discussion:${id}`);
       return ack(cb, { ok: true });
     });
     socket.on('discussion:leave', (id) => {
-      if (mongoose.isValidObjectId(id)) socket.leave(`discussion:${id}`);
+      if (mongoose.isValidObjectId(id)) void socket.leave(`discussion:${id}`);
     });
 
     // ── College buses: rooms are joined only after the viewer's access is
@@ -121,16 +121,16 @@ export function initSocket(httpServer) {
           if (!mongoose.isValidObjectId(busId)) return ack(cb, { ok: false, error: 'invalid' });
           const viewer = await User.findById(userId).select('role isActive').lean();
           if (!(await canViewBus(viewer, busId))) return ack(cb, { ok: false, error: 'forbidden' });
-          socket.join(`bus:${busId}`);
+          void socket.join(`bus:${busId}`);
           return ack(cb, { ok: true, rooms: [busId] });
         }
         if (scope.all) {
-          socket.join('transport:all');
+          void socket.join('transport:all');
           return ack(cb, { ok: true, all: true });
         }
         const viewer = await User.findById(userId).select('role isActive').lean();
         const ids = (await Bus.find(busFilter(scope, viewer)).distinct('_id')).map(String);
-        socket.join(ids.map((id) => `bus:${id}`));
+        void socket.join(ids.map((id) => `bus:${id}`));
         return ack(cb, { ok: true, rooms: ids });
       } catch {
         return ack(cb, { ok: false, error: 'failed' });
@@ -138,20 +138,20 @@ export function initSocket(httpServer) {
     });
     socket.on('transport:unsubscribe', (busId) => {
       if (!busId || busId === 'all') {
-        socket.leave('transport:all');
+        void socket.leave('transport:all');
         [...socket.rooms].filter((r) => r.startsWith('bus:')).forEach((r) => socket.leave(r));
-      } else if (mongoose.isValidObjectId(busId)) socket.leave(`bus:${busId}`);
+      } else if (mongoose.isValidObjectId(busId)) void socket.leave(`bus:${busId}`);
     });
 
     // ── Chat: a room is joined only after membership is checked in MongoDB ──
     socket.on('chat:join', async (conversationId, cb) => {
       if (!mongoose.isValidObjectId(conversationId)) return ack(cb, { ok: false, error: 'invalid' });
       if (!(await canUseConversation(userId, conversationId))) return ack(cb, { ok: false, error: 'forbidden' });
-      socket.join(`chat:${conversationId}`);
+      void socket.join(`chat:${conversationId}`);
       return ack(cb, { ok: true });
     });
     socket.on('chat:leave', (conversationId) => {
-      if (mongoose.isValidObjectId(conversationId)) socket.leave(`chat:${conversationId}`);
+      if (mongoose.isValidObjectId(conversationId)) void socket.leave(`chat:${conversationId}`);
     });
     socket.on('chat:typing', (data = {}) => {
       const { conversationId, isTyping } = data;

@@ -12,6 +12,7 @@
 import os from 'node:os';
 import readline from 'node:readline/promises';
 import { localAi } from './config.js';
+import { oneLine } from '../src/utils/strings.js';
 import { STOP_FILE, clearStop, emergencyStop, stopState } from './killSwitch.js';
 
 const [cmd = 'status', ...rest] = process.argv.slice(2);
@@ -52,7 +53,7 @@ async function status() {
     console.log(green('  State      : ON'));
   }
   console.log(`  .env switch: LOCAL_AI_ENABLED=${localAi.enabled ? 'true' : 'false'}`);
-  console.log(`  Ollama     : ${o.up ? `running at ${localAi.url}, loaded: ${o.loaded.join(', ') || 'none'}` : red(`not reachable at ${localAi.url}`)}`);
+  console.log(`  Ollama     : ${o.up ? `running at ${localAi.url}, loaded: ${oneLine(o.loaded.join(', ')) || 'none'}` : red(`not reachable at ${localAi.url}`)}`);
   console.log(`  Stop file  : ${STOP_FILE}${stop ? '' : ' (absent)'}`);
 }
 

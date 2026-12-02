@@ -126,7 +126,7 @@ export const createDiscussion = asyncHandler(async (req, res) => {
   const data = pick(req.body, ['title', 'body', 'category', 'tags', 'club']);
   const flagged = containsBlockedContent(data.title, data.body);
   const d = await Discussion.create({ ...data, author: req.user._id, flagged });
-  if (flagged) autoFlag({ targetType: 'discussion', targetId: d._id, excerpt: data.title });
+  if (flagged) void autoFlag({ targetType: 'discussion', targetId: d._id, excerpt: data.title });
   logActivity(req, 'discussion.create', { entityType: 'discussion', entityId: d._id, summary: d.title });
   res.status(201).json(d);
 });
@@ -138,7 +138,7 @@ export const updateDiscussion = asyncHandler(async (req, res) => {
   Object.assign(d, pick(req.body, ['title', 'body', 'category', 'tags']));
   if (containsBlockedContent(d.title, d.body)) {
     d.flagged = true;
-    autoFlag({ targetType: 'discussion', targetId: d._id, excerpt: d.title });
+    void autoFlag({ targetType: 'discussion', targetId: d._id, excerpt: d.title });
   }
   await d.save();
   res.json(d);
@@ -162,9 +162,9 @@ export const addReply = asyncHandler(async (req, res) => {
   d.lastActivityAt = new Date();
   await d.save();
   const reply = d.replies[d.replies.length - 1];
-  if (flagged) autoFlag({ targetType: 'reply', targetId: d._id, replyId: reply._id, excerpt: body });
+  if (flagged) void autoFlag({ targetType: 'reply', targetId: d._id, replyId: reply._id, excerpt: body });
 
-  notifyUsers(
+  void notifyUsers(
     [d.author],
     {
       type: 'discussion',

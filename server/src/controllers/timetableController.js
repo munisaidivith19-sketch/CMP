@@ -999,7 +999,7 @@ export const updateSlot = asyncHandler(async (req, res) => {
   if (before.section !== slot.section) broadcastTimetable({ section: slot.section, department: slot.department });
   // The faculty whose schedule changed (before and after) are told directly.
   if (diff.length) {
-    notifyUsers([prior.faculty, slot.faculty].filter(Boolean), {
+    void notifyUsers([prior.faculty, slot.faculty].filter(Boolean), {
       type: 'timetable',
       title: 'Timetable changed',
       message: `${titleDay(slot.dayOfWeek)} P${slot.period} · ${slot.department} Year ${slot.year}${slot.section ? ` Sec ${slot.section}` : ''} is now ${slot.startTime}–${slot.endTime}${slot.room ? ` in ${slot.room}` : ''}.`,
@@ -1018,7 +1018,7 @@ export const deleteSlot = asyncHandler(async (req, res) => {
   logActivity(req, 'timetable.delete', { entityType: 'timetable', entityId: slot._id, summary: `${slot.section} ${slot.dayOfWeek} P${slot.period}` });
   broadcastTimetable({ section: slot.section, department: slot.department });
   if (slot.faculty) {
-    notifyUsers([slot.faculty], {
+    void notifyUsers([slot.faculty], {
       type: 'timetable',
       title: 'Period removed from your timetable',
       message: `${titleDay(slot.dayOfWeek)} P${slot.period} (${slot.startTime}) · ${slot.department} Year ${slot.year}${slot.section ? ` Sec ${slot.section}` : ''}.`,

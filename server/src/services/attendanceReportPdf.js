@@ -5,6 +5,7 @@
  */
 import { PdfDocument } from '../utils/pdf.js';
 import { YEAR_LABEL } from '../constants.js';
+import { replaceSeparator } from '../utils/strings.js';
 
 const to12h = (t) => {
   if (!t) return '';
@@ -98,7 +99,7 @@ function presentAbsentSections(doc, { present, absent }) {
 
 /** Render a report object to a PDF buffer. */
 // The PDF fonts are WinAnsi; the scope label's arrows are written as ">".
-const plainScope = (scope) => String(scope || '').replace(/\s*→\s*/g, ' > ');
+const plainScope = (scope) => replaceSeparator(String(scope || ''), '→', ' > ');
 
 export function renderReportPdf(report) {
   const h = report.header;

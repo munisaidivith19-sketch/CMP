@@ -279,7 +279,7 @@ export const createConversation = asyncHandler(async (req, res) => {
   if (pending) {
     const approver = APPROVER[req.user.role];
     logActivity(req, 'chat.group_request', { entityType: 'conversation', entityId: conv._id, summary: conv.name });
-    notifyRoles([approver], {
+    void notifyRoles([approver], {
       type: 'chat',
       title: 'Group chat awaiting approval',
       message: `${req.user.name}${isHod ? ` (HOD, ${req.user.department})` : ''} wants to create "${conv.name}" with ${others.length} member${others.length === 1 ? '' : 's'}`,
@@ -362,7 +362,7 @@ export const reviewGroupRequest = asyncHandler(async (req, res) => {
   if (!conv) throw new ApiError(404, 'This request was not found or has already been reviewed');
 
   logActivity(req, `chat.group_${approve ? 'approved' : 'rejected'}`, { entityType: 'conversation', entityId: conv._id, summary: conv.name });
-  notifyUsers([conv.createdBy], {
+  void notifyUsers([conv.createdBy], {
     type: 'chat',
     title: approve ? `Group "${conv.name}" approved` : `Group "${conv.name}" was not approved`,
     message: approve ? 'Your group chat is now live.' : reason || `The ${req.user.role === 'principal' ? 'principal' : 'administrator'} rejected the request.`,
@@ -370,7 +370,7 @@ export const reviewGroupRequest = asyncHandler(async (req, res) => {
   });
   if (approve) {
     const members = participantIds(conv).filter((id) => !sameId(id, conv.createdBy));
-    notifyUsers(members, { type: 'chat', title: `You were added to "${conv.name}"`, link: `/chat/${conv._id}` });
+    void notifyUsers(members, { type: 'chat', title: `You were added to "${conv.name}"`, link: `/chat/${conv._id}` });
     emitToUsers(participantIds(conv), 'chat:conversation', { conversationId: String(conv._id) });
   }
   res.json({ _id: conv._id, status: conv.status });
@@ -454,7 +454,7 @@ export const sendMessage = asyncHandler(async (req, res) => {
   // Legacy Expo devices that are not connected get a push notification.
   const offline = recipients.filter((id) => !isUserOnline(id));
   if (offline.length) {
-    sendPushToUsers(offline, {
+    void sendPushToUsers(offline, {
       title,
       body: preview,
       data: { type: 'chat', conversationId: String(conv._id), link: `/chat/${conv._id}` },
@@ -464,7 +464,7 @@ export const sendMessage = asyncHandler(async (req, res) => {
   // chat preference — being "online" (a web tab, or the app still connected in
   // the background) must not stop the phone from popping it up. The app itself
   // shows an in-app banner instead while it is open, and hides the text on the lock screen.
-  if (recipients.length) pushNow(recipients, { title, body: preview.slice(0, 200), link: `/chat/${conv._id}`, category: 'chat' });
+  if (recipients.length) void pushNow(recipients, { title, body: preview.slice(0, 200), link: `/chat/${conv._id}`, category: 'chat' });
 
   res.status(201).json(populated);
 });

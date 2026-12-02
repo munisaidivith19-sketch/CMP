@@ -67,8 +67,8 @@ function keepUnmanaged(actor, previous, requested) {
 export async function applyPolicies(req, targetId, rawPolicies, { merge = false } = {}) {
   const actor = req.user;
   if (String(targetId) === String(actor._id)) {
-    logAudit(req, 'PRIVILEGE_ESCALATION_BLOCKED', { outcome: 'denied', target: actor, reason: 'self_policy_change' });
-    logSecurity(req, 'POLICY_DENIED', { success: false, target: actor, reason: 'self_policy_change' });
+    void logAudit(req, 'PRIVILEGE_ESCALATION_BLOCKED', { outcome: 'denied', target: actor, reason: 'self_policy_change' });
+    void logSecurity(req, 'POLICY_DENIED', { success: false, target: actor, reason: 'self_policy_change' });
     throw new ApiError(403, 'You cannot change your own policies');
   }
 
@@ -87,19 +87,19 @@ export async function applyPolicies(req, targetId, rawPolicies, { merge = false 
   const delegated = actor.role !== 'super_admin';
   // A staff account is changed only by an Admin that manages staff accounts in its department.
   if (delegated && staffTarget && !adminAllows(actor, 'staff_management', 'edit', target.department)) {
-    logAudit(req, 'PRIVILEGE_ESCALATION_BLOCKED', { outcome: 'denied', target, reason: 'staff_target_outside_scope' });
+    void logAudit(req, 'PRIVILEGE_ESCALATION_BLOCKED', { outcome: 'denied', target, reason: 'staff_target_outside_scope' });
     throw new ApiError(403, 'You need Staff Management → edit for this account to change its policies', undefined, { code: 'DELEGATION_EXCEEDED' });
   }
   if (delegated && !staffTarget && isPolicyManaged(actor) && !target.policyManaged) {
-    logAudit(req, 'PRIVILEGE_ESCALATION_BLOCKED', { outcome: 'denied', target, reason: 'legacy_admin_target' });
+    void logAudit(req, 'PRIVILEGE_ESCALATION_BLOCKED', { outcome: 'denied', target, reason: 'legacy_admin_target' });
     throw new ApiError(403, 'Only IT support can restrict a legacy (unrestricted) Admin');
   }
   if (delegated && merge) policies = keepUnmanaged(actor, previous, policies);
 
   const tooMuch = exceedsAuthority(actor, previous, policies, target);
   if (tooMuch) {
-    logAudit(req, 'PRIVILEGE_ESCALATION_BLOCKED', { outcome: 'denied', target, reason: tooMuch, details: { requested: policies } });
-    logSecurity(req, 'POLICY_DENIED', { success: false, target, reason: 'exceeds_actor_authority' });
+    void logAudit(req, 'PRIVILEGE_ESCALATION_BLOCKED', { outcome: 'denied', target, reason: tooMuch, details: { requested: policies } });
+    void logSecurity(req, 'POLICY_DENIED', { success: false, target, reason: 'exceeds_actor_authority' });
     throw new ApiError(403, tooMuch, undefined, { code: 'DELEGATION_EXCEEDED' });
   }
 
@@ -117,8 +117,8 @@ export async function applyPolicies(req, targetId, rawPolicies, { merge = false 
   const details = { previous, new: policies, targetRole: target.role, ...(staffTarget ? { additional: true } : { wasPolicyManaged: Boolean(target.policyManaged) }) };
   await logAudit(req, 'POLICIES_CHANGED', { target: updated, details });
   // Delegated changes are also visible in the routine Security & Logs view.
-  if (delegated) logSecurity(req, 'POLICIES_CHANGED', { target: updated, entityType: 'user', entityId: updated._id, details });
-  notifyUsers([updated._id], {
+  if (delegated) void logSecurity(req, 'POLICIES_CHANGED', { target: updated, entityType: 'user', entityId: updated._id, details });
+  void notifyUsers([updated._id], {
     type: 'system',
     title: staffTarget ? 'Your additional permissions changed' : 'Your administrator permissions changed',
     message: staffTarget
@@ -154,8 +154,8 @@ export function validateCreationPolicies(req, { role, department, policyMode, po
   }
   const actor = req.user;
   const deny = (reason, message, code = 'DELEGATION_EXCEEDED') => {
-    logAudit(req, 'PRIVILEGE_ESCALATION_BLOCKED', { outcome: 'denied', reason, details: { targetRole: role, via: 'user_create', requested } });
-    logSecurity(req, 'POLICY_DENIED', { success: false, reason, details: { targetRole: role, via: 'user_create' } });
+    void logAudit(req, 'PRIVILEGE_ESCALATION_BLOCKED', { outcome: 'denied', reason, details: { targetRole: role, via: 'user_create', requested } });
+    void logSecurity(req, 'POLICY_DENIED', { success: false, reason, details: { targetRole: role, via: 'user_create' } });
     throw new ApiError(403, message, undefined, { code });
   };
   if (!isStaffGrantee({ role })) throw new ApiError(422, 'This account type cannot hold additional policies; it uses its role\'s access', [{ field: 'policyMode', message: 'Not available for this role' }]);
@@ -181,7 +181,7 @@ export function validateCreationPolicies(req, { role, department, policyMode, po
 export async function auditCreationPolicies(req, user, policies) {
   const details = { previous: [], new: policies, targetRole: user.role, additional: true, via: 'user_create' };
   await logAudit(req, 'POLICIES_CHANGED', { target: user, details });
-  if (req.user.role !== 'super_admin') logSecurity(req, 'POLICIES_CHANGED', { target: user, entityType: 'user', entityId: user._id, details });
+  if (req.user.role !== 'super_admin') void logSecurity(req, 'POLICIES_CHANGED', { target: user, entityType: 'user', entityId: user._id, details });
 }
 
 /**
@@ -241,7 +241,7 @@ const plainDelegation = (d) => {
 export async function applyDelegation(req, targetId, rawDelegation) {
   const actor = req.user;
   if (actor.role !== 'super_admin') {
-    logAudit(req, 'PRIVILEGE_ESCALATION_BLOCKED', { outcome: 'denied', reason: 'delegation_not_super_admin', details: { target: String(targetId) } });
+    void logAudit(req, 'PRIVILEGE_ESCALATION_BLOCKED', { outcome: 'denied', reason: 'delegation_not_super_admin', details: { target: String(targetId) } });
     throw new ApiError(403, 'Only IT support can change delegation limits');
   }
   const target = await User.findById(targetId).select('role policyManaged delegation name email');
@@ -263,7 +263,7 @@ export async function applyDelegation(req, targetId, rawDelegation) {
   if (!updated) throw new ApiError(409, 'The account changed while saving. Reload and try again.');
 
   await logAudit(req, 'DELEGATION_CHANGED', { target: updated, details: { previous, new: delegation } });
-  notifyUsers([updated._id], {
+  void notifyUsers([updated._id], {
     type: 'system',
     title: 'Your administrator permissions changed',
     message: 'The roles you may create or assign, or the permissions you may delegate, were updated.',

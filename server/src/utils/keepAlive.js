@@ -11,6 +11,8 @@
  * automatically) or KEEP_ALIVE_URL. Never in development or tests. Set
  * KEEP_ALIVE=false to switch it off.
  */
+import { trimTrailingSlashes } from './strings.js';
+
 const INTERVAL_MS = 14 * 60 * 1000;
 const WINDOW_START = 5 * 60 + 30; // 05:30 IST
 const WINDOW_END = 22 * 60; // 22:00 IST
@@ -32,7 +34,7 @@ export const inKeepAliveWindow = (date = new Date()) => {
 export function keepAliveUrl(envVars = process.env) {
   if (envVars.KEEP_ALIVE === 'false' || envVars.NODE_ENV === 'test') return null;
   if (envVars.KEEP_ALIVE_URL) return envVars.KEEP_ALIVE_URL.trim();
-  if (envVars.RENDER_EXTERNAL_URL) return `${envVars.RENDER_EXTERNAL_URL.trim().replace(/\/+$/, '')}/api/health`;
+  if (envVars.RENDER_EXTERNAL_URL) return `${trimTrailingSlashes(envVars.RENDER_EXTERNAL_URL.trim())}/api/health`;
   return null;
 }
 

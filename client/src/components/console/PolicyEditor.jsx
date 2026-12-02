@@ -74,9 +74,9 @@ function PolicyEditor({ catalogue, value, onChange, disabled }) {
                 return (
                   <label key={action} className={cn('flex cursor-pointer items-start gap-2.5 rounded-xl p-2 text-sm transition', checked ? 'bg-primary-500/10' : 'hover:bg-white/40 dark:hover:bg-white/5')}>
                     <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary-600" checked={checked} onChange={() => toggle(module, action)} />
-                    <span>
-                      <span className="font-bold capitalize">{action}</span>
-                      <span className="block text-xs muted">{meaning}</span>
+                    <span className="font-bold capitalize">
+                      {action}
+                      <span className="block text-xs font-normal normal-case muted">{meaning}</span>
                     </span>
                   </label>
                 );

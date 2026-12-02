@@ -173,7 +173,7 @@ export function startAlumniSchedulers() {
   const INTERVALS = { sessionReminders: 5, eventReminders: 5, expireJobs: 30, completeEvents: 30, expireInvites: 30, expireMentorshipRequests: 360, reconcileMentorCounts: 360 };
   for (const [name, min] of Object.entries(INTERVALS)) registerJob(`alumni.${name}`, { intervalMs: min * 60 * 1000, description: `Alumni ${name}` });
   const safeRun = (fn, name) => {
-    runJob(`alumni.${name}`, fn, { logTag: `[alumni-scheduler] ${name}` });
+    void runJob(`alumni.${name}`, fn, { logTag: `[alumni-scheduler] ${name}` });
   };
 
   // Immediate kick-off on startup

@@ -94,7 +94,7 @@ export default function FacultyRoleAssignmentsTab() {
       toast.success(res.message || 'Class In-Charge assigned successfully');
       setAssignModal(null);
       setSelectedFacultyId('');
-      refetch();
+      void refetch();
     } catch (err) {
       toast.error(errMsg(err));
     }
@@ -119,7 +119,7 @@ export default function FacultyRoleAssignmentsTab() {
       toast.success(res.message || 'Classes swapped successfully');
       setSwapModal(null);
       setTargetClassKey('');
-      refetch();
+      void refetch();
     } catch (err) {
       toast.error(errMsg(err));
     }
@@ -134,7 +134,7 @@ export default function FacultyRoleAssignmentsTab() {
       }).unwrap();
       toast.success(res.message || 'Class In-Charge relieved successfully');
       setUnassignConfirm(null);
-      refetch();
+      void refetch();
     } catch (err) {
       toast.error(errMsg(err));
     }
@@ -151,7 +151,7 @@ export default function FacultyRoleAssignmentsTab() {
       toast.success(res.message || 'HOD assigned successfully');
       setHodModal(null);
       setSelectedHodFacultyId('');
-      refetch();
+      void refetch();
     } catch (err) {
       toast.error(errMsg(err));
     }
@@ -166,7 +166,7 @@ export default function FacultyRoleAssignmentsTab() {
       }).unwrap();
       toast.success(res.message || 'HOD demoted to faculty successfully');
       setDemoteHodConfirm(null);
-      refetch();
+      void refetch();
     } catch (err) {
       toast.error(errMsg(err));
     }
@@ -546,8 +546,9 @@ export default function FacultyRoleAssignmentsTab() {
             )}
 
             <div>
-              <label className="label text-xs">Select Faculty</label>
+              <label className="label text-xs" htmlFor="fra-faculty">Select Faculty</label>
               <select
+                id="fra-faculty"
                 value={selectedFacultyId}
                 onChange={(e) => setSelectedFacultyId(e.target.value)}
                 className="input text-xs w-full mt-1"
@@ -601,8 +602,9 @@ export default function FacultyRoleAssignmentsTab() {
             </div>
 
             <div>
-              <label className="label text-xs">Select Faculty Candidate</label>
+              <label className="label text-xs" htmlFor="fra-hod-faculty">Select Faculty Candidate</label>
               <select
+                id="fra-hod-faculty"
                 value={selectedHodFacultyId}
                 onChange={(e) => setSelectedHodFacultyId(e.target.value)}
                 className="input text-xs w-full mt-1"

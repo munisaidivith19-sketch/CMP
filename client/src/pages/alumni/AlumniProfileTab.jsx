@@ -289,10 +289,10 @@ export default function AlumniProfileTab() {
         </h3>
 
         <div className="space-y-2">
-          <label className="text-xs font-bold uppercase tracking-wider text-slate-400">
+          <span id="mentorship-domains-label" className="text-xs font-bold uppercase tracking-wider text-slate-400">
             Mentorship Focus Domains
-          </label>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          </span>
+          <div role="group" aria-labelledby="mentorship-domains-label" className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {MENTORSHIP_DOMAINS.map((d) => (
               <label
                 key={d}

@@ -198,7 +198,14 @@ export function EmergencyApprovedCode({ pass }) {
       <Button variant="soft" icon={QrCode} onClick={() => setShowQr((v) => !v)}>
         {showQr ? 'Hide QR' : 'Show QR'}
       </Button>
-      <p className="text-xs muted">Present this code or QR to Security.</p>
+      <p className="text-xs muted">
+        Present this code or QR to Security.
+        {data.exitDeadline && (
+          <>
+            {' '}Leave campus by <span className="font-bold">{fmtDateTime(data.exitDeadline)}</span>, or this pass expires.
+          </>
+        )}
+      </p>
     </div>
   );
 }

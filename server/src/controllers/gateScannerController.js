@@ -94,7 +94,7 @@ function exitProblemCode(pass, problem) {
 const committed = (pass, direction) => ({
   outcome: 'success',
   code: direction === 'out' ? 'EXIT_RECORDED' : 'RETURN_RECORDED',
-  message: direction === 'out' && pass.dayScholarOuting ? 'Exit recorded — day scholar outing complete.' : SCAN_MESSAGES[direction === 'out' ? 'EXIT_RECORDED' : 'RETURN_RECORDED'],
+  message: direction === 'out' && pass.dayScholarOuting ? 'Exit recorded — day scholar outing complete.' : direction === 'out' && pass.endsAtExit ? 'Exit recorded — day scholar pass complete.' : SCAN_MESSAGES[direction === 'out' ? 'EXIT_RECORDED' : 'RETURN_RECORDED'],
   gatePass: pass._id,
   student: pass.student?._id || pass.student,
   recordedAt: direction === 'out' ? pass.actualExit : pass.actualReturn,
@@ -128,7 +128,7 @@ async function notFound(req, event, unknownCode) {
 /** Resolve the credential and run the existing commit. Business refusals come back as results; only real failures throw. */
 async function processScan(req, event, parsed) {
   if (parsed.direction === 'out') {
-    const pass = await GatePass.findOne({ verificationCode: parsed.code }).select('student status actualExit verificationExpiry leaveAt fromDate dayScholarOuting passType');
+    const pass = await GatePass.findOne({ verificationCode: parsed.code }).select('student status actualExit verificationExpiry exitDeadline leaveAt fromDate dayScholarOuting endsAtExit passType');
     if (!pass) return notFound(req, event, 'UNKNOWN_CREDENTIAL');
     await GateScanEvent.updateOne({ _id: event._id }, { $set: { gatePass: pass._id, student: pass.student } });
     const problems = problemsFor(pass);
@@ -203,7 +203,7 @@ async function scanView(event, extra = {}) {
 async function settle(event) {
   if (event.state === 'done') return scanView(event, { replayed: true });
   if (event.gatePass && event.direction) {
-    const pass = await GatePass.findById(event.gatePass).select('student actualExit actualReturn exitVerifiedBy returnVerifiedBy dayScholarOuting').lean();
+    const pass = await GatePass.findById(event.gatePass).select('student actualExit actualReturn exitVerifiedBy returnVerifiedBy dayScholarOuting endsAtExit').lean();
     const at = event.direction === 'out' ? pass?.actualExit : pass?.actualReturn;
     const by = event.direction === 'out' ? pass?.exitVerifiedBy : pass?.returnVerifiedBy;
     if (at && by && String(by) === String(event.guard) && new Date(at) >= new Date(event.createdAt)) {

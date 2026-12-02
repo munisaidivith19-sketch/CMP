@@ -373,7 +373,7 @@ export const createExams = asyncHandler(async (req, res) => {
   const created = await withTransaction((txn) => Exam.insertMany(docs, txn ? { session: txn } : {}));
   for (const e of created) {
     logActivity(req, `exam.${status === 'published' ? 'published' : 'created'}`, { entityType: 'exam', entityId: e._id, summary: `[${user.role}] ${describe(e)}` });
-    if (status === 'published') notifyExamChange(e, 'published', user);
+    if (status === 'published') void notifyExamChange(e, 'published', user);
   }
   announce({ dates: [...new Set(created.map((e) => dayKey(e.date)))] });
   const populated = await Exam.find({ _id: { $in: created.map((e) => e._id) } }).sort({ date: 1, startTime: 1 }).populate(POPULATE).lean();
@@ -434,7 +434,7 @@ export const updateExam = asyncHandler(async (req, res) => {
   exam.history.push({ action: 'updated', by: user._id, role: user.role, at: new Date(), summary: before === after ? 'Details updated' : `${before} → ${after}`.slice(0, 400) });
   await exam.save();
   logActivity(req, 'exam.updated', { entityType: 'exam', entityId: exam._id, summary: `[${user.role}] ${after}` });
-  if (exam.status === 'published' && before !== after) notifyExamChange(exam, 'updated', user);
+  if (exam.status === 'published' && before !== after) void notifyExamChange(exam, 'updated', user);
   announce({ dates: [...new Set([before.match(/\d{4}-\d{2}-\d{2}/)?.[0], dayKey(exam.date)].filter(Boolean))] });
   return respond(res, exam, user);
 });
@@ -456,7 +456,7 @@ export const publishExam = asyncHandler(async (req, res) => {
   );
   if (!claimed) throw new ApiError(409, 'This exam was just changed by someone else — reload and try again');
   logActivity(req, 'exam.published', { entityType: 'exam', entityId: exam._id, summary: `[${user.role}] ${describe(claimed)}` });
-  notifyExamChange(claimed, 'published', user);
+  void notifyExamChange(claimed, 'published', user);
   announce({ dates: [dayKey(claimed.date)] });
   return respond(res, claimed, user);
 });
@@ -482,7 +482,7 @@ export const cancelExam = asyncHandler(async (req, res) => {
   );
   if (!claimed) throw new ApiError(409, 'This exam was just changed by someone else — reload and try again');
   logActivity(req, 'exam.cancelled', { entityType: 'exam', entityId: exam._id, summary: `[${user.role}] ${describe(claimed)}${reason ? ` — ${reason}` : ''}` });
-  if (exam.status === 'published') notifyExamChange(claimed, 'cancelled', user);
+  if (exam.status === 'published') void notifyExamChange(claimed, 'cancelled', user);
   announce({ dates: [dayKey(claimed.date)] });
   return respond(res, claimed, user);
 });

@@ -81,7 +81,7 @@ export default function UserMenu() {
             role="menuitem"
             onClick={() => {
               close();
-              signOut();
+              void signOut();
             }}
             className={cn(itemCls, 'text-rose-600 hover:!bg-rose-500/10 dark:text-rose-400')}
           >

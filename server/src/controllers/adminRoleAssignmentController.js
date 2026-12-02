@@ -257,11 +257,11 @@ export const assignClassInCharge = asyncHandler(async (req, res) => {
     previousInCharge.tokenVersion = (previousInCharge.tokenVersion || 0) + 1;
     await previousInCharge.save();
     await revokeSessions({ user: previousInCharge._id }, 'class_in_charge_vacated');
-    logSecurity(req, 'CLASS_IN_CHARGE_CHANGED', {
+    void logSecurity(req, 'CLASS_IN_CHARGE_CHANGED', {
       target: previousInCharge,
       details: { action: 'vacated_by_reassignment', class: { department, year: numYear, semester: numSem, section: normSec } },
     });
-    notifyUsers([previousInCharge._id], {
+    void notifyUsers([previousInCharge._id], {
       type: 'system',
       title: 'Class In-Charge Assignment Relieved',
       message: `Your Class In-Charge assignment for ${department} Year ${numYear} Section ${normSec} has been reassigned.`,
@@ -282,11 +282,11 @@ export const assignClassInCharge = asyncHandler(async (req, res) => {
     entityId: faculty._id,
     summary: `${faculty.name} assigned Class In-Charge of ${department} Yr ${numYear}-${normSec}`,
   });
-  logSecurity(req, 'CLASS_IN_CHARGE_CHANGED', {
+  void logSecurity(req, 'CLASS_IN_CHARGE_CHANGED', {
     target: faculty,
     details: { action: 'assigned', class: { department, year: numYear, semester: numSem, section: normSec } },
   });
-  notifyUsers([faculty._id], {
+  void notifyUsers([faculty._id], {
     type: 'system',
     title: 'Class In-Charge Assignment',
     message: `You are now the Class In-Charge of ${department} Year ${numYear} Section ${normSec}.`,
@@ -388,23 +388,23 @@ export const swapClassInCharge = asyncHandler(async (req, res) => {
     entityId: f1._id,
     summary: `Swapped Class In-Charge roles between ${f1.name} and ${f2.name}`,
   });
-  logSecurity(req, 'CLASS_IN_CHARGE_CHANGED', {
+  void logSecurity(req, 'CLASS_IN_CHARGE_CHANGED', {
     target: f1,
     details: { action: 'swap', counterpart: f2._id, newScope: f2Scope },
   });
-  logSecurity(req, 'CLASS_IN_CHARGE_CHANGED', {
+  void logSecurity(req, 'CLASS_IN_CHARGE_CHANGED', {
     target: f2,
     details: { action: 'swap', counterpart: f1._id, newScope: f1Scope },
   });
 
   if (f2Scope) {
-    notifyUsers([f1._id], {
+    void notifyUsers([f1._id], {
       type: 'system',
       title: 'Class In-Charge Handover',
       message: `You are now the Class In-Charge of ${f2Scope.department} Year ${f2Scope.year} Section ${f2Scope.section}.`,
     });
   } else {
-    notifyUsers([f1._id], {
+    void notifyUsers([f1._id], {
       type: 'system',
       title: 'Class In-Charge Relieved',
       message: 'You have been relieved of your Class In-Charge duties and are now general faculty.',
@@ -412,13 +412,13 @@ export const swapClassInCharge = asyncHandler(async (req, res) => {
   }
 
   if (f1Scope) {
-    notifyUsers([f2._id], {
+    void notifyUsers([f2._id], {
       type: 'system',
       title: 'Class In-Charge Handover',
       message: `You are now the Class In-Charge of ${f1Scope.department} Year ${f1Scope.year} Section ${f1Scope.section}.`,
     });
   } else {
-    notifyUsers([f2._id], {
+    void notifyUsers([f2._id], {
       type: 'system',
       title: 'Class In-Charge Relieved',
       message: 'You have been relieved of your Class In-Charge duties and are now general faculty.',
@@ -473,11 +473,11 @@ export const unassignClassInCharge = asyncHandler(async (req, res) => {
     entityId: faculty._id,
     summary: `${faculty.name} relieved of Class In-Charge duties`,
   });
-  logSecurity(req, 'CLASS_IN_CHARGE_CHANGED', {
+  void logSecurity(req, 'CLASS_IN_CHARGE_CHANGED', {
     target: faculty,
     details: { action: 'unassigned', previousScope: prevScope },
   });
-  notifyUsers([faculty._id], {
+  void notifyUsers([faculty._id], {
     type: 'system',
     title: 'Class In-Charge Relieved',
     message: 'You have been relieved of Class In-Charge responsibilities and reverted to department faculty.',
@@ -529,11 +529,11 @@ export const setDepartmentHod = asyncHandler(async (req, res) => {
       entityId: previousHod._id,
       summary: `${previousHod.name} demoted from HOD to Faculty (${department})`,
     });
-    logSecurity(req, 'ROLE_CHANGED', {
+    void logSecurity(req, 'ROLE_CHANGED', {
       target: previousHod,
       details: { oldRole: 'hod', newRole: 'faculty', department },
     });
-    notifyUsers([previousHod._id], {
+    void notifyUsers([previousHod._id], {
       type: 'system',
       title: 'Department Role Update',
       message: `Your role has been updated to Faculty in ${department}.`,
@@ -555,11 +555,11 @@ export const setDepartmentHod = asyncHandler(async (req, res) => {
     entityId: candidate._id,
     summary: `${candidate.name} promoted to HOD of ${department}`,
   });
-  logSecurity(req, 'ROLE_CHANGED', {
+  void logSecurity(req, 'ROLE_CHANGED', {
     target: candidate,
     details: { oldRole, newRole: 'hod', department },
   });
-  notifyUsers([candidate._id], {
+  void notifyUsers([candidate._id], {
     type: 'system',
     title: 'Department Role Update',
     message: `Congratulations! You have been appointed as HOD of ${department}.`,
@@ -606,11 +606,11 @@ export const demoteDepartmentHod = asyncHandler(async (req, res) => {
     entityId: hod._id,
     summary: `${hod.name} demoted from HOD to Faculty (${department})`,
   });
-  logSecurity(req, 'ROLE_CHANGED', {
+  void logSecurity(req, 'ROLE_CHANGED', {
     target: hod,
     details: { oldRole: 'hod', newRole: 'faculty', department },
   });
-  notifyUsers([hod._id], {
+  void notifyUsers([hod._id], {
     type: 'system',
     title: 'Department Role Update',
     message: `Your role has been updated to Faculty in ${department}. Your dashboard has switched to Staff Dashboard.`,

@@ -15,6 +15,7 @@ import { facultyClasses, inClasses } from '../utils/academicScope.js';
 import * as otpService from '../services/otp/otpService.js';
 import * as returnSvc from '../services/gatePassReturn.js';
 import ReturnLocationCheck from '../models/ReturnLocationCheck.js';
+import MassOutpass, { MASS_OUTPASS_REASONS } from '../models/MassOutpass.js';
 import { env } from '../config/env.js';
 
 // Everyone whose queue a gate pass can sit in, for the live "updated" event.
@@ -41,12 +42,35 @@ const securityView = (pass) => ({
   student: pass.student && typeof pass.student === 'object' && pass.student.name !== undefined ? pickStudent(pass.student) : pass.student,
   parentPhone: pass.parentPhone ? otpService.maskMobile(pass.parentPhone) : pass.parentPhone,
 });
-/**
- * Gate passes never expire (the Principal's decision): an approved pass's code
- * works until it is used, cancelled or revoked. Kept as a function so callers
- * stay unchanged; it always answers "no expiry".
- */
+/** The old per-code expiry is not used: the exit deadline (exitDeadlineFor) decides instead. */
 export const verificationExpiryFor = () => null;
+
+/** After approval the student must leave campus within this time. */
+export const EXIT_WINDOW_MS = 48 * HOUR;
+
+/**
+ * When the student may first leave on this pass. An emergency pass has an exact
+ * leaving time (exit opens an hour before it). Every other pass has a "from"
+ * calendar day, stored as UTC midnight: it opens when that campus day begins
+ * (00:00 campus time), never on the day before.
+ */
+export function exitOpensAt(pass) {
+  if (pass.leaveAt) return new Date(new Date(pass.leaveAt).getTime() - EARLY_EXIT_MS);
+  return pass.fromDate ? campusDayStart(new Date(pass.fromDate)) : null;
+}
+
+/**
+ * The time by which the student must leave: 48 hours after approval, or 48 hours
+ * after the exit opens when the departure is later than the approval (so a pass
+ * approved early for a trip next week does not expire before it can be used).
+ */
+export function exitDeadlineFor(pass, approvedAt = new Date()) {
+  const opens = exitOpensAt(pass);
+  const start = opens && opens > approvedAt ? opens : approvedAt;
+  return new Date(start.getTime() + EXIT_WINDOW_MS);
+}
+
+const campusTime = (d) => new Date(d).toLocaleString('en-IN', { timeZone: campusTimezone(), dateStyle: 'medium', timeStyle: 'short' });
 const REVIEWER_FIELDS = 'name role';
 
 const isAdmin = (user) => user.role === 'admin';
@@ -126,12 +150,32 @@ export async function notifyStage(filter, payload) {
 }
 
 /**
- * Gate passes no longer expire: neither approved passes nor pending requests
- * are ever moved to 'expired'. Kept (as a no-op) because the sweep timer and
- * the verify paths still call it; passes already marked expired stay so.
+ * An approved pass the student has not used by its exit deadline becomes
+ * 'expired' (the student is told and may request a new one). Pending requests
+ * never expire, and passes approved before the deadline rule have none.
+ * Run by the sweep timer and before every gate check. Returns how many expired.
  */
 export async function expireGatePasses() {
-  return 0;
+  const now = clock.now();
+  const due = await GatePass.find({ status: 'approved', actualExit: null, exitDeadline: { $lte: now } }).select('_id').lean();
+  let count = 0;
+  for (const { _id } of due) {
+    const pass = await GatePass.findOneAndUpdate(
+      { _id, status: 'approved', actualExit: null, exitDeadline: { $lte: now } },
+      { $set: { status: 'expired' } },
+      { returnDocument: 'after' }
+    );
+    if (!pass) continue; // used or changed meanwhile
+    count += 1;
+    publish(pass);
+    notifyUsers([pass.student], {
+      type: 'gate_pass',
+      title: 'Gate pass expired',
+      message: `You did not leave campus by ${campusTime(pass.exitDeadline)}, so this gate pass has expired. Request a new one if you still need to go.`,
+      link: `/gate-pass/${pass._id}`,
+    }).catch((err) => console.error('[gate-pass] expiry notice failed:', err.message));
+  }
+  return count;
 }
 
 async function loadPass(id) {
@@ -488,7 +532,7 @@ export const getGatePassQr = asyncHandler(async (req, res) => {
   const payload = `${QR_PREFIX}${pass.verificationCode}`;
   const qr = await QRCode.toDataURL(payload, { errorCorrectionLevel: 'M', margin: 1, width: 320 });
   res.set('Cache-Control', 'no-store');
-  res.json({ code: pass.verificationCode, qr, payload, expiresAt: null, status: pass.status });
+  res.json({ code: pass.verificationCode, qr, payload, expiresAt: pass.exitDeadline || null, exitDeadline: pass.exitDeadline || null, status: pass.status });
 });
 
 // ── Approval chain: faculty → HOD → principal ───────────────────────
@@ -530,8 +574,9 @@ async function reviewStage(req, res, { stage, from, forwardFrom = from, forwardB
   if (forwarding) {
     set.status = approving ? 'approved' : to;
     if (approving) {
-      // No expiry: the code works until the pass is used, cancelled or revoked.
       set.verificationExpiry = verificationExpiryFor();
+      // The student must now leave within 48 hours (see exitDeadlineFor).
+      set.exitDeadline = exitDeadlineFor(pass, review.at);
     }
   } else {
     set.status = 'rejected';
@@ -544,18 +589,18 @@ async function reviewStage(req, res, { stage, from, forwardFrom = from, forwardB
   if (!updated) throw new ApiError(422, 'This pass was just reviewed by someone else');
 
   logActivity(req, `gate_pass.${stage}_${forwarding ? (approving ? 'approve' : 'forward') : 'reject'}`, { entityType: 'gate_pass', entityId: pass._id });
-  passSecurity(req, forwarding ? 'GATE_PASS_APPROVED' : 'GATE_PASS_REJECTED', pass, {
+  void passSecurity(req, forwarding ? 'GATE_PASS_APPROVED' : 'GATE_PASS_REJECTED', pass, {
     reason: forwarding ? undefined : reason || undefined,
     details: { stage, final: approving || !forwarding },
   });
   if (approving) logActivity(req, 'gate_pass.code_issued', { entityType: 'gate_pass', entityId: pass._id });
 
   if (approving) {
-    const code = (await GatePass.findById(updated._id).select('+verificationCode').lean()).verificationCode;
+    // The code is never put in the notification (it would show on the lock screen).
     await notifyUsers([pass.student], {
       type: 'gate_pass',
       title: 'Gate pass approved',
-      message: approvedMessage || `Your gate pass was approved. Your code is ${code} — tell it to security at the gate.`,
+      message: approvedMessage || 'Your gate pass was approved. Open the app to see your code and QR, and show it to security at the gate.',
       link: `/gate-pass/${pass._id}`,
     });
   } else if (forwarding) {
@@ -680,6 +725,8 @@ export const createEmergencyGatePass = asyncHandler(async (req, res) => {
       department: req.user.department,
       section: req.user.section,
       parentPhone: req.user.parentPhone || undefined,
+      // Day scholars do not scan back in: their emergency pass completes at the exit.
+      endsAtExit: req.user.stayType === 'day_scholar',
       description: req.body.reason,
       destination: { area: req.body.destination },
       leaveAt,
@@ -765,19 +812,19 @@ export const requestParentOtp = asyncHandler(async (req, res) => {
   try {
     otpState = await otpService.requestOtp({ pass, studentName: pass.student?.name || 'Your ward', faculty: req.user, alternate });
   } catch (err) {
-    if (err.otpEvent) otpSecurity(req, pass, 'OTP_FAILED', { reason: err.otpReason, details: { otpId: err.otpId } });
+    if (err.otpEvent) void otpSecurity(req, pass, 'OTP_FAILED', { reason: err.otpReason, details: { otpId: err.otpId } });
     throw err;
   }
   const { otpId, smsSent, ...state } = otpState;
   otpAudit(req, pass, state.resent ? 'resent' : 'requested', `OTP sent to ${state.maskedMobile}`);
   const otpDetails = { otpId, parentMobile: state.maskedMobile, smsEnabled: smsSent };
-  otpSecurity(req, pass, 'OTP_CREATED', { details: otpDetails });
+  void otpSecurity(req, pass, 'OTP_CREATED', { details: otpDetails });
   if (alternate) {
     otpAudit(req, pass, 'alternate_mobile', `OTP sent to a different number ${state.maskedMobile}: ${alternate.reason}`);
-    otpSecurity(req, pass, 'OTP_ALTERNATE_MOBILE', { reason: alternate.reason, details: otpDetails });
+    void otpSecurity(req, pass, 'OTP_ALTERNATE_MOBILE', { reason: alternate.reason, details: otpDetails });
   }
-  if (state.resent) otpSecurity(req, pass, 'OTP_RESEND', { details: otpDetails });
-  if (smsSent) otpSecurity(req, pass, 'OTP_SENT', { details: otpDetails });
+  if (state.resent) void otpSecurity(req, pass, 'OTP_RESEND', { details: otpDetails });
+  if (smsSent) void otpSecurity(req, pass, 'OTP_SENT', { details: otpDetails });
   res.set('Cache-Control', 'no-store');
   res.json({
     message: alternate
@@ -798,12 +845,12 @@ export const verifyParentOtp = asyncHandler(async (req, res) => {
   } catch (err) {
     if (err.otpEvent) {
       otpAudit(req, pass, err.otpEvent === 'expired' ? 'expired' : 'verify_failed', err.otpEvent);
-      otpSecurity(req, pass, OTP_FAILURE_EVENTS[err.otpEvent] || 'OTP_FAILED', { reason: err.otpReason || err.otpEvent });
+      void otpSecurity(req, pass, OTP_FAILURE_EVENTS[err.otpEvent] || 'OTP_FAILED', { reason: err.otpReason || err.otpEvent });
     }
     throw err;
   }
   otpAudit(req, pass, 'verified');
-  otpSecurity(req, pass, 'OTP_VERIFIED');
+  void otpSecurity(req, pass, 'OTP_VERIFIED');
 
   const updated = await GatePass.findOneAndUpdate(
     { _id: pass._id, status: 'pending_faculty' },
@@ -820,7 +867,7 @@ export const verifyParentOtp = asyncHandler(async (req, res) => {
   );
   if (!updated) throw new ApiError(409, 'This request changed while verifying — refresh and try again');
   logActivity(req, 'gate_pass.parent_verified', { entityType: 'gate_pass', entityId: pass._id });
-  notifyUsers(
+  void notifyUsers(
     [pass.student._id],
     { type: 'gate_pass', title: 'Parent verified', message: 'Your parent confirmed the request. Your class faculty can now forward it to the HOD.', link: `/gate-pass/${pass._id}` },
     { push: false }
@@ -856,7 +903,7 @@ export const cancelGatePass = asyncHandler(async (req, res) => {
     throw new ApiError(422, `A ${exists.status.replace('pending_', '')} pass cannot be cancelled`);
   }
   logActivity(req, 'gate_pass.cancel', { entityType: 'gate_pass', entityId: pass._id });
-  passSecurity(req, 'GATE_PASS_CANCELLED', pass, { reason: 'cancelled_by_student' });
+  void passSecurity(req, 'GATE_PASS_CANCELLED', pass, { reason: 'cancelled_by_student' });
   publish(pass);
   res.json(withFlags(pass));
 });
@@ -879,16 +926,13 @@ export function problemsFor(pass) {
     pending_authority: 'This pass has not been approved yet',
   };
   if (messages[pass.status]) problems.push(messages[pass.status]);
-  // An emergency pass has an exact leaving time (exit opens an hour before it).
-  // Every other pass has a "from" calendar day, stored as UTC midnight: it opens
-  // when that campus day begins (00:00 campus time), never on the day before.
-  const opensAt = pass.leaveAt
-    ? new Date(new Date(pass.leaveAt).getTime() - EARLY_EXIT_MS)
-    : pass.fromDate
-      ? campusDayStart(new Date(pass.fromDate))
-      : null;
+  const opensAt = exitOpensAt(pass);
   if (pass.status === 'approved' && opensAt && now < opensAt) {
     problems.push(`Exit is allowed from ${opensAt.toLocaleString('en-IN', { timeZone: campusTimezone() })}`);
+  }
+  // Not used within 48 hours of approval (the sweep marks it expired shortly).
+  if (pass.status === 'approved' && pass.exitDeadline && now >= new Date(pass.exitDeadline)) {
+    problems.push(`The exit window has closed: the student had to leave by ${campusTime(pass.exitDeadline)}`);
   }
   return problems;
 }
@@ -901,7 +945,7 @@ export const verifyGatePass = asyncHandler(async (req, res) => {
   const pass = await GatePass.findOne({ verificationCode: code }).populate('student', STUDENT_FIELDS);
   if (!pass) {
     logActivity(req, 'gate_pass.verify_failed', { summary: 'Unknown code' });
-    logSecurity(req, 'GATE_PASS_VERIFICATION_FAILED', { success: false, reason: 'unknown_code', entityType: 'gate_pass' });
+    void logSecurity(req, 'GATE_PASS_VERIFICATION_FAILED', { success: false, reason: 'unknown_code', entityType: 'gate_pass' });
     throw new ApiError(404, 'Invalid or already-used verification code');
   }
 
@@ -911,8 +955,8 @@ export const verifyGatePass = asyncHandler(async (req, res) => {
   logActivity(req, 'gate_pass.verify', { entityType: 'gate_pass', entityId: pass._id });
 
   const problems = problemsFor(pass);
-  if (problems.length) passSecurity(req, 'GATE_PASS_VERIFICATION_FAILED', pass, { success: false, reason: problems[0] });
-  else passSecurity(req, 'GATE_PASS_QR_VERIFIED', pass, { details: { direction: 'out' } });
+  if (problems.length) void passSecurity(req, 'GATE_PASS_VERIFICATION_FAILED', pass, { success: false, reason: problems[0] });
+  else void passSecurity(req, 'GATE_PASS_QR_VERIFIED', pass, { details: { direction: 'out' } });
   // The exit code only lets a student out. Coming back needs the return
   // credential the student gets after the location check.
   const nextAction = problems.length ? null : pass.status === 'approved' ? 'out' : null;
@@ -947,9 +991,10 @@ export async function confirmExit(req, passId, code) {
   const problems = problemsFor(pass);
   if (problems.length) throw new ApiError(422, problems[0]);
 
-  // A day scholar's Outing has no return step: the exit completes it.
+  // A day scholar's Outing or emergency pass has no return step: the exit completes it.
   const now = new Date();
-  const set = pass.dayScholarOuting
+  const endsAtExit = pass.dayScholarOuting || pass.endsAtExit;
+  const set = endsAtExit
     ? { status: 'completed', actualExit: now, exitVerifiedBy: req.user._id, verificationExpiry: now }
     : { status: 'active', actualExit: now, exitVerifiedBy: req.user._id };
   const updated = await GatePass.findOneAndUpdate(
@@ -960,7 +1005,7 @@ export async function confirmExit(req, passId, code) {
   if (!updated) throw new ApiError(409, 'Exit has already been recorded');
 
   logActivity(req, 'gate_pass.out', { entityType: 'gate_pass', entityId: pass._id });
-  passSecurity(req, 'GATE_PASS_EXIT_CONFIRMED', updated);
+  void passSecurity(req, 'GATE_PASS_EXIT_CONFIRMED', updated);
   // The parent's SMS is slow (an outside service) and cannot change the result, so the gate
   // is answered first and the message is sent in the background; its outcome is still logged.
   returnSvc
@@ -968,12 +1013,16 @@ export async function confirmExit(req, passId, code) {
     .then((exitNotice) => logActivity(req, exitNotice.parentSent ? 'gate_pass.parent_exit_notified' : 'gate_pass.parent_exit_notice_failed', { entityType: 'gate_pass', entityId: updated._id }))
     .catch((err) => console.error('[gate-pass] parent exit notice failed:', err.message));
   logActivity(req, 'gate_pass.code_consumed', { entityType: 'gate_pass', entityId: pass._id });
-  notifyUsers(
+  void notifyUsers(
     [pass.student],
     {
       type: 'gate_pass',
       title: 'Exit recorded',
-      message: pass.dayScholarOuting ? 'Have a safe trip. Your outing pass is now complete.' : 'Have a safe trip. Remember to check in when you return.',
+      message: pass.dayScholarOuting
+        ? 'Have a safe trip. Your outing pass is now complete.'
+        : pass.endsAtExit
+          ? 'Have a safe trip. Your gate pass is now complete.'
+          : 'Have a safe trip. Remember to check in when you return.',
       link: `/gate-pass/${pass._id}`,
     },
     { push: false }
@@ -1012,12 +1061,12 @@ export async function confirmReturn(req, passId, credential) {
     if (pass.status === 'completed') throw new ApiError(409, 'This student’s return has already been recorded');
     if (pass.status !== 'active') throw new ApiError(422, 'The student has not exited on this pass');
     logActivity(req, 'gate_pass.return_failed', { entityType: 'gate_pass', entityId: pass._id, summary: 'Invalid or expired return credential' });
-    passSecurity(req, 'GATE_PASS_VERIFICATION_FAILED', pass, { success: false, reason: 'invalid_or_expired_return_credential' });
+    void passSecurity(req, 'GATE_PASS_VERIFICATION_FAILED', pass, { success: false, reason: 'invalid_or_expired_return_credential' });
     throw new ApiError(422, 'Invalid or expired return code — ask the student to verify their location again');
   }
 
   logActivity(req, 'gate_pass.in', { entityType: 'gate_pass', entityId: updated._id });
-  passSecurity(req, 'GATE_PASS_RETURN_CONFIRMED', updated);
+  void passSecurity(req, 'GATE_PASS_RETURN_CONFIRMED', updated);
   publish(updated);
   // Class faculty are told after the gate has its answer (same reason as the exit SMS).
   returnSvc.notifyReturned({ pass: updated, student: updated.student, returnedAt: now }).catch((err) => console.error('[gate-pass] return notice failed:', err.message));
@@ -1101,7 +1150,7 @@ export const getReturnCredential = asyncHandler(async (req, res) => {
 export const adminReturnOverride = asyncHandler(async (req, res) => {
   const pass = await GatePass.findById(req.params.id).populate('student', STUDENT_FIELDS);
   if (!pass) throw new ApiError(404, 'Gate pass not found');
-  if (pass.status !== 'active' || !pass.actualExit || pass.dayScholarOuting) {
+  if (pass.status !== 'active' || !pass.actualExit || pass.dayScholarOuting || pass.endsAtExit) {
     throw new ApiError(422, NOT_OUTSIDE[pass.status] || 'This pass is not waiting for a return');
   }
   const reason = String(req.body.reason).trim();
@@ -1109,8 +1158,8 @@ export const adminReturnOverride = asyncHandler(async (req, res) => {
   await returnSvc.issueReturnCredential(pass._id, pass.student._id, now, { by: req.user._id, reason });
 
   logActivity(req, 'gate_pass.return_override', { entityType: 'gate_pass', entityId: pass._id, summary: reason });
-  passSecurity(req, 'GATE_PASS_RETURN_OVERRIDE', pass, { details: { reason } });
-  notifyUsers([pass.student._id], {
+  void passSecurity(req, 'GATE_PASS_RETURN_OVERRIDE', pass, { details: { reason } });
+  void notifyUsers([pass.student._id], {
     type: 'gate_pass',
     title: 'Return approved by Admin',
     message: 'Open your gate pass and show the Return QR / code to Security at the gate.',
@@ -1129,17 +1178,17 @@ export const verifyReturnCredential = asyncHandler(async (req, res) => {
   const pass = await GatePass.findOne(credential).populate('student', STUDENT_FIELDS);
   if (!pass) {
     logActivity(req, 'gate_pass.return_verify_failed', { summary: 'Unknown return credential' });
-    logSecurity(req, 'GATE_PASS_VERIFICATION_FAILED', { success: false, reason: 'unknown_return_credential', entityType: 'gate_pass' });
+    void logSecurity(req, 'GATE_PASS_VERIFICATION_FAILED', { success: false, reason: 'unknown_return_credential', entityType: 'gate_pass' });
     throw new ApiError(404, 'Invalid or already-used return code');
   }
   if (pass.status !== 'active' || !pass.actualExit) throw new ApiError(422, 'This pass is not waiting for a return');
   if (pass.returnCredentialExpiresAt <= new Date()) {
     logActivity(req, 'gate_pass.return_verify_failed', { entityType: 'gate_pass', entityId: pass._id, summary: 'Expired return credential' });
-    passSecurity(req, 'GATE_PASS_VERIFICATION_FAILED', pass, { success: false, reason: 'expired_return_credential' });
+    void passSecurity(req, 'GATE_PASS_VERIFICATION_FAILED', pass, { success: false, reason: 'expired_return_credential' });
     throw new ApiError(410, 'This return code has expired — ask the student to verify their location again');
   }
   logActivity(req, 'gate_pass.return_verify', { entityType: 'gate_pass', entityId: pass._id });
-  passSecurity(req, 'GATE_PASS_QR_VERIFIED', pass, { details: { direction: 'in' } });
+  void passSecurity(req, 'GATE_PASS_QR_VERIFIED', pass, { details: { direction: 'in' } });
   res.json({
     valid: true,
     nextAction: 'inside',
@@ -1148,34 +1197,6 @@ export const verifyReturnCredential = asyncHandler(async (req, res) => {
     expiresAt: pass.returnCredentialExpiresAt,
     pass: withFlags(pass),
   });
-});
-
-// ── Revoke ─────────────────────────────────────────────────────────
-
-export const revokeGatePass = asyncHandler(async (req, res) => {
-  const updated = await GatePass.findOneAndUpdate(
-    { _id: req.params.id, status: { $in: [...GATE_PASS_PENDING_STATUSES, 'approved'] } },
-    {
-      $set: { status: 'revoked', revokedBy: req.user._id, revokedAt: new Date(), revokeReason: req.body?.reason || '' },
-      $unset: { verificationCode: 1 },
-    },
-    { returnDocument: 'after' }
-  );
-  if (!updated) {
-    const pass = await loadPass(req.params.id);
-    throw new ApiError(422, pass.status === 'active' ? 'The student is already outside — record their return instead' : `A ${pass.status} pass cannot be revoked`);
-  }
-
-  logActivity(req, 'gate_pass.revoke', { entityType: 'gate_pass', entityId: updated._id });
-  passSecurity(req, 'GATE_PASS_REVOKED', updated, { reason: updated.revokeReason || undefined });
-  notifyUsers([updated.student], {
-    type: 'gate_pass',
-    title: 'Gate pass revoked',
-    message: updated.revokeReason || 'Your gate pass has been revoked',
-    link: `/gate-pass/${updated._id}`,
-  });
-  publish(updated);
-  res.json(withFlags(updated));
 });
 
 // ── Staff overview dashboard (admin / faculty / hod / principal / ao / dean / chairman) ────
@@ -1265,7 +1286,7 @@ async function gateHistory(req, res, day) {
   const endOfDay = dayTs.$lt;
   const guard = await dashboardGuard(req.user);
   // A day scholar's Outing ends at the exit, so it is never "outside".
-  const outsideFilter = { dayScholarOuting: { $ne: true }, actualExit: { $lt: endOfDay }, $or: [{ actualReturn: null }, { actualReturn: { $gte: endOfDay } }] };
+  const outsideFilter = { dayScholarOuting: { $ne: true }, endsAtExit: { $ne: true }, actualExit: { $lt: endOfDay }, $or: [{ actualReturn: null }, { actualReturn: { $gte: endOfDay } }] };
 
   const [exits, returns, requests, outside, pendingPasses] = await Promise.all([
     GatePass.find({ actualExit: dayTs }).populate('student', STUDENT_FIELDS).populate('exitVerifiedBy', 'name').sort({ actualExit: 1 }).lean(),
@@ -1396,6 +1417,66 @@ export const gateDashboard = asyncHandler(async (req, res) => {
 
 // ── Principal: Institutional Mass Outpass Authorization ─────────────
 
+const MASS_CODE_ROUNDS = 4;
+
+/** What the not-issued list keeps of a student (a copy, so it reads correctly later). */
+const notIssuedEntry = (h, reason, detail) => ({
+  student: h._id,
+  name: h.name,
+  rollNo: h.rollNo,
+  department: h.department,
+  year: h.year,
+  section: h.section,
+  reason,
+  reasonText: MASS_OUTPASS_REASONS[reason],
+  ...(detail ? { detail: String(detail).slice(0, 300) } : {}),
+});
+
+/**
+ * Insert the mass passes. A code clash with another live pass only redraws that
+ * pass's code (up to MASS_CODE_ROUNDS times); it never fails the whole batch.
+ * Returns the students who got a pass and the ones that could not be created.
+ */
+async function insertMassPasses(runId, docsByStudent) {
+  const failed = new Map(); // student id → { reason, detail }
+  let remaining = [...docsByStudent.keys()];
+  const usedCodes = new Set(
+    (await GatePass.find({ verificationCode: { $type: 'string' } }).select('+verificationCode').distinct('verificationCode')).filter(Boolean)
+  );
+  for (let round = 0; round < MASS_CODE_ROUNDS && remaining.length; round += 1) {
+    const batch = [];
+    for (const id of remaining) {
+      let code;
+      do code = generateGatePassSecurityCode();
+      while (usedCodes.has(code));
+      usedCodes.add(code);
+      const doc = new GatePass({ ...docsByStudent.get(id), verificationCode: code });
+      const invalid = doc.validateSync();
+      if (invalid) failed.set(id, { reason: 'invalid_record', detail: Object.values(invalid.errors).map((e) => e.message).join('; ') });
+      else batch.push(doc);
+    }
+    if (batch.length) {
+      try {
+        await GatePass.insertMany(batch, { ordered: false });
+      } catch (err) {
+        // Some inserted, some not: which ones is read back from the database below.
+        for (const we of err?.writeErrors || []) {
+          const doc = batch[we.index ?? we.err?.index];
+          const code = we.code ?? we.err?.code;
+          if (doc && code !== 11000) failed.set(String(doc.student), { reason: 'create_failed', detail: we.errmsg || we.err?.errmsg || err.message });
+        }
+        if (!err?.writeErrors) console.error('[gate-pass] mass outpass insert failed:', err?.message);
+      }
+    }
+    const issued = new Set((await GatePass.distinct('student', { massOutpass: runId })).map(String));
+    // Retry only what neither went in nor failed for a reason other than a code clash.
+    remaining = remaining.filter((id) => !issued.has(id) && !failed.has(id));
+  }
+  for (const id of remaining) failed.set(id, { reason: 'create_failed', detail: 'Could not assign a unique gate code' });
+  const issued = (await GatePass.distinct('student', { massOutpass: runId })).map(String);
+  return { issued, failed };
+}
+
 export const massApproveGatePass = asyncHandler(async (req, res) => {
   if (req.user.role !== 'principal' && req.user.role !== 'admin') {
     throw new ApiError(403, 'Only the principal can authorize institutional mass outpasses');
@@ -1405,7 +1486,7 @@ export const massApproveGatePass = asyncHandler(async (req, res) => {
   const from = new Date(fromDate);
   const to = new Date(toDate);
 
-  if (isNaN(from.getTime()) || isNaN(to.getTime())) {
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
     throw new ApiError(422, 'Invalid departure or return date');
   }
   if (to < from) {
@@ -1424,121 +1505,188 @@ export const massApproveGatePass = asyncHandler(async (req, res) => {
     area: reqDest?.area?.trim() || 'Native / Home Town',
   };
 
-  // Find all active hostellers
-  const hostellers = await User.find({
-    role: { $in: STUDENT_ROLES },
-    stayType: 'hosteler',
-    isActive: true,
-  })
+  const hostellers = await User.find({ role: { $in: STUDENT_ROLES }, stayType: 'hosteler', isActive: true })
     .select('name rollNo department year section parentPhone')
     .lean();
-
   if (!hostellers.length) {
     throw new ApiError(422, 'No active hostellers found in the institution');
   }
 
-  // Find students who already have an active pass (currently outside) or an approved pass
-  const activeOrApprovedStudentIds = await GatePass.find({
-    status: { $in: ['active', 'approved'] },
-  }).distinct('student');
-  const excludedSet = new Set(activeOrApprovedStudentIds.map(String));
+  // Who already holds a pass: outside now (active) or approved and unused.
+  const holding = await GatePass.find({ student: { $in: hostellers.map((h) => h._id) }, status: { $in: ['active', 'approved'] } })
+    .select('student status')
+    .lean();
+  const holdingStatus = new Map(holding.map((p) => [String(p.student), p.status]));
 
-  // Eligible hostellers: active hostellers currently inside campus with no active/approved pass
-  const withoutPass = hostellers.filter((h) => !excludedSet.has(String(h._id)));
-  // A pass carries the registered parent number (exit / return SMS go to it).
-  // Never invent one: a student with no parent number on file is skipped and
-  // reported, so their exit notice can never reach a stranger's phone.
-  const eligibleHostellers = withoutPass.filter((h) => String(h.parentPhone || '').trim());
-  const missingParentPhone = withoutPass.length - eligibleHostellers.length;
+  const now = new Date();
+  const run = await MassOutpass.create({
+    by: req.user._id,
+    description: description.trim(),
+    regarding,
+    fromDate: from,
+    toDate: to,
+    totalHostelers: hostellers.length,
+  });
 
-  if (!eligibleHostellers.length) {
-    return res.json({
-      success: true,
-      message: missingParentPhone
-        ? `No passes issued: ${missingParentPhone} hosteller(s) have no parent mobile number on file`
-        : 'All hostellers already have an active or approved gate pass',
-      count: 0,
-      totalHostelers: hostellers.length,
-      skippedCount: hostellers.length,
-      missingParentPhone,
+  const notIssued = [];
+  const docsByStudent = new Map();
+  for (const h of hostellers) {
+    const held = holdingStatus.get(String(h._id));
+    if (held) {
+      notIssued.push(notIssuedEntry(h, held === 'active' ? 'already_outside' : 'already_approved'));
+      continue;
+    }
+    // A pass carries the registered parent number (exit SMS goes to it). Never invent one.
+    if (!String(h.parentPhone || '').trim()) {
+      notIssued.push(notIssuedEntry(h, 'no_parent_phone'));
+      continue;
+    }
+    docsByStudent.set(String(h._id), {
+      student: h._id,
+      department: h.department,
+      section: h.section,
+      passType: 'normal',
+      regarding,
+      description: description.trim(),
+      fromDate: from,
+      toDate: to,
+      parentPhone: h.parentPhone,
+      destination,
+      status: 'approved',
+      massOutpass: run._id,
+      principalReview: { by: req.user._id, at: now, action: 'approved', reason: description.trim() || 'Institutional Mass Outpass' },
+      verificationExpiry: verificationExpiryFor(),
+      exitDeadline: exitDeadlineFor({ fromDate: from }, now),
     });
   }
 
-  // Cancel any existing pending requests for these eligible hostellers so the mass outpass cleanly supersedes them
-  const eligibleIds = eligibleHostellers.map((h) => h._id);
-  await GatePass.updateMany(
-    { student: { $in: eligibleIds }, status: { $in: GATE_PASS_PENDING_STATUSES } },
-    { $set: { status: 'cancelled', cancelledAt: new Date() } }
-  );
+  // 1. Create the passes first. 2. Only then cancel the pending requests of the
+  // students who actually got one, so a failure never costs a student their request.
+  const { issued, failed } = docsByStudent.size ? await insertMassPasses(run._id, docsByStudent) : { issued: [], failed: new Map() };
+  const byId = new Map(hostellers.map((h) => [String(h._id), h]));
+  for (const [id, f] of failed) notIssued.push(notIssuedEntry(byId.get(id), f.reason, f.detail));
 
-  // Guarantee 100% collision-free, non-duplicated verification codes
-  const activeCodesInDb = await GatePass.find({ verificationCode: { $ne: null } })
-    .select('+verificationCode')
-    .distinct('verificationCode');
-  const usedCodes = new Set(activeCodesInDb.filter(Boolean));
-
-  const generatedCodes = [];
-  for (let i = 0; i < eligibleHostellers.length; i += 1) {
-    let code;
-    do {
-      code = generateGatePassSecurityCode();
-    } while (usedCodes.has(code));
-    usedCodes.add(code);
-    generatedCodes.push(code);
+  if (issued.length) {
+    await GatePass.updateMany(
+      { student: { $in: issued }, status: { $in: GATE_PASS_PENDING_STATUSES } },
+      { $set: { status: 'cancelled', cancelledAt: new Date() } }
+    );
   }
 
-  const now = new Date();
-  const passesToInsert = eligibleHostellers.map((student, idx) => ({
-    student: student._id,
-    department: student.department,
-    section: student.section,
-    passType: 'normal',
-    regarding,
-    description: description.trim(),
-    fromDate: from,
-    toDate: to,
-    parentPhone: student.parentPhone,
-    destination,
-    status: 'approved',
-    principalReview: {
-      by: req.user._id,
-      at: now,
-      action: 'approved',
-      reason: description.trim() || 'Institutional Mass Outpass',
-    },
-    verificationCode: generatedCodes[idx],
-    verificationExpiry: verificationExpiryFor(),
-  }));
-
-  const inserted = await GatePass.insertMany(passesToInsert);
+  await MassOutpass.updateOne({ _id: run._id }, { $set: { status: 'done', issuedCount: issued.length, notIssued } });
 
   logActivity(req, 'gate_pass.mass_approve', {
     entityType: 'gate_pass',
-    summary: `Authorized institutional mass outpass for ${inserted.length} hosteller(s): ${description.trim()}`,
+    summary: `Authorized institutional mass outpass for ${issued.length} hosteller(s), ${notIssued.length} not issued: ${description.trim()}`,
   });
-  passSecurity(req, 'GATE_PASS_MASS_APPROVED', null, {
-    details: { count: inserted.length, description: description.trim(), fromDate: from, toDate: to },
-  });
-
-  await notifyUsers(eligibleIds, {
-    type: 'gate_pass',
-    title: 'Institutional Mass Outpass Authorized',
-    message: `${description.trim()} · Your gate pass has been approved. Show your QR / code at the gate.`,
-    link: '/gate-pass',
+  void passSecurity(req, 'GATE_PASS_MASS_APPROVED', null, {
+    details: { count: issued.length, notIssued: notIssued.length, failed: failed.size, description: description.trim(), fromDate: from, toDate: to, massOutpass: String(run._id) },
   });
 
-  emitToUsers(eligibleIds, 'gatepass:updated', { massOutpass: true, status: 'approved' });
+  if (issued.length) {
+    await notifyUsers(issued, {
+      type: 'gate_pass',
+      title: 'Institutional Mass Outpass Authorized',
+      message: `${description.trim()} · Your gate pass has been approved. Show your QR / code at the gate.`,
+      link: '/gate-pass',
+    });
+  }
+  // Students who can act on it are told why they got no pass.
+  const toTell = notIssued.filter((n) => ['no_parent_phone', 'invalid_record', 'create_failed'].includes(n.reason));
+  for (const n of toTell) {
+    notifyUsers([n.student], {
+      type: 'gate_pass',
+      title: 'Mass outpass: no pass issued for you',
+      message: `${description.trim()} · ${n.reasonText}`,
+      link: '/gate-pass',
+    }).catch((err) => console.error('[gate-pass] mass outpass notice failed:', err.message));
+  }
+
+  emitToUsers(issued, 'gatepass:updated', { massOutpass: true, status: 'approved' });
   emitToRoles(GATE_STAFF, 'gatepass:updated', { massOutpass: true });
 
-  res.status(201).json({
-    success: true,
-    message: `Successfully issued ${inserted.length} institutional mass outpass(es)${missingParentPhone ? ` · ${missingParentPhone} skipped (no parent mobile number on file)` : ''}`,
-    count: inserted.length,
+  const count = (reason) => notIssued.filter((n) => n.reason === reason).length;
+  const parts = [
+    count('already_outside') && `${count('already_outside')} already outside`,
+    count('already_approved') && `${count('already_approved')} already have an approved pass`,
+    count('no_parent_phone') && `${count('no_parent_phone')} have no parent mobile number`,
+    failed.size && `${failed.size} failed`,
+  ].filter(Boolean);
+  res.status(issued.length ? 201 : 200).json({
+    success: issued.length > 0,
+    message: issued.length
+      ? `Issued ${issued.length} mass outpass(es)${parts.length ? ` · not issued: ${parts.join(', ')}` : ''}`
+      : `No passes issued${parts.length ? `: ${parts.join(', ')}` : ''}`,
+    massOutpassId: run._id,
+    count: issued.length,
     totalHostelers: hostellers.length,
-    skippedCount: hostellers.length - inserted.length,
-    missingParentPhone,
+    skippedCount: hostellers.length - issued.length,
+    missingParentPhone: count('no_parent_phone'),
+    failedCount: failed.size,
+    notIssued,
   });
 });
+
+/**
+ * Students left out of a recent mass outpass, with the reason, for the gate pass
+ * pages: Principal / Admin see everyone, an HOD their department (the first-year
+ * HOD the 1st years), a faculty member their class, a student only themselves.
+ * Only mass outpasses whose return date has not passed are listed.
+ */
+export const listMassOutpassNotIssued = asyncHandler(async (req, res) => {
+  const { role } = req.user;
+  const runs = await MassOutpass.find({ status: 'done', toDate: { $gte: toDay(new Date()) }, 'notIssued.0': { $exists: true } })
+    .sort({ createdAt: -1 })
+    .limit(10)
+    .populate('by', 'name role')
+    .lean();
+
+  let visible;
+  if (['principal', 'admin', 'super_admin'].includes(role)) visible = () => true;
+  else if (STUDENT_ROLES.includes(role)) visible = (n) => sameId(n.student, req.user);
+  else if (role === 'hod') visible = isFirstYearHod(req.user) ? (n) => n.year === 1 : (n) => n.department === req.user.department && n.year !== 1;
+  else if (role === 'faculty') {
+    visible = (n) =>
+      n.department === req.user.department &&
+      (!req.user.section || n.section === req.user.section) &&
+      (!req.user.section || !req.user.inChargeYear || n.year === req.user.inChargeYear);
+  } else throw new ApiError(403, 'Not authorized');
+
+  const student = STUDENT_ROLES.includes(role);
+  const items = runs
+    .map((r) => ({
+      _id: r._id,
+      description: r.description,
+      fromDate: r.fromDate,
+      toDate: r.toDate,
+      createdAt: r.createdAt,
+      by: r.by ? { name: r.by.name, role: r.by.role } : null,
+      issuedCount: student ? undefined : r.issuedCount,
+      totalHostelers: student ? undefined : r.totalHostelers,
+      // A student sees the reason; the technical detail is for staff.
+      notIssued: r.notIssued.filter(visible).map((n) => (student ? { ...n, detail: undefined } : n)),
+    }))
+    .filter((r) => r.notIssued.length);
+  res.set('Cache-Control', 'no-store');
+  res.json({ items });
+});
+
+/**
+ * One-time clean-up at start-up: a day scholar's emergency pass that is still
+ * "outside" was created before such passes completed at the exit. Complete it
+ * (no return time is invented) so it stops showing as outside / overdue and no
+ * longer blocks new requests. Idempotent.
+ */
+export async function completeDayScholarEmergencyPasses() {
+  const dayScholars = await User.find({ stayType: 'day_scholar', role: { $in: STUDENT_ROLES } }).distinct('_id');
+  if (!dayScholars.length) return 0;
+  const r = await GatePass.updateMany(
+    { passType: 'emergency', status: 'active', actualExit: { $ne: null }, student: { $in: dayScholars } },
+    { $set: { status: 'completed', endsAtExit: true, verificationExpiry: new Date() }, $unset: { verificationCode: 1, returnToken: 1, returnCode: 1 } }
+  );
+  return r.modifiedCount || 0;
+}
+
 
 // ── Security dashboard: 3 cards ──────────────────────────────────────
 

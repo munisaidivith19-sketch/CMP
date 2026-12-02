@@ -386,10 +386,10 @@ test('approval and opening time are enforced (passes never expire) exactly as on
   assert.notEqual(stillValid.body.code, 'UNKNOWN_CREDENTIAL', JSON.stringify(stillValid.body));
   assert.notEqual((await ctx.models.GatePass.findById(old.id)).status, 'expired');
 
-  // Revoked.
+  // Revoked before revoking was removed (old data).
   const rev = await approvedNormal();
   const revPayload = await exitPayload(rev.id, rev.student);
-  await ctx.request('PATCH', `/gate-pass/${rev.id}/revoke`, { token: staff.principal.token, body: { reason: 'No' } });
+  await ctx.models.GatePass.updateOne({ _id: rev.id }, { $set: { status: 'revoked', revokedAt: new Date() }, $unset: { verificationCode: 1 } });
   assert.equal((await scan(revPayload)).body.outcome, 'rejected');
   assert.equal((await ctx.models.GatePass.findById(rev.id)).status, 'revoked');
 });

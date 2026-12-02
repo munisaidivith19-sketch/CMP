@@ -10,7 +10,7 @@ const idOf = (v) => v?._id || v || undefined;
  */
 export function logAudit(req, action, { actor, target, outcome = 'success', reason, details } = {}) {
   const who = actor === undefined ? req?.user : actor;
-  securityAlert('audit', action, {
+  void securityAlert('audit', action, {
     actorRole: who?.role,
     actorId: idOf(who) && String(idOf(who)),
     actorEmail: who?.email,

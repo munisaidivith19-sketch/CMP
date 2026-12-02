@@ -52,7 +52,7 @@ const idOf = (v) => v?._id || v || undefined;
 export function logSecurity(req, event, { actor, target, success = true, reason, identifier, entityType, entityId, details } = {}) {
   const who = actor === undefined ? req?.user : actor;
   const client = clientInfo(req);
-  securityAlert('security', event, {
+  void securityAlert('security', event, {
     actorRole: who?.role,
     actorId: idOf(who) && String(idOf(who)),
     actorEmail: who?.email,

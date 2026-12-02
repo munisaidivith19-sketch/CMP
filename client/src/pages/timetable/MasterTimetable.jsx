@@ -454,19 +454,22 @@ export default function MasterTimetable() {
                         }
 
                         if (!slot) {
+                          const addLabel = `Add period for ${cls.department} Yr ${cls.year} Sec ${cls.section} at P${p.period}`;
                           return (
                             <td key={`${cls.section}-${p.period}`} className="px-2 py-2">
-                              <div
+                              <button
+                                type="button"
                                 onClick={() => openNewForClass(cls, p)}
-                                className="group/cell flex min-h-[74px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-black/10 p-2 transition-all hover:border-primary-400 hover:bg-primary-500/5 dark:border-white/10 dark:hover:border-primary-500/50"
-                                title={`Add period for ${cls.department} Yr ${cls.year} Sec ${cls.section} at P${p.period}`}
+                                aria-label={addLabel}
+                                className="group/cell flex min-h-[74px] w-full cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-black/10 p-2 transition-all hover:border-primary-400 hover:bg-primary-500/5 dark:border-white/10 dark:hover:border-primary-500/50"
+                                title={addLabel}
                               >
                                 <span className="text-[11px] text-ink-muted opacity-40 group-hover/cell:hidden">—</span>
                                 <Plus className="hidden h-4 w-4 text-primary-500 group-hover/cell:block" />
                                 <span className="hidden text-[10px] font-semibold text-primary-600 group-hover/cell:block dark:text-primary-400">
                                   Add
                                 </span>
-                              </div>
+                              </button>
                             </td>
                           );
                         }

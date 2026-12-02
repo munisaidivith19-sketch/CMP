@@ -47,7 +47,7 @@ export async function deliverPush(docs, { expo = true } = {}) {
       if (!groups.has(k)) groups.set(k, { d, users: [] });
       groups.get(k).users.push(d.user);
     }
-    for (const { d, users } of groups.values()) sendPushToUsers(users, { title: d.title, body: d.message, data: { type: d.type, link: d.link } });
+    for (const { d, users } of groups.values()) void sendPushToUsers(users, { title: d.title, body: d.message, data: { type: d.type, link: d.link } });
   }
 
   const tokens = fcmConfigured() ? await DeviceToken.find({ user: { $in: userIds } }).lean() : [];

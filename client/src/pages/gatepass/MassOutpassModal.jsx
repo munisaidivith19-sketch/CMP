@@ -17,9 +17,12 @@ import { Button, Card, cn } from '../../components/ui/primitives';
 import { Input, Select, Textarea } from '../../components/ui/form';
 import { useMassApproveGatePassMutation } from '../../services/api';
 import { errMsg, todayKey } from '../../utils/format';
+import { NotIssuedSummary, NotIssuedTable } from './MassOutpassNotIssued';
 
 export default function MassOutpassModal({ open, onClose, hostelSummary }) {
   const [massApprove, { isLoading }] = useMassApproveGatePassMutation();
+  // The result of the last authorization: shown in this box until it is closed.
+  const [result, setResult] = useState(null);
 
   const nowStr = new Date().toISOString().slice(0, 16);
   // Default to 3 days later
@@ -56,15 +59,23 @@ export default function MassOutpassModal({ open, onClose, hostelSummary }) {
         },
       }).unwrap();
 
-      toast.success(res.message || `Successfully authorized ${res.count} mass outpass(es)!`);
+      if (res.count) toast.success(`Issued ${res.count} mass outpass(es)`);
+      else toast.error('No passes were issued');
       reset();
-      onClose();
+      setResult(res);
     } catch (err) {
       toast.error(errMsg(err, 'Failed to authorize mass outpass'));
     }
   };
 
   if (!open) return null;
+
+  const close = () => {
+    setResult(null);
+    onClose();
+  };
+
+  if (result) return <MassOutpassResult result={result} onClose={close} />;
 
   const insideCount = hostelSummary?.inside ?? 0;
   const outsideCount = hostelSummary?.outside ?? 0;
@@ -73,7 +84,7 @@ export default function MassOutpassModal({ open, onClose, hostelSummary }) {
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={close}
       size="md"
       title={
         <div className="flex items-center gap-3">
@@ -92,7 +103,7 @@ export default function MassOutpassModal({ open, onClose, hostelSummary }) {
       }
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={isLoading}>
+          <Button variant="ghost" onClick={close} disabled={isLoading}>
             Cancel
           </Button>
           <Button
@@ -189,3 +200,48 @@ export default function MassOutpassModal({ open, onClose, hostelSummary }) {
   );
 }
 
+/** After authorizing: how many got a pass, and every student left out with the reason. */
+function MassOutpassResult({ result, onClose }) {
+  const notIssued = result.notIssued || [];
+  const failed = notIssued.filter((n) => ['create_failed', 'invalid_record'].includes(n.reason)).length;
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      size="lg"
+      title="Mass outpass result"
+      footer={<Button onClick={onClose}>Done</Button>}
+    >
+      <div className="space-y-4">
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-2xl bg-emerald-500/10 p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Issued</p>
+            <p className="text-2xl font-extrabold">{result.count}</p>
+          </div>
+          <div className="rounded-2xl bg-amber-500/10 p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Not issued</p>
+            <p className="text-2xl font-extrabold">{notIssued.length}</p>
+          </div>
+          <div className={cn('rounded-2xl p-3', failed ? 'bg-rose-500/15' : 'bg-slate-500/10')}>
+            <p className="text-xs font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-300">Failed</p>
+            <p className="text-2xl font-extrabold">{failed}</p>
+          </div>
+        </div>
+        <p className="text-sm">{result.message}</p>
+        {notIssued.length > 0 ? (
+          <>
+            <NotIssuedSummary entries={notIssued} />
+            <NotIssuedTable entries={notIssued} />
+            <p className="text-xs muted">
+              This list also stays on the Gate passes page for you, and each HOD, class faculty and student sees their own part of it until the return date.
+            </p>
+          </>
+        ) : (
+          <p className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-300">
+            <CheckCircle2 className="h-4 w-4" /> Every eligible hosteller got a pass.
+          </p>
+        )}
+      </div>
+    </Modal>
+  );
+}

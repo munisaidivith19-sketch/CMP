@@ -367,12 +367,12 @@ export const decideCertification = asyncHandler(async (req, res) => {
   if (!updated) throw new ApiError(409, 'This certificate is not waiting for verification (it may have been decided or changed already)');
   await CertificationReview.create({ certification: cert._id, student: cert.student, actor: req.user._id, action: decision, reason });
   if (decision === 'rejected') await releaseClaimIfUnused(cert.student, cert.hallTicketHash);
-  logAudit(req, 'SKILL_WALLET_CERT_DECISION', { target: cert.student, details: { certification: String(cert._id), decision } });
+  void logAudit(req, 'SKILL_WALLET_CERT_DECISION', { target: cert.student, details: { certification: String(cert._id), decision } });
   const messages = {
     verified: ['NPTEL certificate verified', 'One of your NPTEL certificates was verified.'],
     correction_requested: ['NPTEL certificate needs a correction', 'A verifier asked you to correct one of your NPTEL certificates.'],
     rejected: ['NPTEL certificate not accepted', 'A verifier did not accept one of your NPTEL certificates.'],
   };
-  notifySkillWallet([cert.student], { title: messages[decision][0], message: messages[decision][1], link: '/skill-wallet?tab=certifications' }, { eventKey: `sw-cert:${cert._id}:${updated.__v}` });
+  void notifySkillWallet([cert.student], { title: messages[decision][0], message: messages[decision][1], link: '/skill-wallet?tab=certifications' }, { eventKey: `sw-cert:${cert._id}:${updated.__v}` });
   res.json({ status: updated.status });
 });

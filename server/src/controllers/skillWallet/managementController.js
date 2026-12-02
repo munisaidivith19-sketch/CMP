@@ -104,8 +104,8 @@ export const assignReviewers = asyncHandler(async (req, res) => {
   project.review.reviewers = ids;
   await project.save();
   const added = ids.filter((id) => !before.has(id));
-  notifySkillWallet(added, { title: 'Project assigned for review', message: 'You were assigned a Skill Wallet project to review.', link: `/skill-wallet/review/projects/${project._id}` });
-  logAudit(req, 'SKILL_WALLET_REVIEWER_ASSIGNED', { target: project.owner, details: { project: String(project._id), reviewers: ids } });
+  void notifySkillWallet(added, { title: 'Project assigned for review', message: 'You were assigned a Skill Wallet project to review.', link: `/skill-wallet/review/projects/${project._id}` });
+  void logAudit(req, 'SKILL_WALLET_REVIEWER_ASSIGNED', { target: project.owner, details: { project: String(project._id), reviewers: ids } });
   res.json({ reviewers: ids });
 });
 
@@ -144,7 +144,7 @@ export const updateRecommendation = asyncHandler(async (req, res) => {
   rec.handledAt = new Date();
   rec.handlingNote = String(req.body.note || '').trim().slice(0, 1000);
   await rec.save();
-  logAudit(req, 'SKILL_WALLET_RECOMMENDATION', { target: project?.owner, details: { recommendation: String(rec._id), status: rec.status } });
+  void logAudit(req, 'SKILL_WALLET_RECOMMENDATION', { target: project?.owner, details: { recommendation: String(rec._id), status: rec.status } });
   res.json(rec);
 });
 
@@ -179,8 +179,8 @@ export const decideMilestone = asyncHandler(async (req, res) => {
     { returnDocument: 'after' }
   );
   if (!updated) throw new ApiError(409, 'This milestone was already decided');
-  logAudit(req, 'SKILL_WALLET_MILESTONE_DECISION', { target: project?.owner, details: { milestone: String(m._id), decision: req.body.decision } });
-  notifySkillWallet(await activeMemberIds(m.project), { title: 'Milestone reviewed', message: `A project milestone was ${req.body.decision}.`, link: `/skill-wallet/projects/${m.project}` });
+  void logAudit(req, 'SKILL_WALLET_MILESTONE_DECISION', { target: project?.owner, details: { milestone: String(m._id), decision: req.body.decision } });
+  void notifySkillWallet(await activeMemberIds(m.project), { title: 'Milestone reviewed', message: `A project milestone was ${req.body.decision}.`, link: `/skill-wallet/projects/${m.project}` });
   res.json(updated);
 });
 
@@ -211,9 +211,9 @@ async function setHidden(req, project, hidden, reason) {
   if (was === hidden) return;
   project.moderation = hidden ? { hidden: true, reason, by: req.user._id, at: new Date() } : { hidden: false, reason: '', by: req.user._id, at: new Date() };
   await InnovationProject.updateOne({ _id: project._id }, { $set: { moderation: project.moderation }, $inc: { __v: 1 } });
-  logPublication(project, req.user, hidden ? 'hidden' : 'unhidden', { from: project.visibility, to: project.visibility, note: reason });
-  logAudit(req, 'SKILL_WALLET_MODERATION', { target: project.owner, reason, details: { project: String(project._id), action: hidden ? 'hide' : 'unhide' } });
-  notifySkillWallet(await activeMemberIds(project._id), {
+  void logPublication(project, req.user, hidden ? 'hidden' : 'unhidden', { from: project.visibility, to: project.visibility, note: reason });
+  void logAudit(req, 'SKILL_WALLET_MODERATION', { target: project.owner, reason, details: { project: String(project._id), action: hidden ? 'hide' : 'unhide' } });
+  void notifySkillWallet(await activeMemberIds(project._id), {
     title: hidden ? 'Project hidden by a moderator' : 'Project visible again',
     message: hidden ? 'A moderator temporarily hid your project from the gallery.' : 'A moderator restored your project in the gallery.',
     link: `/skill-wallet/projects/${project._id}?tab=publication`,
@@ -236,7 +236,7 @@ export const resolveReport = asyncHandler(async (req, res) => {
     if (!report.comment) throw new ApiError(422, 'This report is not about a comment');
     const c = await ProjectComment.findOneAndUpdate({ _id: report.comment, status: 'visible' }, { $set: { status: 'hidden', moderatedBy: req.user._id } });
     if (c) await InnovationProject.updateOne({ _id: report.project, commentCount: { $gt: 0 } }, { $inc: { commentCount: -1 } });
-    logAudit(req, 'SKILL_WALLET_MODERATION', { target: project?.owner, reason: note, details: { comment: String(report.comment), action: 'hide_comment' } });
+    void logAudit(req, 'SKILL_WALLET_MODERATION', { target: project?.owner, reason: note, details: { comment: String(report.comment), action: 'hide_comment' } });
   }
   report.status = action === 'dismiss' ? 'dismissed' : 'actioned';
   report.action = action;
@@ -327,8 +327,8 @@ export const grantDesignation = asyncHandler(async (req, res) => {
     if (err.code === 11000) throw new ApiError(409, 'This person already holds that designation');
     throw err;
   }
-  logAudit(req, 'SKILL_WALLET_DESIGNATION_CHANGED', { target: user, details: { capability, scope, department, change: 'granted' } });
-  notifySkillWallet([user._id], { title: 'Skill Wallet role granted', message: 'You were given a Skill Wallet staff role.', link: '/skill-wallet/review' });
+  void logAudit(req, 'SKILL_WALLET_DESIGNATION_CHANGED', { target: user, details: { capability, scope, department, change: 'granted' } });
+  void notifySkillWallet([user._id], { title: 'Skill Wallet role granted', message: 'You were given a Skill Wallet staff role.', link: '/skill-wallet/review' });
   res.status(201).json(d);
 });
 
@@ -337,7 +337,7 @@ export const revokeDesignation = asyncHandler(async (req, res) => {
   assertObjectId(req.params.id, 'designation id');
   const d = await SkillWalletDesignation.findOneAndUpdate({ _id: req.params.id, revokedAt: null }, { $set: { revokedAt: new Date(), revokedBy: req.user._id } }, { returnDocument: 'after' });
   if (!d) throw new ApiError(404, 'Designation not found');
-  logAudit(req, 'SKILL_WALLET_DESIGNATION_CHANGED', { target: d.user, details: { capability: d.capability, scope: d.scope, department: d.department, change: 'revoked' } });
+  void logAudit(req, 'SKILL_WALLET_DESIGNATION_CHANGED', { target: d.user, details: { capability: d.capability, scope: d.scope, department: d.department, change: 'revoked' } });
   res.json({ ok: true });
 });
 
@@ -365,6 +365,6 @@ export const updateConfig = asyncHandler(async (req, res) => {
   if (req.body.rubric !== undefined) set.rubric = normaliseRubric(req.body.rubric, current.rubric);
   if (!Object.keys(set).length) throw new ApiError(422, 'Nothing to change');
   const updated = await SkillWalletConfig.findOneAndUpdate({ key: 'default' }, { $set: { ...set, updatedBy: req.user._id } }, { returnDocument: 'after' }).lean();
-  logAudit(req, 'SKILL_WALLET_CONFIG_CHANGED', { target: null, details: { changed: Object.keys(set), rubricVersion: updated.rubric.version } });
+  void logAudit(req, 'SKILL_WALLET_CONFIG_CHANGED', { target: null, details: { changed: Object.keys(set), rubricVersion: updated.rubric.version } });
   res.json({ domains: updated.domains, institutions: updated.institutions, rubric: updated.rubric });
 });

@@ -83,9 +83,30 @@ export function redactStack(stack, frames = 8) {
   if (!stack) return undefined;
   const lines = String(stack).split('\n').slice(1, frames + 1);
   return lines
-    .map((l) => redactLine(l.trim().replace(/\(?(?:[A-Za-z]:)?[^\s()]*?[\\/](server|client|src|node_modules)[\\/]/g, '($1/').replace(/\\/g, '/'), 200))
+    .map((l) => redactLine(shortenPaths(l.trim()).replace(/\\/g, '/'), 200))
     .filter(Boolean)
     .join('\n');
+}
+
+const PROJECT_DIR = /[\\/](server|client|src|node_modules)[\\/]/g;
+
+/**
+ * Within each path ("C:\\Users\\me\\app\\server\\src\\x.js:1:2", optionally after
+ * "("), everything up to a project folder becomes "(<folder>/". The same result
+ * as `l.replace(/\(?(?:[A-Za-z]:)?[^\s()]*?[\\/](server|client|src|node_modules)[\\/]/g, '($1/')`
+ * without its quadratic backtracking on long paths (SonarQube javascript:S8786).
+ */
+export function shortenPaths(l) {
+  return l.replace(/(\(?)([^\s()]+)/g, (whole, paren, token) => {
+    let out = '';
+    let rest = 0;
+    PROJECT_DIR.lastIndex = 0;
+    for (let m = PROJECT_DIR.exec(token); m; m = PROJECT_DIR.exec(token)) {
+      out += `(${m[1]}/`;
+      rest = PROJECT_DIR.lastIndex;
+    }
+    return rest ? out + token.slice(rest) : whole;
+  });
 }
 
 const OBJECT_ID = /\b[a-f0-9]{24}\b/gi;

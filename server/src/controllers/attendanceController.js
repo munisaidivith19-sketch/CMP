@@ -798,7 +798,7 @@ export const markAttendance = asyncHandler(async (req, res) => {
   // Every staff screen showing this class refreshes live — on every save, so a
   // second device of the same faculty member also catches up.
   const klass = classOf(cls);
-  announceClassAttendance({ ...klass, semester: session?.semester ?? subject.semester, day }, user._id);
+  void announceClassAttendance({ ...klass, semester: session?.semester ?? subject.semester, day }, user._id);
   const absentees = touched.filter((id) => statusById.get(id) === 'absent').map((id) => new mongoose.Types.ObjectId(id));
   warnLowAttendance(absentees, subject).catch((err) => console.error('[attendance] low-attendance warning failed:', err.message));
 
@@ -1862,7 +1862,7 @@ export const requestCorrection = asyncHandler(async (req, res) => {
 
   const subject = await Subject.findById(subjectId).select('faculty code');
   if (subject?.faculty?.length) {
-    notifyUsers(subject.faculty, {
+    void notifyUsers(subject.faculty, {
       type: 'attendance',
       title: 'Attendance correction request',
       message: `${req.user.name} requested a correction for ${subject.code} (${dayKey(day)}, P${period})`,
@@ -1978,11 +1978,11 @@ export const reviewCorrection = asyncHandler(async (req, res) => {
     );
     emitToUsers([request.student], 'attendance:updated', { subjectId: String(request.subject), date: dayKey(request.date), period: request.period });
     const student = await User.findById(request.student).select('department year section semester').lean();
-    if (student) announceClassAttendance({ ...student, day: request.date }, req.user._id);
+    if (student) void announceClassAttendance({ ...student, day: request.date }, req.user._id);
   }
 
   logActivity(req, `attendance.correction_${action}`, { entityType: 'attendance', entityId: request._id });
-  notifyUsers([request.student], {
+  void notifyUsers([request.student], {
     type: 'attendance',
     title: `Attendance correction ${action}`,
     message: note ? `Reviewer note: ${note}` : `Your correction request for ${dayKey(request.date)} (P${request.period}) was ${action}.`,

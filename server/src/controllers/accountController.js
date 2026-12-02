@@ -67,7 +67,7 @@ const SCOPE_FIELDS = ['department', 'year', 'section', 'semester'];
 export const createClassStudent = asyncHandler(async (req, res) => {
   const scope = exactClassInCharge(req.user);
   if (!scope) {
-    logSecurity(req, 'USER_CREATED', { success: false, reason: 'no_class_in_charge_scope' });
+    void logSecurity(req, 'USER_CREATED', { success: false, reason: 'no_class_in_charge_scope' });
     throw new ApiError(403, 'Only a Class In-Charge can create student accounts, and only for their own class');
   }
 
@@ -78,7 +78,7 @@ export const createClassStudent = asyncHandler(async (req, res) => {
   });
   if (req.body.role !== undefined && req.body.role !== 'student') tampered.push('role');
   if (tampered.length) {
-    logSecurity(req, 'USER_CREATED', { success: false, reason: 'scope_tampering', details: { fields: tampered, classInCharge: scope } });
+    void logSecurity(req, 'USER_CREATED', { success: false, reason: 'scope_tampering', details: { fields: tampered, classInCharge: scope } });
     throw new ApiError(403, 'You can only create student accounts for your own Class In-Charge class');
   }
 
@@ -124,13 +124,13 @@ export const createClassStudent = asyncHandler(async (req, res) => {
     entityId: user._id,
     summary: `student: ${user.email}${restored ? ' (restored with previous records)' : ''}`,
   });
-  logSecurity(req, 'USER_CREATED', {
+  void logSecurity(req, 'USER_CREATED', {
     target: user,
     entityType: 'user',
     entityId: user._id,
     details: { role: 'student', via: 'class_in_charge', ...scope, ...(restored ? { restored: true } : {}) },
   });
-  notifyUsers([user._id], {
+  void notifyUsers([user._id], {
     type: 'system',
     title: 'Your Vexon account is ready',
     message: `Sign in with ${user.email} using the password your Class In-Charge gave you.`,
@@ -175,7 +175,7 @@ export const getClassStudent = asyncHandler(async (req, res) => {
 export const updateClassStudent = asyncHandler(async (req, res) => {
   const { scope, student } = await ownClassStudent(req, CLASS_STUDENT_DETAIL_FIELDS);
   if (req.body.department !== undefined && String(req.body.department) !== String(student.department)) {
-    logSecurity(req, 'USER_UPDATED', { target: student, success: false, reason: 'scope_tampering', entityType: 'user', entityId: student._id, details: { fields: ['department'] } });
+    void logSecurity(req, 'USER_UPDATED', { target: student, success: false, reason: 'scope_tampering', entityType: 'user', entityId: student._id, details: { fields: ['department'] } });
     throw new ApiError(403, 'Only an administrator can move a student to another department');
   }
 
@@ -225,14 +225,14 @@ export const updateClassStudent = asyncHandler(async (req, res) => {
   // Security & Logs: field names only — never the phone numbers themselves.
   const sec = { target: student, entityType: 'user', entityId: student._id, reason: 'class_in_charge_edit' };
   if (CLASS_SCOPE_KEYS.some((k) => changed.includes(k))) {
-    logSecurity(req, 'ACADEMIC_SCOPE_CHANGED', {
+    void logSecurity(req, 'ACADEMIC_SCOPE_CHANGED', {
       ...sec,
       details: { previous: before, new: Object.fromEntries(CLASS_SCOPE_KEYS.map((k) => [k, student[k] ?? null])) },
     });
   }
-  logSecurity(req, 'USER_UPDATED', { ...sec, details: { fields: changed } });
+  void logSecurity(req, 'USER_UPDATED', { ...sec, details: { fields: changed } });
   logActivity(req, 'class.student_update', { entityType: 'user', entityId: student._id, summary: `${student.email}: ${changed.join(', ')}` });
-  notifyUsers([student._id], {
+  void notifyUsers([student._id], {
     type: 'system',
     title: 'Your details were updated',
     message: `Your Class In-Charge updated: ${changed.join(', ')}`,
@@ -245,7 +245,7 @@ export const updateClassStudent = asyncHandler(async (req, res) => {
 export function passwordResetRoles(req, _res, next) {
   // req.policyGrant: a staff account holding an additional User/Staff Management → edit policy.
   if (['admin', 'faculty', 'super_admin'].includes(req.user?.role) || req.policyGrant === true) return next();
-  logSecurity(req, 'PASSWORD_RESET_FAILED', { success: false, reason: 'role_not_permitted', entityType: 'user', details: { targetId: req.params.id } });
+  void logSecurity(req, 'PASSWORD_RESET_FAILED', { success: false, reason: 'role_not_permitted', entityType: 'user', details: { targetId: req.params.id } });
   next(new ApiError(403, 'You do not have permission to reset passwords'));
 }
 
@@ -263,7 +263,7 @@ export function passwordResetRoles(req, _res, next) {
 export const resetUserPassword = asyncHandler(async (req, res) => {
   const actor = req.user;
   const fail = (status, message, reason, target) => {
-    logSecurity(req, 'PASSWORD_RESET_FAILED', { target, success: false, reason, entityType: 'user', entityId: target?._id });
+    void logSecurity(req, 'PASSWORD_RESET_FAILED', { target, success: false, reason, entityType: 'user', entityId: target?._id });
     return new ApiError(status, message);
   };
 
@@ -306,13 +306,13 @@ export const resetUserPassword = asyncHandler(async (req, res) => {
   const reason = typeof req.body.reason === 'string' && req.body.reason.trim() ? req.body.reason.trim() : undefined;
   const sec = { target, entityType: 'user', entityId: target._id };
   logActivity(req, 'auth.password_reset_by_staff', { entityType: 'user', entityId: target._id, summary: `${target.email} by ${actor.role}` });
-  logSecurity(req, 'PASSWORD_RESET', {
+  void logSecurity(req, 'PASSWORD_RESET', {
     ...sec,
     reason,
     details: { via: actor.role === 'admin' || actor.role === 'super_admin' ? actor.role : 'class_in_charge', ...(scope ? { classInCharge: scope } : {}), sessionsRevoked: signedOut },
   });
-  if (signedOut) logSecurity(req, 'FORCED_LOGOUT', { ...sec, reason: 'password_reset', details: { sessions: signedOut } });
-  notifyUsers([target._id], {
+  if (signedOut) void logSecurity(req, 'FORCED_LOGOUT', { ...sec, reason: 'password_reset', details: { sessions: signedOut } });
+  void notifyUsers([target._id], {
     type: 'system',
     title: 'Your password was reset',
     message: `Your password was reset by your ${actor.role === 'faculty' ? 'Class In-Charge' : 'administrator'}. Sign in with the new password.`,

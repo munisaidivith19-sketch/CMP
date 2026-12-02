@@ -202,10 +202,10 @@ export default function ODLeaveModal({ open, onClose, onSuccess }) {
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Segmented Type Toggle */}
         <div>
-          <label className="text-xs font-semibold uppercase tracking-wider text-ink-soft dark:text-ink-muted">
+          <span id="od-request-type" className="text-xs font-semibold uppercase tracking-wider text-ink-soft dark:text-ink-muted">
             Request Type
-          </label>
-          <div className="mt-1.5 grid grid-cols-2 gap-2 rounded-2xl bg-slate-100/90 dark:bg-white/5 p-1 border border-slate-200/80 dark:border-white/10">
+          </span>
+          <div role="group" aria-labelledby="od-request-type" className="mt-1.5 grid grid-cols-2 gap-2 rounded-2xl bg-slate-100/90 dark:bg-white/5 p-1 border border-slate-200/80 dark:border-white/10">
             <button
               type="button"
               onClick={() => {

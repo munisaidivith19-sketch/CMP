@@ -222,7 +222,7 @@ export default function App() {
   const user = useSelector((s) => s.auth.user);
   // Is the platform in an emergency mode? (public, non-sensitive endpoint)
   useEffect(() => {
-    checkPlatform().then((msg) => dispatch(setMaintenance(msg)));
+    void checkPlatform().then((msg) => dispatch(setMaintenance(msg)));
   }, [dispatch]);
 
   // Restore the session from the httpOnly refresh cookie on first load.

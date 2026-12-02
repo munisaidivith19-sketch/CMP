@@ -85,7 +85,7 @@
       rounded-[28px] p-5 transition-[transform,background-color,box-shadow] duration-300 ease-smooth;
   }
   .card-hover {
-    @apply hover:-translate-y-1 hover:bg-white/70 hover:shadow-soft dark:hover:bg-ink/80;
+    @apply hover:bg-white/70 hover:shadow-soft dark:hover:bg-ink/80;
   }
 
   /* ── Buttons ────────────────────────────────────── */
@@ -97,7 +97,7 @@
   }
   .btn-primary {
     @apply bg-gradient-to-br from-primary-400 via-primary-500 to-primary-600 text-white shadow-glow
-      hover:-translate-y-0.5 hover:shadow-[0_14px_34px_-8px_rgba(108,93,211,0.7)] hover:brightness-110;
+      hover:shadow-[0_14px_34px_-8px_rgba(108,93,211,0.7)] hover:brightness-110;
   }
   .btn-soft {
     @apply bg-primary-500/10 text-primary-700 hover:bg-primary-500/20 dark:bg-primary-500/20 dark:text-primary-300
@@ -107,7 +107,7 @@
     @apply text-ink-soft hover:bg-white/70 hover:text-ink dark:text-ink-muted dark:hover:bg-white/10 dark:hover:text-primary-50;
   }
   .btn-outline {
-    @apply border border-white/80 bg-white/50 text-ink hover:-translate-y-0.5 hover:bg-white/80 hover:shadow-soft
+    @apply border border-white/80 bg-white/50 text-ink hover:bg-white/80 hover:shadow-soft
       dark:border-white/15 dark:bg-ink/40 dark:text-primary-50 dark:hover:bg-white/10;
   }
   .btn-danger {

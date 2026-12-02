@@ -184,7 +184,7 @@ export function useDecrypted(items, convIdOf) {
         if (part?.e2e && known(part.e2e) === undefined) todo.push(openEnvelope(convId, part.e2e));
       }
     }
-    if (todo.length) Promise.all(todo).then(() => live && setVersion((v) => v + 1));
+    if (todo.length) void Promise.all(todo).then(() => live && setVersion((v) => v + 1));
     return () => {
       live = false;
     };

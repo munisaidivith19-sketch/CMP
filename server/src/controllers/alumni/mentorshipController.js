@@ -448,7 +448,7 @@ export const createSlots = asyncHandler(async (req, res) => {
   const toInsert = [];
   for (const s of slots) {
     const startsAt = new Date(s.startsAt);
-    if (isNaN(startsAt.getTime()) || startsAt <= now) {
+    if (Number.isNaN(startsAt.getTime()) || startsAt <= now) {
       throw new ApiError(422, 'Slot start time must be in the future');
     }
     toInsert.push({

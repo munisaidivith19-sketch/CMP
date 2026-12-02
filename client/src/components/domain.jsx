@@ -193,12 +193,19 @@ export function audienceLabel(audience = {}) {
 export function AnnouncementItem({ a, compact, actions, onOpen }) {
   const p = PRIORITY[a.priority] || PRIORITY.normal;
   const open = onOpen ? () => onOpen(a) : undefined;
+  // With onOpen the card is a button (role, focusable, Enter/Space open it);
+  // without it the card is plain content with no handlers.
+  const asButton = open
+    ? {
+        role: 'button',
+        tabIndex: 0,
+        onClick: open,
+        onKeyDown: (e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open()),
+      }
+    : {};
   return (
     <div
-      role={open ? 'button' : undefined}
-      tabIndex={open ? 0 : undefined}
-      onClick={open}
-      onKeyDown={open ? (e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open()) : undefined}
+      {...asButton}
       className={cn(
         'relative flex gap-4 overflow-hidden rounded-3xl bg-white/50 p-4 transition-all duration-300 hover:bg-white/80 dark:bg-white/[0.03] dark:hover:bg-white/[0.06]',
         open && 'cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-400'
@@ -234,7 +241,7 @@ export function AnnouncementItem({ a, compact, actions, onOpen }) {
         )}
       </div>
       {actions && (
-        <div className="flex shrink-0 items-start gap-1" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+        <div className="flex shrink-0 items-start gap-1" role="presentation" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           {actions}
         </div>
       )}

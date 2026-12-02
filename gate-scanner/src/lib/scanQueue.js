@@ -98,7 +98,7 @@ export function createScanQueue({
   function pump() {
     for (const job of [...jobs].reverse()) {
       if (running >= maxConcurrent) return;
-      if (job.state === 'queued' && !inFlightKeys.has(job.key)) run(job);
+      if (job.state === 'queued' && !inFlightKeys.has(job.key)) void run(job);
     }
   }
 

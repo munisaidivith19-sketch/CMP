@@ -104,7 +104,7 @@ fun BoxScope.LiquidBackdrop(calm: Boolean) {
             blob(Color(0xFF4396EF), if (dark) 0.42f else 0.38f, w * (0.10f + 0.12f * k), h * (0.08f + 0.04f * k), w * 0.95f)
             blob(Color(0xFF7C5CF6), if (dark) 0.30f else 0.22f, w * (1.00f - 0.10f * k), h * (0.34f + 0.06f * k), w * 0.80f)
             blob(Color(0xFF0EA5E9), if (dark) 0.26f else 0.24f, w * (0.05f + 0.15f * k), h * (0.96f - 0.05f * k), w * 0.95f)
-            blob(Color(0xFF22D3EE), if (dark) 0.14f else 0.14f, w * (0.80f - 0.20f * k), h * (0.70f + 0.04f * k), w * 0.55f)
+            blob(Color(0xFF22D3EE), 0.14f, w * (0.80f - 0.20f * k), h * (0.70f + 0.04f * k), w * 0.55f)
         },
     )
 }

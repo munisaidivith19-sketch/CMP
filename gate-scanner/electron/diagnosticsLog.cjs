@@ -8,7 +8,8 @@ const path = require('node:path');
 
 const MAX_ENTRIES = 300;
 const MAX_FILE_BYTES = 1024 * 1024;
-const SECRET_KEY = /token|password|secret|payload|authorization|cookie|credential|code$/i;
+// A key containing one of these words, or ending in "code" (gateCode, otpCode …).
+const SECRET_KEY = /(?:token|password|secret|payload|authorization|cookie|credential)|(?:code$)/i;
 // Stable machine codes (EXIT_RECORDED, GATE_SCANNER_ROLE_REQUIRED …) are allowed through.
 const ALLOWED_CODE_KEYS = new Set(['code']);
 

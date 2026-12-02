@@ -62,7 +62,7 @@ export default function StatDetail({ kind, population, onClose }) {
   const rows = data && spec ? spec.rows(data) : [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-6" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <Card className="glass-strong flex max-h-[85vh] w-full max-w-2xl flex-col" role="dialog" aria-modal="true" aria-label={title}>
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">

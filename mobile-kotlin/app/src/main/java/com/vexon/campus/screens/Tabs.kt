@@ -482,13 +482,15 @@ private fun GeneralHome(user: JsonElement) {
     // first, so a plain "latest 5" can be all completed passes and miss the pending one.
     val passes = Api.gatePasses(mapOf("limit" to 1, "status" to OPEN_PASS.joinToString(",")), skip = !isStudent)
     val rejectedPass = Api.gatePasses(mapOf("limit" to 1, "status" to "rejected"), skip = !isStudent)
-    val unread = Api.chatUnread()
-    // Students' home shows Bus tracking instead of My clubs. Only day scholars may track buses
+    // Students' home shows Bus tracking first. Only day scholars may track buses
     // (the server refuses everyone else), so only they load their bus assignment.
     val busUser = isStudent && user["stayType"].str == "day_scholar"
     val myBus = Api.transportMe(skip = !busUser)
-    // Students: upcoming exams (from today) replace the events tile.
-    val exams = Api.exams(mapOf("from" to Fmt.todayKey()), skip = !isStudent)
+    // Upcoming exams (from today): students and every staff role that has a timetable.
+    // Principal / dean / AO / chairman / warden see the Hostel tile in place of the exam schedule.
+    val hostelHome = role in setOf("principal", "dean", "ao", "chairman", "warden")
+    val exams = Api.exams(mapOf("from" to Fmt.todayKey()), skip = noTimetable || hostelHome)
+    val hostel = Api.hostelSummary(skip = !hostelHome, pollMs = 120_000)
 
     val cls = now.data["current"] ?: now.data["next"]
     val open = passes.data["passes"].list.firstOrNull { it["status"].str in OPEN_PASS }
@@ -506,7 +508,7 @@ private fun GeneralHome(user: JsonElement) {
         else -> "Mark classes" to "Your sections"
     }
 
-    Screen(refreshing = dash.isFetching && !dash.isLoading, onRefresh = { listOf(dash, now, att, summary, passes, unread).forEach { it.refetch() }; rejectedPass.refetch(); myBus.refetch(); exams.refetch() }) {
+    Screen(refreshing = dash.isFetching && !dash.isLoading, onRefresh = { listOf(dash, now, att, summary, passes).forEach { it.refetch() }; rejectedPass.refetch(); myBus.refetch(); exams.refetch(); hostel.refetch() }) {
         Greeting(user, "👋") {
             IconButton(Icons.Rounded.CalendarMonth, "Calendar") { Nav.push("/calendar") }
         }
@@ -547,9 +549,6 @@ private fun GeneralHome(user: JsonElement) {
             d == null && dash.error != null -> ErrorState(dash.error) { dash.refetch() }
             d == null -> Loading()
             else -> {
-                val stats = d["stats"]
-                val myClubs = stats["myClubs"].int ?: 0
-                val regs = stats["upcomingRegistrations"].int ?: 0
                 val tiles = buildList {
                     if (isStudent && !busUser) {
                         // The server allows bus tracking for day scholars only: say so instead of opening an error page.
@@ -568,16 +567,23 @@ private fun GeneralHome(user: JsonElement) {
                             val busId = a["bus"].id
                             Nav.push(if (busId != null) "/transport?bus=$busId" + (stop.id?.let { "&stop=$it" } ?: "") else "/transport")
                         })
-                    } else add(TileSpec(Icons.Rounded.Category, Grad.violet, "My clubs", "$myClubs club${if (myClubs == 1) "" else "s"}", "Tap to preview") { sheet = "clubs" })
-                    if (!isStudent) add(TileSpec(Icons.Rounded.EventAvailable, Grad.sky, "Upcoming", "$regs registered", "Tap to preview") { sheet = "upcoming" })
+                    }
                     add(TileSpec(Icons.Rounded.FactCheck, if (low) Grad.rose else Grad.emerald, if (isHod) "Dept attendance" else "Attendance", attValue, attHint) {
                         if (seesSummary) sheet = "attendance" else Nav.push("/attendance")
                     })
-                    if (isStudent) {
+                    // Staff see the same exam timetable (server: EXAM_VIEW_ROLES = timetable roles).
+                    if (hostelHome) {
+                        val h = hostel.data
+                        add(TileSpec(
+                            Icons.Rounded.Bed, Grad.violet, "Hostel",
+                            if (h != null) "${num(h["inside"])} inside" else if (hostel.isLoading) "…" else "—",
+                            if (h != null) "${num(h["outside"])} outside · ${num(h["total"])} hostelers" else "Tap to view",
+                        ) { Nav.push("/hostel") })
+                    } else if (!noTimetable) {
                         val list = exams.data["exams"].list.filter { it["status"].str != "cancelled" }
                         val next = list.firstOrNull()
                         add(TileSpec(
-                            Icons.Rounded.Quiz, Grad.rose, "Upcoming exams",
+                            Icons.Rounded.Quiz, Grad.rose, if (isStudent) "Upcoming exams" else "Exam schedule",
                             when {
                                 exams.data == null -> if (exams.isLoading) "…" else "—"
                                 list.isEmpty() -> "None scheduled"
@@ -586,9 +592,7 @@ private fun GeneralHome(user: JsonElement) {
                             next?.let { "Next: ${it["subjectCode"].str ?: it["subjectName"].str ?: ""} · ${Fmt.classDay(it["date"], "dd MMM")}" },
                         ) { Nav.push("/exams") })
                     }
-                    // Students reach chat from the Chat tab (with its unread badge); no Messages tile.
-                    val total = unread.data["total"].int ?: 0
-                    if (!isStudent) add(TileSpec(Icons.Rounded.ChatBubble, Grad.primary, "Messages", if (total > 0) "$total unread" else "All caught up") { Nav.push("/chat") })
+                    // Everyone reaches chat from the Chat tab (with its unread badge); no Messages tile.
                     if (!noTimetable) {
                         val classes = now.data["today"].list.count { !it["isBreak"].bool }
                         add(TileSpec(Icons.Rounded.EventNote, Grad.amber, "Timetable", "$classes classes today") { Nav.push("/timetable") })
@@ -636,35 +640,6 @@ private fun GeneralHome(user: JsonElement) {
                 }
 
                 when (sheet) {
-                    "clubs" -> PreviewSheet("My clubs", "/clubs", { sheet = null }) {
-                        val clubs = d["myClubs"].list
-                        if (clubs.isEmpty()) Small("You haven’t joined a club yet.")
-                        clubs.take(3).forEach { c ->
-                            GlassRow(onClick = { sheet = null; Nav.push("/clubs/${c["slug"].str}") }) {
-                                Avatar(name = c["name"].str, uri = c["logo"].str, size = 40.dp)
-                                Column(Modifier.weight(1f)) {
-                                    Strong(c["name"].str, maxLines = 1)
-                                    Small("${num(c["memberCount"])} members")
-                                }
-                            }
-                        }
-                    }
-                    "upcoming" -> {
-                        val upcoming = (if (regs > 0) d["myUpcoming"] else d["upcomingEvents"]).list
-                        PreviewSheet(if (regs > 0) "Your upcoming events" else "Upcoming on campus", "/events", { sheet = null }) {
-                            if (upcoming.isEmpty()) Small("No upcoming events.")
-                            upcoming.take(3).forEach { e ->
-                                GlassRow(onClick = { sheet = null; Nav.push("/events/${e.id}") }) {
-                                    EventThumb(e, 44, 14)
-                                    Column(Modifier.weight(1f)) {
-                                        Strong(e["title"].str, maxLines = 1)
-                                        Small("${e["venue"].str ?: ""} · ${Fmt.time(e["startDate"])}", maxLines = 1)
-                                    }
-                                    e["myStatus"].text?.let { Badge(it, if (it == "waitlisted") Tone.Warning else Tone.Success) }
-                                }
-                            }
-                        }
-                    }
                     "attendance" -> PreviewSheet(if (isHod) "Today · ${summary.data["department"].text ?: "Your department"}" else "Today · whole college", "/attendance", { sheet = null }) {
                         when {
                             summary.data == null && summary.error != null -> ErrorState(summary.error) { summary.refetch() }

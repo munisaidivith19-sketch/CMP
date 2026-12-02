@@ -60,8 +60,8 @@ android {
         applicationId = (findProperty("ANDROID_PACKAGE") as String?) ?: "com.vexon.campus"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.0.6"
+        versionCode = 8
+        versionName = "1.0.7"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "API_URL", "\"$apiUrl\"")

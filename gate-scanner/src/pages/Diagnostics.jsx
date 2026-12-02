@@ -141,7 +141,7 @@ function ScannerSetup({ settings, saveSettings }) {
   };
   const connectSerial = async () => {
     const hint = await scanner.chooseSerialPort();
-    if (hint?.usbVendorId !== undefined) save({ serialPortHint: hint });
+    if (hint?.usbVendorId !== undefined) await save({ serialPortHint: hint });
   };
   return (
     <Card className="space-y-4">

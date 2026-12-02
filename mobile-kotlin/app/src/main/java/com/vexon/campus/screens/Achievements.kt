@@ -281,7 +281,7 @@ fun AchievementCard(a: JsonElement, compact: Boolean = false, modifier: Modifier
             Small(a["description"].str, maxLines = if (compact) 1 else 2)
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val students = a["students"].list
-                students.take(3).forEachIndexed { i, s -> Box(Modifier.padding(start = if (i == 0) 0.dp else 0.dp)) { Avatar(s, size = 22.dp) } }
+                students.take(3).forEach { s -> Avatar(s, size = 22.dp) }
                 Small(studentsLine(students), Modifier.weight(1f), C.ink, maxLines = 1)
                 if (a["isMine"].bool) Badge("You", Tone.Primary)
             }

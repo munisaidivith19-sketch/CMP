@@ -3,6 +3,11 @@ import { AlertTriangle, LogIn, ShieldCheck } from 'lucide-react';
 import { explainProblem } from '../lib/explain.js';
 import { Button, Card } from '../ui.jsx';
 
+// The gate kiosk starts at the e-mail box (focus once, when it mounts).
+const focusOnMount = (el) => {
+  el?.focus();
+};
+
 /** Security sign-in against the existing J.N.N accounts. The server refuses every other role. */
 export default function Login({ info, notice, onSignedIn }) {
   const [email, setEmail] = useState('');
@@ -69,7 +74,7 @@ export default function Login({ info, notice, onSignedIn }) {
         <form onSubmit={submit} className="space-y-4">
           <div>
             <label className="label" htmlFor="email">College email</label>
-            <input id="email" className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus required />
+            <input id="email" className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} ref={focusOnMount} required />
           </div>
           <div>
             <label className="label" htmlFor="password">Password</label>

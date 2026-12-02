@@ -54,11 +54,13 @@ export default function App() {
   }, [enter]);
 
   useEffect(() => {
-    Promise.all([window.gate.app.info(), window.gate.settings.get()]).then(([i, s]) => {
-      setInfo(i);
-      setSettings(s);
-      restore();
-    });
+    Promise.all([window.gate.app.info(), window.gate.settings.get()])
+      .then(([i, s]) => {
+        setInfo(i);
+        setSettings(s);
+        restore();
+      })
+      .catch((err) => console.error('[app] could not load app info / settings:', err));
     return window.gate.auth.onSignedOut((e) => {
       setGuard(null);
       if (e.reason !== 'manual' && e.reason !== 'switch_guard') setSignedOutReason(explainProblem(e.reason === 'role' ? 'role' : 'session_ended', e.message));

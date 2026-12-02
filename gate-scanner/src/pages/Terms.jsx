@@ -28,7 +28,7 @@ export default function Terms({ guard, onAccepted, onSignOut }) {
           <FileText className="h-5 w-5" aria-hidden /> {doc?.title || 'Terms and Conditions'}
         </h1>
         <p className="mb-3 text-sm muted">{guard?.name}, please read and accept the current Terms to continue{doc ? ` (version ${doc.version})` : ''}.</p>
-        <div className="min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap rounded-2xl bg-raised p-4 text-sm leading-relaxed " tabIndex={0}>
+        <div className="min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap rounded-2xl bg-raised p-4 text-sm leading-relaxed">
           {doc ? doc.content : error ? <p className="text-rose-700 dark:text-rose-300">{error}</p> : <Spinner />}
         </div>
         {error && doc && <p className="mt-2 text-sm text-rose-700 dark:text-rose-300">{error}</p>}

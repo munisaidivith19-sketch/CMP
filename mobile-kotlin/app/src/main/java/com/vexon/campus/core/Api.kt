@@ -220,6 +220,7 @@ object Api {
     @Composable fun gatePass(id: String) = get("/gate-pass/${oid(id)}", "GatePass")
     @Composable fun gatePassQr(id: String, skip: Boolean = false) = get("/gate-pass/${oid(id)}/qr", "GatePass", skip = skip, keep = false)
     @Composable fun gateDashboard(skip: Boolean = false) = get("/gate-pass/dashboard", "GatePass", skip = skip)
+    @Composable fun massOutpassNotIssued(skip: Boolean = false) = get("/gate-pass/mass-outpass/not-issued", "GatePass", skip = skip)
     @Composable fun securityDashboard(pollMs: Long = 0, skip: Boolean = false) = get("/gate-pass/dashboard/security", "GatePass", skip = skip, pollMs = pollMs)
     // Who a Security home card counts — view = in | out | left — with each student's leave period.
     @Composable fun securityStudents(params: Params, pollMs: Long = 0) = get("/gate-pass/dashboard/security/students", "GatePass", params = params, pollMs = pollMs)
@@ -233,7 +234,6 @@ object Api {
     suspend fun hodReviewGatePass(id: String, body: JsonElement) = patch("/gate-pass/${oid(id)}/hod-review", body, "GatePass")
     suspend fun principalReviewGatePass(id: String, body: JsonElement) = patch("/gate-pass/${oid(id)}/principal-review", body, "GatePass")
     suspend fun cancelGatePass(id: String) = patch("/gate-pass/${oid(id)}/cancel", null, "GatePass")
-    suspend fun revokeGatePass(id: String, reason: String) = patch("/gate-pass/${oid(id)}/revoke", jsonOf("reason" to reason), "GatePass")
     suspend fun verifyGatePass(code: String) = post("/gate-pass/verify", jsonOf("code" to code))
     suspend fun recordGateOut(id: String, code: String) = patch("/gate-pass/${oid(id)}/out", jsonOf("code" to code), "GatePass")
     // Fast scan: one call verifies AND records (exit or return — the QR decides). Idempotent per scanId.

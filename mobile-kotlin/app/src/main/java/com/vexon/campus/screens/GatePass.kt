@@ -125,6 +125,7 @@ import com.vexon.campus.ui.STUDENT_ROLES
 import com.vexon.campus.ui.Screen
 import com.vexon.campus.ui.SectionTitle
 import com.vexon.campus.ui.Segmented
+import com.vexon.campus.ui.Sheet
 import com.vexon.campus.ui.Small
 import com.vexon.campus.ui.StatusBadge
 import com.vexon.campus.ui.Strong
@@ -256,7 +257,12 @@ fun PassQr(pass: JsonElement) {
         else -> Column(Wide, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             QrImage(data["qr"].str, "Gate pass code")
             T(data["code"].str, Type.code)
-            Small("Tell this code to security at the gate · valid until you use it", align = TextAlign.Center)
+            val deadline = data["exitDeadline"].str
+            Small(
+                if (deadline != null) "Tell this code to security at the gate · leave campus by ${Fmt.dateTime(deadline)}, or this pass expires"
+                else "Tell this code to security at the gate · valid until you use it",
+                align = TextAlign.Center,
+            )
         }
     }
 }
@@ -284,7 +290,11 @@ fun EmergencyApprovedCode(pass: JsonElement) {
             T(code, Type.code, Modifier.semantics { contentDescription = "Gate pass code ${code.toList().joinToString(" ")}" })
             if (showQr) QrImage(data["qr"].str, "Gate pass QR code")
             Button(if (showQr) "Hide QR" else "Show QR", { showQr = !showQr }, Wide, variant = Variant.Outline, icon = Icons.Rounded.QrCode)
-            Small("Present this code or QR to Security.", align = TextAlign.Center)
+            val deadline = data["exitDeadline"].str
+            Small(
+                "Present this code or QR to Security." + (deadline?.let { " Leave campus by ${Fmt.dateTime(it)}, or this pass expires." } ?: ""),
+                align = TextAlign.Center,
+            )
         }
     }
 }
@@ -316,6 +326,7 @@ private fun StudentGatePasses() {
         Header("Gate pass", "Leave campus with an approved pass.", back = true, right = if (current == null) ({
             Button("Request", { Nav.push("/gate-pass/new") }, icon = Icons.Rounded.Add, small = true)
         }) else null)
+        MassOutpassNotIssued(student = true)
         when {
             q.data == null && q.error != null -> ErrorState(q.error) { q.refetch() }
             q.data == null -> Loading()
@@ -497,93 +508,117 @@ private fun OutsideNow(dash: JsonElement) {
     }
 }
 
+/** One dashboard count; tapping it lists the students behind it (same as the website's stat-card popups). */
+private data class GateStat(val key: String, val label: String, val hint: String, val list: String)
+
+private val GATE_STATS = listOf(
+    GateStat("pending", "Pending", "Tap to view requests & stages", "pendingStudents"),
+    GateStat("studentsOutside", "Outside now", "Tap to view students outside", "outsideStudents"),
+    GateStat("todayExits", "Exits today", "Tap to view today's exits", "todayExitsList"),
+    GateStat("todayReturns", "Returns today", "Tap to view today's returns", "todayReturnsList"),
+)
+
 @Composable
-private fun StaffGatePasses() {
-    val me = me()
-    var tab by rememberSaveable { mutableStateOf("review") }
-    val authorityOnly = me.role in AUTHORITY_ONLY
-    val q = Api.gateDashboard(skip = authorityOnly)
-    val dash = q.data
-    Screen {
-        Header("Gate passes", when (me.role) {
-            "faculty" -> "Requests from your class"
-            "hod" -> "Forwarded by your faculty"
-            "principal" -> "Final approval + emergency requests"
-            else -> if (authorityOnly) "Emergency requests sent to you" else "All stages"
-        }, back = true)
-        if (authorityOnly) {
-            ReviewQueue(me.role)
-            return@Screen
+private fun GateStatCards(dash: JsonElement) {
+    var open by remember { mutableStateOf<GateStat?>(null) }
+    Grid2(GATE_STATS, gap = 10.dp) { s, mod ->
+        val overdue = dash["overdue"].int ?: 0
+        Card(mod, onClick = { open = s }, gap = 2.dp) {
+            Label(s.label)
+            H2(num(dash[s.key]))
+            Small(if (s.key == "studentsOutside" && overdue > 0) "$overdue overdue" else s.hint, color = if (s.key == "studentsOutside" && overdue > 0) C.amberText else C.muted, maxLines = 2)
         }
-        when {
-            dash == null && q.error != null -> ErrorState(q.error) { q.refetch() }
-            dash == null -> Loading()
-            else -> Grid2(listOf("Pending" to num(dash["pending"]), "Outside now" to num(dash["studentsOutside"])), gap = 10.dp) { (l, v), mod ->
-                Card(mod, gap = 2.dp) { Label(l); H2(v) }
-            }
-        }
-        if (me.role == "principal") Button("Institutional mass outpass", { Nav.push("/gate-pass/mass") }, Wide, variant = Variant.Soft, icon = Icons.Rounded.DoorFront)
-        Segmented(
-            buildList {
-                add(Opt("review", "Review"))
-                if (me.role in BIND_ROLES) add(Opt("bind", if (me.role == "faculty") "Bind" else "Bind groups"))
-                if (me.role in REVOKE_ROLES) add(Opt("approved", "Approved"))
-                add(Opt("outside", "Outside"))
-            },
-            tab, { tab = it },
-        )
-        if (tab == "review") ReviewQueue(me.role)
-        if (tab == "bind") BindPanel()
-        if (tab == "approved") ApprovedNotLeft()
-        if (tab == "outside" && dash != null) OutsideNow(dash)
     }
-}
-
-// Who may reject a pass after approval (server: PATCH /gate-pass/:id/revoke).
-private val REVOKE_ROLES = setOf("principal", "admin")
-
-/**
- * Approved passes the student has not used yet. The principal can still reject
- * them here until security records OUT — after that the server refuses.
- */
-@Composable
-private fun ApprovedNotLeft() {
-    val q = Api.gatePasses(mapOf("status" to "approved", "limit" to 50))
-    val passes = q.data["passes"].list
-    when {
-        q.data == null && q.error != null -> ErrorState(q.error) { q.refetch() }
-        q.data == null -> Loading()
-        passes.isEmpty() -> Card(Wide) { EmptyState(Icons.Rounded.CheckCircle, "No approved passes waiting", "Approved passes appear here until the student leaves campus.") }
-        else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Small("These students are approved but have not left yet. You can reject a pass until they exit.", color = C.muted)
+    open?.let { s ->
+        val passes = dash[s.list].list
+        Sheet("${s.label} (${passes.size})", onClose = { open = null }) {
+            if (passes.isEmpty()) EmptyState(Icons.Rounded.Group, when (s.key) {
+                "pending" -> "No pending requests"
+                "studentsOutside" -> "Everyone is on campus"
+                "todayExits" -> "No exits today"
+                else -> "No returns today"
+            })
             passes.forEach { p ->
-                Card(Wide, onClick = { Nav.push("/gate-pass/${p.id}") }, gap = 8.dp) {
-                    StudentLine(p["student"])
-                    Small("${passTitle(p)} · ${GateLeave.period(p) ?: ""}", maxLines = 2)
-                    RejectApprovedButton(p) { q.refetch() }
+                Card(Wide, onClick = { open = null; Nav.push("/gate-pass/${p.id}") }, gap = 4.dp) {
+                    StudentLine(p["student"], when (s.key) {
+                        "todayExits" -> " · left ${Fmt.timeAgo(p["actualExit"])}"
+                        "todayReturns" -> " · returned ${Fmt.timeAgo(p["actualReturn"])}"
+                        "studentsOutside" -> " · left ${Fmt.timeAgo(p["actualExit"])}"
+                        else -> " · requested ${Fmt.timeAgo(p["createdAt"])}"
+                    })
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (isEmergency(p)) EmergencyBadge()
+                        if (s.key == "pending") Small(p["stageLabel"].str ?: statusLabel(p["status"].str, p), color = C.muted)
+                        else Small("due back ${Fmt.classDay(p["toDate"])}", color = C.muted)
+                        if (p["overdue"].bool) Badge("overdue", Tone.Danger)
+                    }
                 }
             }
         }
     }
 }
 
-/** Principal / admin: reject an approved pass before the student exits. */
+/** Every request this account can see, any status (principal: their stage + emergencies; AO / Dean / Chairman: emergencies sent to them). */
 @Composable
-private fun RejectApprovedButton(pass: JsonElement, onDone: () -> Unit) {
-    val reject = rememberMutation()
-    Button("Reject pass", {
-        Dialogs.prompt(
-            "Reject approved gate pass",
-            "${pass["student"]["name"].str ?: "The student"} will not be able to leave with this pass. Reason (shared with the student)",
-            "e.g. Campus lockdown", "Reject", required = true,
-        ) { reason ->
-            reject.launch(onError = { Dialogs.alert("Could not reject", errMsg(it)); onDone() }) {
-                Api.revokeGatePass(pass.id.orEmpty(), reason.trim())
-                Dialogs.alert("Gate pass rejected", "The student has been notified and the exit code no longer works.")
-                onDone()
+private fun MyRequests() {
+    val q = Api.gatePasses(mapOf("limit" to 50))
+    val passes = q.data["passes"].list
+    when {
+        q.data == null && q.error != null -> ErrorState(q.error) { q.refetch() }
+        q.data == null -> Loading()
+        passes.isEmpty() -> Card(Wide) { EmptyState(Icons.Rounded.DoorFront, "No requests", "Requests sent to you appear here.") }
+        else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            passes.forEach { p ->
+                Card(Wide, onClick = { Nav.push("/gate-pass/${p.id}") }, gap = 6.dp) {
+                    StudentLine(p["student"], " · ${passTitle(p)}")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (isEmergency(p)) EmergencyBadge()
+                        StatusBadge(p["status"].str, statusLabel(p["status"].str, p))
+                    }
+                    Small("${Fmt.classDay(p["fromDate"])} → ${Fmt.classDay(p["toDate"])} · requested ${Fmt.timeAgo(p["createdAt"])}", color = C.muted)
+                }
             }
         }
-    }, Wide, variant = Variant.Danger, small = true, icon = Icons.Rounded.Cancel, loading = reject.isLoading)
+    }
+}
+
+@Composable
+private fun StaffGatePasses() {
+    val me = me()
+    var tab by rememberSaveable { mutableStateOf("review") }
+    val authorityOnly = me.role in AUTHORITY_ONLY
+    val hasRequests = me.role == "principal" || authorityOnly
+    val q = Api.gateDashboard()
+    val dash = q.data
+    Screen {
+        Header("Gate passes", when (me.role) {
+            "faculty" -> "Requests from your class"
+            "hod" -> "Forwarded by your faculty"
+            "principal" -> "Final approval + emergency requests"
+            else -> if (authorityOnly) "Emergency requests + who is in and out" else "All stages"
+        }, back = true)
+        when {
+            dash == null && q.error != null -> ErrorState(q.error) { q.refetch() }
+            dash == null -> Loading()
+            else -> GateStatCards(dash)
+        }
+        // Students left out of a recent mass outpass (each role sees its own scope).
+        if (me.role in setOf("principal", "hod", "faculty", "admin")) MassOutpassNotIssued(student = false)
+        if (me.role == "principal") Button("Institutional mass outpass", { Nav.push("/gate-pass/mass") }, Wide, variant = Variant.Soft, icon = Icons.Rounded.DoorFront)
+        Segmented(
+            buildList {
+                add(Opt("review", "Review"))
+                if (me.role in BIND_ROLES) add(Opt("bind", if (me.role == "faculty") "Bind" else "Bind groups"))
+                if (hasRequests) add(Opt("requests", if (authorityOnly) "My requests" else "Requests"))
+                add(Opt("outside", "Outside"))
+            },
+            tab, { tab = it },
+        )
+        if (tab == "review") ReviewQueue(me.role)
+        if (tab == "bind") BindPanel()
+        if (tab == "requests") MyRequests()
+        if (tab == "outside" && dash != null) OutsideNow(dash)
+    }
 }
 
 /* ── Security console ───────────────────────────────────────────── */
@@ -1071,6 +1106,7 @@ fun GatePassDetailScreen(id: String) {
                         ReviewStep("Principal approval", "principalReview")
                     }
                     if (isOuting(p)) Step("Left campus · outing complete", p["actualExit"], p["actualExit"] != null)
+                    else if (p["endsAtExit"].bool) Step("Left campus · pass complete", p["actualExit"], p["actualExit"] != null)
                     else {
                         Step("Left campus", p["actualExit"], p["actualExit"] != null)
                         if (p["actualExit"] != null) Step("Return location verified", p["returnLocationVerifiedAt"], p["returnLocationVerifiedAt"] != null)
@@ -1079,12 +1115,6 @@ fun GatePassDetailScreen(id: String) {
                     if (p["status"].str in setOf("cancelled", "revoked", "expired")) Step(Fmt.titleCase(p["status"].str), done = true, bad = true)
                 }
                 val mine = sameId(p["student"], me)
-                if (!mine && me.role in REVOKE_ROLES && p["status"].str == "approved" && p["actualExit"] == null) {
-                    Card(Wide, gap = 8.dp) {
-                        Small("Approved and not used yet — you can still reject this pass until the student exits.", color = C.muted)
-                        RejectApprovedButton(p) { q.refetch() }
-                    }
-                }
                 if (mine && p["status"].str == "approved") Card(Wide) { if (isEmergency(p)) EmergencyApprovedCode(p) else PassQr(p) }
                 if (mine && p["status"].str == "active") Card(Wide) { ReturnToCampus(p) }
             }

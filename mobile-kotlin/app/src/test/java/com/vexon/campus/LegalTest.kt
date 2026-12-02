@@ -19,9 +19,9 @@ class LegalTest {
 
     @Test
     fun policyUrlsAcceptOnlyKnownKeywords() {
-        assertEquals("http://10.0.2.2:5000/api/legal/policies/terms", ApiPath.url("http://10.0.2.2:5000", "/legal/policies/${keyword(Legal.TERMS)}").toString())
-        assertEquals("http://10.0.2.2:5000/api/legal/policies/privacy", ApiPath.url("http://10.0.2.2:5000", "/legal/policies/${keyword(Legal.PRIVACY)}").toString())
-        assertNull(ApiPath.url("http://10.0.2.2:5000", "/legal/policies/${keyword("../auth/me")}"))
+        assertEquals("http://campus.test:5000/api/legal/policies/terms", ApiPath.url("http://campus.test:5000", "/legal/policies/${keyword(Legal.TERMS)}").toString())
+        assertEquals("http://campus.test:5000/api/legal/policies/privacy", ApiPath.url("http://campus.test:5000", "/legal/policies/${keyword(Legal.PRIVACY)}").toString())
+        assertNull(ApiPath.url("http://campus.test:5000", "/legal/policies/${keyword("../auth/me")}"))
     }
 
     @Test

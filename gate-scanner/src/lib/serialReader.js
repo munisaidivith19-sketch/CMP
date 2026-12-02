@@ -25,9 +25,12 @@ export function createSerialReader({ onLine, onState, onInputProblem }) {
     return { usbVendorId: i.usbVendorId, usbProductId: i.usbProductId };
   };
 
+  // close() sets `closing` while a read is awaited, so it is re-read each pass.
+  const keepReading = () => Boolean(port?.readable) && !closing;
+
   async function readLoop() {
     const framer = createLineFramer({ onLine, onError: onInputProblem });
-    while (port?.readable && !closing) {
+    while (keepReading()) {
       reader = port.readable.getReader();
       try {
         for (;;) {
@@ -58,7 +61,11 @@ export function createSerialReader({ onLine, onState, onInputProblem }) {
     }
     closing = false;
     onState('connected');
-    readLoop();
+    // A port that fails outside a read (e.g. its stream is already locked)
+    // reports as disconnected instead of an unhandled rejection.
+    readLoop().catch((err) => {
+      if (!closing) onState('disconnected', err?.message);
+    });
     return info(port);
   }
 

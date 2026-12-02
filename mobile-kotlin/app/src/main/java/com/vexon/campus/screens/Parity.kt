@@ -664,6 +664,8 @@ fun MassOutpassScreen() {
     var state by rememberSaveable { mutableStateOf("Tamil Nadu") }
     var description by rememberSaveable { mutableStateOf("") }
     var errors by remember { mutableStateOf(mapOf<String, String>()) }
+    // The answer of the last authorisation: who got a pass, who did not and why.
+    var result by remember { mutableStateOf<JsonElement?>(null) }
     if (!isPrincipal) {
         Screen {
             Header("Mass outpass", back = true)
@@ -682,7 +684,7 @@ fun MassOutpassScreen() {
         if (e.isNotEmpty()) return
         Dialogs.confirm(
             "Authorise mass outpass?",
-            "Every eligible hosteler inside campus${summary["inside"].text?.let { " ($it)" } ?: ""} gets an approved gate pass. Their pending requests are replaced.",
+            "Every eligible hosteler inside campus${summary["inside"].text?.let { " ($it)" } ?: ""} gets an approved gate pass. The pending requests of students who get a pass are replaced.",
             "Authorise",
         ) {
             approve.launch(onError = { Dialogs.alert("Could not authorise", errMsg(it)) }) {
@@ -690,10 +692,13 @@ fun MassOutpassScreen() {
                     "fromDate" to Fmt.isoInstant(from), "toDate" to Fmt.isoInstant(to), "regarding" to regarding, "description" to description.trim(),
                     "destination" to mapOf("area" to area.trim(), "district" to district.trim(), "state" to state.trim()),
                 ))
-                Dialogs.alert("Done", res["message"].text ?: "Authorised ${res["count"].str ?: ""} outpass(es).")
-                Nav.back()
+                result = res
             }
         }
+    }
+    result?.let { res ->
+        MassOutpassResult(res)
+        return
     }
     Screen {
         Header("Mass outpass", "Pre-approved passes for hostelers — no student request needed.", back = true)
@@ -712,6 +717,30 @@ fun MassOutpassScreen() {
             Input(description, { description = it }, label = "Purpose", multiline = true, maxLength = 500, placeholder = "e.g. Pongal festival holidays", error = errors["description"])
             Button("Authorise mass outpass${summary["inside"].text?.let { " ($it eligible)" } ?: ""}", ::submit, Wide, icon = Icons.Rounded.CheckCircle, loading = approve.isLoading)
         }
+    }
+}
+
+/** After authorising: how many got a pass, and every student left out with the reason. */
+@Composable
+private fun MassOutpassResult(res: JsonElement) {
+    val notIssued = res["notIssued"].list
+    val failed = notIssued.count { it["reason"].str in setOf("create_failed", "invalid_record") }
+    Screen {
+        Header("Mass outpass result", back = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf("Issued" to (res["count"].int ?: 0), "Not issued" to notIssued.size, "Failed" to failed).forEach { (l, v) ->
+                Card(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, gap = 2.dp,
+                    background = if (l == "Failed" && v > 0) C.dangerSoft else C.card) { Label(l); H2(v.toString()) }
+            }
+        }
+        Body(res["message"].str)
+        if (notIssued.isEmpty()) Small("Every eligible hosteller got a pass.", color = C.emeraldText)
+        else {
+            NotIssuedSummary(notIssued)
+            NotIssuedList(notIssued)
+            Small("This list also stays on the Gate pass screen for you, and each HOD, class faculty and student sees their own part of it until the return date.", color = C.muted)
+        }
+        Button("Done", { Nav.back() }, Wide)
     }
 }
 

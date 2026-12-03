@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,6 +47,10 @@ import java.time.format.DateTimeFormatter
 
 private data class FastScan(val id: String, val outcome: String, val message: String, val name: String? = null, val roll: String? = null, val direction: String? = null, val at: LocalTime = LocalTime.now())
 
+/** Rows kept on screen; the counters cover every scan since the scanner was opened. */
+private const val KEEP_ROWS = 12
+private val UNFINISHED = setOf("sending", "checking")
+
 private val TIME = DateTimeFormatter.ofPattern("HH:mm:ss")
 
 /** Pauses between asks while a scan's result is unclear (about a minute in all). */
@@ -68,6 +73,7 @@ private val CONFIRM_WAITS_MS = longArrayOf(0, 1_000, 2_000, 4_000, 8_000, 15_000
 fun FastGateScan(open: Boolean, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val items = remember { mutableStateListOf<FastScan>() }
+    val totals = remember { mutableStateMapOf<String, Int>() } // finished scans by outcome
     var flash by remember { mutableStateOf<String?>(null) }
     var flashSeq by remember { mutableStateOf(0) }
     val tone = remember { runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90) }.getOrNull() }
@@ -81,7 +87,8 @@ fun FastGateScan(open: Boolean, onClose: () -> Unit) {
                 else -> tone?.startTone(ToneGenerator.TONE_SUP_ERROR, 300)
             }
         }
-        flash = outcome
+        totals[outcome] = (totals[outcome] ?: 0) + 1
+        flash = if (outcome == "unknown") "failed" else outcome
         val mine = ++flashSeq
         scope.launch { delay(450); if (flashSeq == mine) flash = null }
     }
@@ -94,7 +101,12 @@ fun FastGateScan(open: Boolean, onClose: () -> Unit) {
     fun send(payload: String) {
         val id = GateQr.newScanId()
         items.add(0, FastScan(id, "sending", "Checking…"))
-        while (items.size > 12) items.removeAt(items.lastIndex)
+        // A scan still waiting for its answer is never dropped from the list.
+        while (items.size > KEEP_ROWS) {
+            val oldest = items.indexOfLast { it.outcome !in UNFINISHED }
+            if (oldest < 0) break
+            items.removeAt(oldest)
+        }
         scope.launch {
             // Same scanId every time, so the server records this scan at most once.
             for (wait in CONFIRM_WAITS_MS) {
@@ -125,7 +137,7 @@ fun FastGateScan(open: Boolean, onClose: () -> Unit) {
                 }
             }
             replace(id, FastScan(id, "unknown", "Could not confirm — check this student's gate pass before letting them pass."))
-            show("failed")
+            show("unknown")
         }
     }
 
@@ -140,11 +152,11 @@ fun FastGateScan(open: Boolean, onClose: () -> Unit) {
         continuous = true,
         flash = flash,
     ) {
-        val ok = items.count { it.outcome == "success" }
-        val rep = items.count { it.outcome == "duplicate" }
-        val bad = items.count { it.outcome == "rejected" || it.outcome == "failed" }
-        val open = items.count { it.outcome == "sending" || it.outcome == "checking" }
-        val unsure = items.count { it.outcome == "unknown" }
+        val ok = totals["success"] ?: 0
+        val rep = totals["duplicate"] ?: 0
+        val bad = (totals["rejected"] ?: 0) + (totals["failed"] ?: 0)
+        val open = items.count { it.outcome in UNFINISHED }
+        val unsure = totals["unknown"] ?: 0
         Text("$ok recorded · $rep repeat · $bad refused" + (if (open > 0) " · $open checking" else "") + (if (unsure > 0) " · $unsure not confirmed" else ""), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 4.dp))
         if (items.isNotEmpty()) {

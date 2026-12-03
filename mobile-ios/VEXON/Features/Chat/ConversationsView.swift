@@ -36,7 +36,7 @@ struct ConversationsView: View {
         .searchable(text: $search, prompt: "Search chats")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                NavigationLink(value: AppRoute("/chat/new")) { Label("New message", systemImage: "square.and.pencil") }
+                NavigationLink(value: AppRoute("/chat/new")) { Label("New message", systemImage: "plus") }
                     .accessibilityIdentifier("chat.new")
             }
         }
@@ -63,12 +63,27 @@ struct ConversationsView: View {
     }
 }
 
+/// Conversation participants may be abbreviated; fetch the public profile only
+/// when its avatar is absent from the chat response.
+enum ChatParticipantAvatar {
+    static func path(for person: PersonRef, client: APIClient) async throws -> String? {
+        if let avatar = person.avatar?.trimmingCharacters(in: .whitespacesAndNewlines), !avatar.isEmpty {
+            return avatar
+        }
+        let profile = try await client.send(API.person(id: person.id))
+        guard let avatar = profile["avatar"].str?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !avatar.isEmpty else { return nil }
+        return avatar
+    }
+}
+
 private struct ConversationRow: View {
     let conversation: Conversation
     let myId: String?
     @Environment(AppModel.self) private var app
     /// The end-to-end encrypted preview, opened on this iPhone.
     @State private var opened: String?
+    @State private var profileAvatar: String?
 
     private var preview: String {
         guard let last = conversation.lastMessage else { return "No messages yet" }
@@ -78,16 +93,42 @@ private struct ConversationRow: View {
 
     private var other: PersonRef? { conversation.participants.first { $0.id != myId } }
 
+    private var avatarURL: URL? {
+        guard conversation.type == "private" else { return nil }
+        let participantAvatar = other?.avatar?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return app.assetURL(profileAvatar ?? participantAvatar)
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             ZStack(alignment: .bottomTrailing) {
-                Circle()
-                    .fill(Theme.primary.opacity(0.15))
-                    .frame(width: 44, height: 44)
-                    .overlay(
-                        Image(systemName: conversation.type == "private" ? "person.fill" : "person.3.fill")
-                            .foregroundStyle(Theme.primary)
-                    )
+                AsyncImage(url: avatarURL) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                            .onAppear {
+                                #if DEBUG
+                                print("Chat avatar: image loaded")
+                                #endif
+                            }
+                    } else {
+                        Circle()
+                            .fill(Theme.primary.opacity(0.15))
+                            .overlay(
+                                Image(systemName: conversation.type == "private" ? "person.fill" : "person.3.fill")
+                                    .foregroundStyle(Theme.primary)
+                            )
+                            .onChange(of: phase.error != nil) { _, failed in
+                                #if DEBUG
+                                if failed, let error = phase.error as NSError? {
+                                    print("Chat avatar: image failed, domain=\(error.domain), code=\(error.code)")
+                                }
+                                #endif
+                            }
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .clipShape(Circle())
+                .accessibilityHidden(true)
                 if conversation.type == "private", other?.online == true {
                     Circle().fill(Theme.success).frame(width: 12, height: 12)
                         .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 2))
@@ -119,6 +160,22 @@ private struct ConversationRow: View {
             }
         }
         .padding(.vertical, 4)
+        .task(id: other) {
+            profileAvatar = nil
+            guard conversation.type == "private", let other else { return }
+            do {
+                let avatar = try await ChatParticipantAvatar.path(for: other, client: app.client)
+                guard !Task.isCancelled else { return }
+                profileAvatar = avatar
+                #if DEBUG
+                print("Chat avatar: photo URL available=\(app.assetURL(avatar) != nil)")
+                #endif
+            } catch {
+                #if DEBUG
+                print("Chat avatar: profile lookup failed, status=\(APIError.wrap(error).status ?? -1)")
+                #endif
+            }
+        }
         .task(id: conversation.lastMessage?.e2e) {
             guard let env = conversation.lastMessage?.e2e, let myId else { return }
             opened = await app.chatE2E.open(conversationId: conversation.id, envelope: env, userId: myId)

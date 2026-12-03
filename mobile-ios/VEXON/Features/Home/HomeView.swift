@@ -45,10 +45,19 @@ private func greeting(_ date: Date = Date()) -> String {
 struct Greeting: View {
     let user: User
     @Environment(AppModel.self) private var app
+    @Environment(Navigator.self) private var nav
 
     var body: some View {
         HStack(spacing: Theme.Spacing.m) {
-            AvatarView(name: user.name, url: avatarURL, size: 48)
+            Button {
+                nav.popToRoot(.profile)
+                nav.tab = .profile
+            } label: {
+                AvatarView(name: user.name, url: avatarURL, size: 48)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open your profile")
+            .accessibilityIdentifier("home.profile")
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(greeting()),").font(.subheadline).foregroundStyle(Theme.textSecondary)
                 // Students see their full name; staff keep the first name.

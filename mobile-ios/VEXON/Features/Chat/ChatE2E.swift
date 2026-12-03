@@ -12,7 +12,7 @@ import VEXONKit
 @MainActor
 final class ChatE2E {
     static let pending = "🔒 Decrypting…"
-    static let noKey = "🔒 Sent before this iPhone was set up for encrypted chat, so it cannot be read here."
+    static let noKey = "🔒 This message was not encrypted for this iPhone, so it cannot be read here."
     static let failed = "🔒 This message could not be decrypted on this iPhone."
 
     private let client: APIClient
@@ -37,18 +37,24 @@ final class ChatE2E {
         return ChatE2ECrypto.DeviceKey(deviceId: json["deviceId"].str, privatePKCS8: priv, publicSPKI: pub)
     }
 
-    private func save(_ userId: String, _ key: ChatE2ECrypto.DeviceKey) {
+    private func save(_ userId: String, _ key: ChatE2ECrypto.DeviceKey) throws {
         let json = JSONValue.obj(["deviceId": key.deviceId.map { .string($0) }, "privateKey": .string(key.privatePKCS8), "publicKey": .string(key.publicSPKI)])
-        guard let data = try? JSONEncoder().encode(json) else { return }
+        let data = try JSONEncoder().encode(json)
         store.set(String(decoding: data, as: UTF8.self), for: Self.storeKey(userId))
+        // Never announce a key that will disappear when the in-memory cache is lost.
+        guard load(userId) == key else {
+            throw APIError.decoding("Could not securely save the chat device key. Please try again.")
+        }
     }
 
     private func setUp(_ userId: String) async throws -> ChatE2ECrypto.DeviceKey {
-        var key = load(userId) ?? {
-            let k = ChatE2ECrypto.newDeviceKey()
-            save(userId, k)
-            return k
-        }()
+        var key: ChatE2ECrypto.DeviceKey
+        if let saved = load(userId) {
+            key = saved
+        } else {
+            key = ChatE2ECrypto.newDeviceKey()
+            try save(userId, key)
+        }
         // Announce the key on every start: registers it, or marks the device as still in use.
         let response: JSONValue
         do {
@@ -56,13 +62,13 @@ final class ChatE2E {
         } catch let error as APIError where error.body?.code == "E2E_DEVICE_REVOKED" {
             // Removed from the account: start again with a brand-new key.
             key = ChatE2ECrypto.newDeviceKey()
-            save(userId, key)
+            try save(userId, key)
             response = try await client.send(API.registerChatDevice(publicKey: key.publicSPKI))
         }
         guard let id = response["deviceId"].str else { throw APIError.decoding("No device id") }
         if key.deviceId != id {
             key.deviceId = id
-            save(userId, key)
+            try save(userId, key)
         }
         return key
     }
@@ -92,14 +98,26 @@ final class ChatE2E {
     /// Plain text of an envelope on this iPhone (never throws).
     func open(conversationId: String, envelope: JSONValue, userId: String) async -> String {
         if let hit = cached(envelope) { return hit }
-        guard let me = try? await ensureDevice(userId: userId), let deviceId = me.deviceId else { return Self.failed }
+        // History needs only the saved private key, even offline. Registration may
+        // fail or rotate a revoked device; neither should replace a key just to read.
+        guard let me = load(userId), let deviceId = me.deviceId else { return Self.failed }
         let text: String
         do {
             text = try ChatE2ECrypto.decrypt(conversationId: conversationId, envelope: envelope, deviceId: deviceId, privatePKCS8: me.privatePKCS8)
         } catch ChatE2ECrypto.Failure.noKeyForDevice {
-            text = Self.noKey
+            // Re-registration can assign a new id to the same public key. The
+            // original id is part of key derivation, so use the envelope entry’s
+            // id and accept it only if authenticated decryption succeeds.
+            for entry in envelope["keys"].list {
+                guard let originalId = entry["d"].str,
+                      let recovered = try? ChatE2ECrypto.decrypt(conversationId: conversationId,
+                          envelope: envelope, deviceId: originalId, privatePKCS8: me.privatePKCS8) else { continue }
+                remember(envelope, recovered)
+                return recovered
+            }
+            return Self.noKey
         } catch {
-            text = Self.failed
+            return Self.failed
         }
         remember(envelope, text)
         return text
@@ -119,19 +137,26 @@ final class ChatE2E {
     /// A 409 "devices changed" (someone just set up a new device) is retried once.
     func send(conversationId: String, text: String, userId: String) async throws {
         func attempt() async throws {
-            let me = try? await ensureDevice(userId: userId)
-            let keys: JSONValue? = me == nil ? nil : try await client.send(API.conversationE2EKeys(conversationId: conversationId))
-            guard let keys, keys["complete"].bool else {
+            let me = try await ensureDevice(userId: userId)
+            guard let deviceId = me.deviceId else { throw APIError.decoding("No chat device id") }
+            let keys = try await client.send(API.conversationE2EKeys(conversationId: conversationId))
+            guard keys["complete"].bool else {
                 _ = try await client.send(API.sendMessage(conversationId: conversationId, NewChatMessage(body: text)))
                 return
             }
-            let recipients = keys["devices"].list.compactMap { d -> ChatE2ECrypto.Recipient? in
+            var recipients = keys["devices"].list.compactMap { d -> ChatE2ECrypto.Recipient? in
                 guard let id = d["deviceId"].str, let pub = d["publicKey"].str else { return nil }
                 return .init(deviceId: id, publicKey: pub)
             }
+            // Include the sending phone even if the server list omits it. Otherwise
+            // our plaintext cache hides an unreadable outgoing message until relaunch.
+            recipients.removeAll { $0.deviceId == deviceId }
+            recipients.append(.init(deviceId: deviceId, publicKey: me.publicSPKI))
             let envelope = try ChatE2ECrypto.encrypt(conversationId: conversationId, text: text, devices: recipients)
-            remember(envelope, text)
+            _ = try ChatE2ECrypto.decrypt(conversationId: conversationId, envelope: envelope,
+                                          deviceId: deviceId, privatePKCS8: me.privatePKCS8)
             _ = try await client.send(API.sendEncryptedMessage(conversationId: conversationId, envelope: envelope))
+            remember(envelope, text)
         }
         do {
             try await attempt()

@@ -1,6 +1,31 @@
 import SwiftUI
 import VEXONKit
 
+/// A readable quote travels inside the existing message content, including when
+/// encrypted. Older clients can display it without needing a new server schema.
+struct ChatReplyQuote: Equatable {
+    let author: String
+    let text: String
+
+    func message(body: String) -> String {
+        let lines = text.components(separatedBy: "\n").map { "> " + $0 }.joined(separator: "\n")
+        return "> **" + author + "**\n" + lines + "\n\n" + body
+    }
+
+    static func split(_ message: String) -> (quote: ChatReplyQuote?, body: String) {
+        let lines = message.components(separatedBy: "\n")
+        guard let first = lines.first, first.hasPrefix("> **"), first.hasSuffix("**"),
+              let separator = lines.firstIndex(of: ""), separator >= 2,
+              separator + 1 < lines.count,
+              lines[1..<separator].allSatisfy({ $0.hasPrefix("> ") }) else { return (nil, message) }
+        let author = String(first.dropFirst(4).dropLast(2))
+        guard !author.isEmpty else { return (nil, message) }
+        return (ChatReplyQuote(author: author,
+                    text: lines[1..<separator].map { String($0.dropFirst(2)) }.joined(separator: "\n")),
+                lines[(separator + 1)...].joined(separator: "\n"))
+    }
+}
+
 /// Message history for one conversation, with live updates.
 ///
 /// Joins the `chat:<id>` socket room only after the server checks membership
@@ -16,6 +41,26 @@ final class ChatThreadModel {
     private(set) var loadingOlder = false
     private(set) var sending = false
     var draft = ""
+    private(set) var replyQuote: ChatReplyQuote?
+
+    func reply(to message: ChatMessage, author: String) -> Bool {
+        guard message.deletedAt == nil, !sending else { return false }
+        let content = text(of: message)
+        guard ![ChatE2E.pending, ChatE2E.failed, ChatE2E.noKey].contains(content) else { return false }
+        let cleanAuthor = author.replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
+        let body = ChatReplyQuote.split(content).body
+        replyQuote = ChatReplyQuote(author: String(cleanAuthor.prefix(80)),
+                                   text: String((body.isEmpty ? "Attachment" : body).prefix(500)))
+        return true
+    }
+
+    func cancelReply() { replyQuote = nil }
+
+    var outgoingMessage: NewChatMessage? {
+        guard let message = NewChatMessage.validated(draft) else { return nil }
+        return NewChatMessage.validated(replyQuote?.message(body: message.body) ?? message.body)
+    }
     var sendError: String?
     /// Readable text of end-to-end encrypted messages, by message id (opened on this iPhone).
     private(set) var opened: [String: String] = [:]
@@ -111,7 +156,7 @@ final class ChatThreadModel {
     }
 
     func send(client: APIClient) async {
-        guard !sending, let message = NewChatMessage.validated(draft) else { return }
+        guard !sending, let message = outgoingMessage else { return }
         sending = true
         sendError = nil
         defer { sending = false }
@@ -123,6 +168,7 @@ final class ChatThreadModel {
                 _ = try await client.send(API.sendMessage(conversationId: conversationId, message))
             }
             draft = ""
+            replyQuote = nil
             await loadLatest(client: client)
         } catch {
             let e = APIError.wrap(error)
@@ -136,6 +182,7 @@ struct ChatThreadView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model: ChatThreadModel
+    @FocusState private var composerFocused: Bool
     @State private var deleteError: String?
     @State private var typingSent = false
     @State private var typingStop: Task<Void, Never>?
@@ -165,7 +212,21 @@ struct ChatThreadView: View {
                         }
                         ForEach(model.messages) { message in
                             MessageBubble(message: message, text: model.text(of: message), mine: message.sender.id == app.user?.id, showSender: conversation.type != "private")
+                                .simultaneousGesture(
+                                    DragGesture(minimumDistance: 30)
+                                        .onEnded { value in
+                                            if value.translation.width > 65, abs(value.translation.height) < 30 {
+                                                selectReply(message)
+                                            }
+                                        }
+                                )
+                                .accessibilityAction(named: Text("Reply")) { selectReply(message) }
                                 .contextMenu {
+                                    if message.deletedAt == nil {
+                                        Button("Reply", systemImage: "arrowshape.turn.up.left") {
+                                            selectReply(message)
+                                        }
+                                    }
                                     if message.sender.id == app.user?.id, message.deletedAt == nil {
                                         Button("Delete", systemImage: "trash", role: .destructive) {
                                             Task { deleteError = await model.delete(message, client: app.client) }
@@ -205,10 +266,33 @@ struct ChatThreadView: View {
         .task { await live() }
     }
 
-    private var canSend: Bool { !model.sending && NewChatMessage.validated(model.draft) != nil }
+    private func selectReply(_ message: ChatMessage) {
+        let author = message.sender.value?.name
+            ?? conversation.participants.first(where: { $0.id == message.sender.id })?.name
+            ?? (message.sender.id == app.user?.id ? app.user?.name : nil)
+            ?? "Message"
+        if model.reply(to: message, author: author) { composerFocused = true }
+    }
+
+    private var canSend: Bool { !model.sending && model.outgoingMessage != nil }
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 4) {
+            if let quote = model.replyQuote {
+                HStack(alignment: .top, spacing: 4) {
+                    ChatReplyPreview(quote: quote, outgoing: false)
+                    Button {
+                        model.cancelReply()
+                    } label: {
+                        Image(systemName: "xmark").font(.footnote.weight(.semibold))
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Cancel reply")
+                    .disabled(model.sending)
+                }
+                .padding(.leading, 8)
+                .padding(.top, 8)
+            }
             if let error = model.sendError {
                 Text(error).font(.caption).foregroundStyle(Theme.danger)
                     .fixedSize(horizontal: false, vertical: true)
@@ -222,6 +306,7 @@ struct ChatThreadView: View {
             }
             HStack(alignment: .bottom, spacing: 6) {
                 TextField("Message", text: $model.draft, axis: .vertical)
+                    .focused($composerFocused)
                     .onChange(of: model.draft) { _, text in typed(text) }
                     .lineLimit(1...5)
                     .padding(.horizontal, 12)
@@ -293,6 +378,34 @@ struct ChatThreadView: View {
     }
 }
 
+private struct ChatReplyPreview: View {
+    let quote: ChatReplyQuote
+    let outgoing: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(outgoing ? Color.white : Theme.primary)
+                .frame(width: 3)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(quote.author).font(.caption.weight(.semibold))
+                    .foregroundStyle(outgoing ? Color.white : Theme.primary)
+                    .lineLimit(1)
+                Text(quote.text).font(.subheadline)
+                    .foregroundStyle(outgoing ? Color.white.opacity(0.9) : Color.primary)
+                    .lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(8)
+        .background(outgoing ? Color.black.opacity(0.14) : Theme.primary.opacity(0.08),
+                    in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Replying to " + quote.author + ": " + quote.text)
+    }
+}
+
 private struct MessageBubble: View {
     let message: ChatMessage
     /// Readable text (end-to-end encrypted messages are opened on this iPhone).
@@ -331,10 +444,16 @@ private struct MessageBubble: View {
     }
 
     @ViewBuilder private var bubble: some View {
-        let label = Text(message.deletedAt != nil ? "This message was deleted" : text)
-            .italic(message.deletedAt != nil)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+        let content = ChatReplyQuote.split(text)
+        let label = VStack(alignment: .leading, spacing: 6) {
+            if message.deletedAt == nil, let quote = content.quote {
+                ChatReplyPreview(quote: quote, outgoing: mine)
+            }
+            Text(message.deletedAt != nil ? "This message was deleted" : content.body)
+                .italic(message.deletedAt != nil)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
         if mine {
             label
                 .foregroundStyle(.white)

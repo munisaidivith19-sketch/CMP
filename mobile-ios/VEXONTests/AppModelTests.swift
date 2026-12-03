@@ -5,6 +5,233 @@ import VEXONKit
 
 // SYNTHETIC TEST DATA ONLY — no real accounts, buses or GPS positions.
 
+@MainActor
+@Suite("Chat quoted replies")
+struct ChatReplyTests {
+    private func message(deleted: Bool = false) throws -> ChatMessage {
+        let body = """
+        {"_id":"message1","sender":{"_id":"sender1","name":"Test Sender"},
+         "body":"First line\\nSecond line","createdAt":"2026-12-03T10:00:00Z",
+         "deletedAt":\(deleted ? "\"2026-12-03T10:01:00Z\"" : "null")}
+        """
+        return try VEXONJSON.decoder().decode(ChatMessage.self, from: Data(body.utf8))
+    }
+
+    @Test("Quotes round-trip as ordinary message content and preserve multiline text")
+    func roundTrip() {
+        let quote = ChatReplyQuote(author: "Test Sender", text: "First line\n\nSecond line")
+        let parsed = ChatReplyQuote.split(quote.message(body: "My answer\nAnother line"))
+        #expect(parsed.quote == quote)
+        #expect(parsed.body == "My answer\nAnother line")
+        #expect(ChatReplyQuote.split("Ordinary message").quote == nil)
+        #expect(ChatReplyQuote.split("> **Incomplete**\nanswer").quote == nil)
+    }
+
+    @Test("Selecting and cancelling a reply preserves the draft")
+    func selection() throws {
+        let model = ChatThreadModel(conversationId: "conversation1")
+        model.draft = "My answer"
+        #expect(model.reply(to: try message(), author: "Test Sender"))
+        let outgoing = try #require(model.outgoingMessage)
+        #expect(ChatReplyQuote.split(outgoing.body).quote?.text == "First line\nSecond line")
+        model.cancelReply()
+        #expect(model.replyQuote == nil)
+        #expect(model.draft == "My answer")
+        #expect(model.outgoingMessage?.body == "My answer")
+        #expect(!model.reply(to: try message(deleted: true), author: "Test Sender"))
+    }
+
+    @Test("A failed send keeps both the reply target and draft for retry")
+    func failedSend() async throws {
+        let model = ChatThreadModel(conversationId: "conversation1")
+        #expect(model.reply(to: try message(), author: "Test Sender"))
+        model.draft = "My answer"
+        await model.send(client: Stub.client(StubTransport([
+            "/api/chat/conversations/conversation1/messages": (500, #"{"message":"Try later"}"#)
+        ])))
+        #expect(model.replyQuote != nil)
+        #expect(model.draft == "My answer")
+        #expect(model.sendError != nil)
+    }
+
+    @Test("Successful send clears the quote; quoted content counts toward the limit")
+    func successfulSend() async throws {
+        let model = ChatThreadModel(conversationId: "conversation1")
+        #expect(model.reply(to: try message(), author: "Test Sender"))
+        model.draft = String(repeating: "a", count: 5000)
+        #expect(model.outgoingMessage == nil)
+        model.draft = "My answer"
+        await model.send(client: Stub.client(StubTransport([
+            "/api/chat/conversations/conversation1/messages": (200, "{}")
+        ])))
+        #expect(model.replyQuote == nil)
+        #expect(model.draft.isEmpty)
+    }
+}
+
+@Suite("Chat participant photos")
+struct ChatParticipantAvatarTests {
+    private let personId = "6650a1b2c3d4e5f601234567"
+
+    @Test("Abbreviated conversation participant gets its photo from the profile")
+    func missingAvatar() async throws {
+        let transport = StubTransport([
+            "/api/users/6650a1b2c3d4e5f601234567": (200, #"{"_id":"6650a1b2c3d4e5f601234567","avatar":"/uploads/profile.png"}"#)
+        ])
+        let person = PersonRef(id: personId, name: "Test Student")
+        let path = try await ChatParticipantAvatar.path(for: person, client: Stub.client(transport))
+        #expect(path == "/uploads/profile.png")
+        let config = ServerConfiguration(environment: .testing, buildBaseURL: URL(string: "https://vexon.example.test"))
+        #expect(config.assetURL(path)?.absoluteString == "https://vexon.example.test/uploads/profile.png")
+    }
+
+    @Test("An existing conversation photo needs no profile request")
+    func existingAvatar() async throws {
+        let transport = StubTransport([:])
+        let person = PersonRef(id: personId, name: "Test Student", avatar: "https://images.example.test/photo.png")
+        let path = try await ChatParticipantAvatar.path(for: person, client: Stub.client(transport))
+        #expect(path == person.avatar)
+        #expect(transport.paths.isEmpty)
+    }
+
+    @Test("An empty participant avatar also loads the profile; no photo keeps the fallback")
+    func emptyAvatar() async throws {
+        let transport = StubTransport([
+            "/api/users/6650a1b2c3d4e5f601234567": (200, #"{"_id":"6650a1b2c3d4e5f601234567","avatar":null}"#)
+        ])
+        let person = PersonRef(id: personId, name: "Test Student", avatar: " ")
+        #expect(try await ChatParticipantAvatar.path(for: person, client: Stub.client(transport)) == nil)
+        #expect(transport.paths.count == 1)
+    }
+}
+
+@MainActor
+@Suite("Chat encryption after reopening")
+struct ChatE2EReopenTests {
+    @Test("Outgoing messages remain readable without the sender cache")
+    func reopenSentMessage() async throws {
+        let store = MemorySecureStore()
+        let transport = ChatEnvelopeTransport()
+        let client = APIClient(configuration: ServerConfiguration(environment: .testing,
+                               buildBaseURL: URL(string: "https://vexon.example.test")),
+                               transport: transport, store: store)
+        let sender = ChatE2E(client: client, store: store)
+        try await sender.send(conversationId: "6650a1b2c3d4e5f601234567", text: "Still readable", userId: "user1")
+        let envelope = try #require(transport.sentEnvelope())
+        #expect(envelope["keys"].list.contains { $0["d"].str == "this-iphone" })
+        // A fresh service has no plaintext or device-task cache. Reads must not
+        // depend on another registration request, including while offline.
+        let reopened = ChatE2E(client: client, store: store)
+        #expect(await reopened.open(conversationId: "6650a1b2c3d4e5f601234567", envelope: envelope, userId: "user1") == "Still readable")
+        #expect(transport.registrationCount() == 1)
+    }
+
+    @Test("A key that cannot be saved is never registered or used to send")
+    func storageFailure() async {
+        let transport = ChatEnvelopeTransport()
+        let store = RejectingChatStore()
+        let client = APIClient(configuration: ServerConfiguration(environment: .testing,
+                               buildBaseURL: URL(string: "https://vexon.example.test")),
+                               transport: transport, store: store)
+        do {
+            try await ChatE2E(client: client, store: store).send(
+                conversationId: "6650a1b2c3d4e5f601234567", text: "Must not disappear", userId: "user1")
+            Issue.record("Expected key persistence failure")
+        } catch {
+            #expect(transport.registrationCount() == 0)
+            #expect(transport.sentEnvelope() == nil)
+        }
+    }
+
+    @Test("History remains readable if registration changes the device id")
+    func changedDeviceId() async throws {
+        let store = MemorySecureStore()
+        let transport = ChatEnvelopeTransport()
+        let client = APIClient(configuration: ServerConfiguration(environment: .testing,
+                               buildBaseURL: URL(string: "https://vexon.example.test")),
+                               transport: transport, store: store)
+        let key = ChatE2ECrypto.newDeviceKey()
+        let envelope = try ChatE2ECrypto.encrypt(conversationId: "6650a1b2c3d4e5f601234567", text: "Old device id",
+            devices: [.init(deviceId: "previous-device-id", publicKey: key.publicSPKI)])
+        let saved: JSONValue = ["deviceId": "this-iphone", "privateKey": .string(key.privatePKCS8),
+                                "publicKey": .string(key.publicSPKI)]
+        store.set(String(decoding: try JSONEncoder().encode(saved), as: UTF8.self),
+                  for: "vexon.chatE2EDevice.user1")
+        let reader = ChatE2E(client: client, store: store)
+        #expect(await reader.open(conversationId: "6650a1b2c3d4e5f601234567", envelope: envelope, userId: "user1") == "Old device id")
+        #expect(transport.registrationCount() == 0)
+        // A different conversation must still fail authentication.
+        let otherReader = ChatE2E(client: client, store: store)
+        #expect(await otherReader.open(conversationId: "other", envelope: envelope, userId: "user1") == ChatE2E.noKey)
+    }
+
+    @Test("A missing local key does not permanently cache a decryption failure")
+    func retryAfterKeyBecomesAvailable() async throws {
+        let store = MemorySecureStore()
+        let transport = ChatEnvelopeTransport()
+        let client = APIClient(configuration: ServerConfiguration(environment: .testing,
+                               buildBaseURL: URL(string: "https://vexon.example.test")),
+                               transport: transport, store: store)
+        let key = ChatE2ECrypto.newDeviceKey()
+        let envelope = try ChatE2ECrypto.encrypt(conversationId: "6650a1b2c3d4e5f601234567", text: "Recovered",
+            devices: [.init(deviceId: "this-iphone", publicKey: key.publicSPKI)])
+        let reader = ChatE2E(client: client, store: store)
+        #expect(await reader.open(conversationId: "6650a1b2c3d4e5f601234567", envelope: envelope, userId: "user1") == ChatE2E.failed)
+        let saved: JSONValue = ["deviceId": "this-iphone", "privateKey": .string(key.privatePKCS8),
+                                "publicKey": .string(key.publicSPKI)]
+        store.set(String(decoding: try JSONEncoder().encode(saved), as: UTF8.self),
+                  for: "vexon.chatE2EDevice.user1")
+        #expect(await reader.open(conversationId: "6650a1b2c3d4e5f601234567", envelope: envelope, userId: "user1") == "Recovered")
+        #expect(transport.registrationCount() == 0)
+    }
+}
+
+private struct RejectingChatStore: SecureStore {
+    func string(for key: String) -> String? { nil }
+    func set(_ value: String?, for key: String) {}
+}
+
+private final class ChatEnvelopeTransport: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var envelope: JSONValue?
+    private var registrations = 0
+
+    func send(_ request: URLRequest) async throws -> (Data, Int) {
+        try respond(request)
+    }
+
+    private func respond(_ request: URLRequest) throws -> (Data, Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        switch request.url?.path {
+        case "/api/chat/e2e/devices":
+            registrations += 1
+            return (Data(#"{"deviceId":"this-iphone"}"#.utf8), 200)
+        case "/api/chat/conversations/6650a1b2c3d4e5f601234567/e2e-keys":
+            // Reproduce a server snapshot that has not included this phone yet.
+            return (Data(#"{"complete":true,"devices":[]}"#.utf8), 200)
+        case "/api/chat/conversations/6650a1b2c3d4e5f601234567/messages":
+            let body = try VEXONJSON.decoder().decode(JSONValue.self, from: request.httpBody ?? Data())
+            envelope = body["e2e"]
+            return (Data("{}".utf8), 200)
+        default:
+            return (Data("{}".utf8), 404)
+        }
+    }
+
+    func sentEnvelope() -> JSONValue? {
+        lock.lock()
+        defer { lock.unlock() }
+        return envelope
+    }
+
+    func registrationCount() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return registrations
+    }
+}
+
 /// Scripted HTTP transport keyed by request path.
 final class StubTransport: HTTPTransport, @unchecked Sendable {
     private let lock = NSLock()

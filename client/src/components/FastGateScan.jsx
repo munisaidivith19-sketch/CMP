@@ -3,11 +3,10 @@ import { CheckCircle2, Clock, Loader2, RotateCcw, XCircle } from 'lucide-react';
 import QrScannerModal from './QrScannerModal';
 import { Avatar, cn } from './ui/primitives';
 import { useSubmitGateScanMutation } from '../services/api';
-import { newScanId } from '../utils/gateQr';
+import { newScanId, submitUntilClear } from '../utils/gateQr';
 import { displayName, errMsg } from '../utils/format';
 
-const KEEP = 12;
-const RETRIES = 2;
+const KEEP = 12; // rows shown (plus any still waiting for an answer); the counters cover every scan since they were cleared
 
 /** One short tone per result, like a checkout scanner. Silent if audio is unavailable. */
 let audioCtx;
@@ -37,6 +36,7 @@ const TONE = {
   duplicate: { icon: Clock, cls: 'bg-amber-500/10 text-amber-700 dark:text-amber-300' },
   rejected: { icon: XCircle, cls: 'bg-rose-500/10 text-rose-700 dark:text-rose-300' },
   failed: { icon: XCircle, cls: 'bg-rose-500/10 text-rose-700 dark:text-rose-300' },
+  unknown: { icon: Clock, cls: 'bg-amber-500/10 text-amber-700 dark:text-amber-300' },
   sending: { icon: Loader2, cls: 'bg-slate-500/10 muted' },
 };
 
@@ -45,19 +45,22 @@ const TONE = {
  * it is verified AND recorded in one server call (exit for a gate pass QR,
  * return for a Return QR — the QR decides). No Verify or Confirm taps. The
  * server alone decides each result; each scan has its own id, so a retry
- * after a dropped connection can never record twice.
+ * after a dropped connection can never record twice. While the answer is
+ * unclear the row says "Checking…" and the same scan is asked again for about
+ * a minute; after that the guard is told to check the pass, never "scan again".
  */
 export default function FastGateScan({ open, onClose }) {
   const [submit] = useSubmitGateScanMutation();
   const [items, setItems] = useState([]);
   const [flash, setFlash] = useState(null);
   const flashTimer = useRef();
-  const counts = items.reduce((c, i) => ({ ...c, [i.outcome]: (c[i.outcome] || 0) + 1 }), {});
+  const [counts, setCounts] = useState({}); // finished scans by outcome
 
   const update = (scanId, patch) => setItems((list) => list.map((i) => (i.scanId === scanId ? { ...i, ...patch } : i)));
   const show = (outcome) => {
     beep(outcome);
-    setFlash(outcome === 'failed' ? 'rejected' : outcome);
+    setCounts((c) => ({ ...c, [outcome]: (c[outcome] || 0) + 1 }));
+    setFlash(outcome === 'failed' || outcome === 'unknown' ? 'rejected' : outcome);
     clearTimeout(flashTimer.current);
     flashTimer.current = setTimeout(() => setFlash(null), 450);
   };
@@ -65,22 +68,17 @@ export default function FastGateScan({ open, onClose }) {
   const send = useCallback(
     async (payload) => {
       const scanId = newScanId();
-      setItems((list) => [{ scanId, outcome: 'sending', message: 'Checking…', at: new Date() }, ...list].slice(0, KEEP));
-      for (let attempt = 0; ; attempt += 1) {
-        try {
-          const r = await submit({ scanId, payload }).unwrap();
-          const outcome = r.pending ? 'failed' : r.outcome || 'failed';
-          update(scanId, { outcome, message: r.pending ? 'Still checking — look the student up before letting them pass.' : r.message, student: r.student, direction: r.direction });
-          show(outcome);
-          return;
-        } catch (err) {
-          const offline = !err?.status || err.status === 'FETCH_ERROR' || err.status === 'TIMEOUT_ERROR' || err.status >= 500;
-          if (offline && attempt < RETRIES) continue; // same scanId: the server records it at most once
-          update(scanId, { outcome: 'failed', message: err?.status === 429 ? 'Too many scans at once — wait a second and scan again.' : errMsg(err, 'Not sent — scan again.') });
-          show('failed');
-          return;
-        }
-      }
+      setItems((list) => [{ scanId, outcome: 'sending', message: 'Checking…', at: new Date() }, ...list].filter((i, n) => n < KEEP || i.outcome === 'sending'));
+      const { result, error } = await submitUntilClear((body) => submit(body).unwrap(), { scanId, payload }, {
+        onChecking: () => update(scanId, { message: 'Checking with the server…' }),
+      });
+      let outcome = 'unknown';
+      if (result) outcome = result.outcome || 'failed';
+      else if (error) outcome = 'failed';
+      if (result) update(scanId, { outcome, message: result.message, student: result.student, direction: result.direction });
+      else if (error) update(scanId, { outcome, message: errMsg(error, 'This scan was not recorded.') });
+      else update(scanId, { outcome, message: 'Could not confirm — check this student’s gate pass before letting them pass.' });
+      show(outcome);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [submit]
@@ -93,8 +91,9 @@ export default function FastGateScan({ open, onClose }) {
         <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-emerald-700 dark:text-emerald-300">{counts.success || 0} recorded</span>
         <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-amber-700 dark:text-amber-300">{counts.duplicate || 0} repeat</span>
         <span className="rounded-full bg-rose-500/10 px-2.5 py-1 text-rose-700 dark:text-rose-300">{(counts.rejected || 0) + (counts.failed || 0)} refused</span>
+        {counts.unknown > 0 && <span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-amber-700 dark:text-amber-300">{counts.unknown} not confirmed</span>}
         {items.length > 0 && (
-          <button type="button" className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 muted hover:underline" onClick={() => setItems([])}>
+          <button type="button" className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 muted hover:underline" onClick={() => { setItems([]); setCounts({}); }}>
             <RotateCcw className="h-3 w-3" /> Clear
           </button>
         )}

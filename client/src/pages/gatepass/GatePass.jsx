@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { useForm } from 'react-hook-form';
@@ -1159,17 +1159,22 @@ function SecurityConsole() {
   const [result, setResult] = useState(null);
   const [verify, { isLoading: verifying }] = useVerifyGatePassMutation();
   const [out, { isLoading: outLoading }] = useRecordGateOutMutation();
+  const asked = useRef(0); // only the answer to the latest code is shown
 
   // Accepts the typed code or a scanned QR value — same verification either way.
   const check = async (e, scanned) => {
     e?.preventDefault?.();
     const value = (typeof scanned === 'string' ? scanned : code).trim();
     if (!value) return;
+    asked.current += 1;
+    const mine = asked.current;
+    let next;
     try {
-      setResult({ ...(await verify(value).unwrap()), credential: value });
+      next = { ...(await verify(value).unwrap()), credential: value };
     } catch (err) {
-      setResult({ valid: false, problems: [errMsg(err, 'Invalid code')] });
+      next = { valid: false, problems: [errMsg(err, 'Invalid code')] };
     }
+    if (mine === asked.current) setResult(next);
   };
 
   // Typing a full 4-character code verifies it straight away — no Verify click.
@@ -1177,7 +1182,10 @@ function SecurityConsole() {
     const next = e.target.value.toUpperCase();
     setCode(next);
     if (isCompleteGateCode(next)) void check(null, next);
-    else if (result) setResult(null); // never leave the previous student on screen
+    else {
+      asked.current += 1; // an answer still on its way belongs to the previous code
+      if (result) setResult(null); // never leave the previous student on screen
+    }
   };
 
   const act = async (fn, msg) => {
@@ -1229,7 +1237,7 @@ function SecurityConsole() {
               ref={focusOnMount}
               autoComplete="off"
               className="input flex-1 font-mono text-2xl tracking-[0.3em]"
-              maxLength={4}
+              maxLength={12} // a USB scanner types the whole QR: CCGP:A4G5
             />
             <Button type="submit" loading={verifying} icon={ShieldCheck}>
               Verify

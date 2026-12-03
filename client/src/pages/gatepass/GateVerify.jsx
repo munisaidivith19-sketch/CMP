@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { AlertTriangle, ArrowLeft, CheckCircle2, LogIn, LogOut, ScanLine, ShieldCheck, XCircle, Zap } from 'lucide-react';
@@ -48,6 +48,7 @@ export default function GateVerify({ direction }) {
   const [recordOut, { isLoading: outLoading }] = useRecordGateOutMutation();
   const [recordIn, { isLoading: inLoading }] = useRecordGateInMutation();
   const acting = outLoading || inLoading;
+  const asked = useRef(0); // only the answer to the latest code is shown
   const matches = isReturn ? result?.nextAction === 'inside' : result?.nextAction === 'out';
   const student = result?.pass?.student;
 
@@ -56,11 +57,15 @@ export default function GateVerify({ direction }) {
     e?.preventDefault?.();
     const value = (typeof scanned === 'string' ? scanned : code).trim();
     if (!value) return;
+    asked.current += 1;
+    const mine = asked.current;
+    let next;
     try {
-      setResult({ ...(await (isReturn ? verifyReturn(value) : verifyExit(value)).unwrap()), credential: value });
+      next = { ...(await (isReturn ? verifyReturn(value) : verifyExit(value)).unwrap()), credential: value };
     } catch (err) {
-      setResult({ valid: false, problems: [errMsg(err, 'Invalid code')] });
+      next = { valid: false, problems: [errMsg(err, 'Invalid code')] };
     }
+    if (mine === asked.current) setResult(next);
   };
 
   // Typing a full 4-character code verifies it straight away — no Verify click.
@@ -70,7 +75,10 @@ export default function GateVerify({ direction }) {
     const next = isReturn && /^ccrt:/i.test(raw) ? raw : raw.toUpperCase();
     setCode(next);
     if (isCompleteGateCode(next)) void check(null, next);
-    else if (result) setResult(null); // never leave the previous student on screen
+    else {
+      asked.current += 1; // an answer still on its way belongs to the previous code
+      if (result) setResult(null); // never leave the previous student on screen
+    }
   };
 
   const confirm = async () => {
@@ -123,7 +131,7 @@ export default function GateVerify({ direction }) {
               ref={focusOnMount}
               autoComplete="off"
               className="input min-w-0 flex-1 font-mono text-2xl tracking-[0.3em]"
-              maxLength={isReturn ? 80 : 4}
+              maxLength={isReturn ? 80 : 12} // a USB scanner types the whole QR: CCRT:<token> or CCGP:A4G5
             />
             <Button type="submit" loading={exitChecking || returnChecking} icon={ShieldCheck}>
               Verify

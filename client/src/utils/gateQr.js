@@ -74,3 +74,29 @@ export function newScanId() {
   const bytes = c.getRandomValues(new Uint8Array(8));
   return `s-${Date.now().toString(36)}-${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
+
+/** Pauses between asks while a scan's result is unclear (about a minute in all; same as the Android app). */
+export const CONFIRM_WAITS_MS = [0, 1000, 2000, 4000, 8000, 15000, 30000];
+
+// No answer, a gateway / server error or "too many": the scan may or may not have been recorded.
+const isUnclear = (err) => !err?.status || typeof err.status === 'string' || err.status >= 500 || err.status === 429;
+
+/**
+ * Send one scan until the server gives a clear answer. Every ask carries the
+ * same scanId, so the server records it at most once. Resolves to { result }
+ * (the server's answer), { error } (a clear refusal: nothing was recorded) or
+ * { unknown: true } (never confirmed - not the same as "not recorded").
+ */
+export async function submitUntilClear(submit, body, { onChecking = () => {}, waits = CONFIRM_WAITS_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  for (const wait of waits) {
+    if (wait) await sleep(wait);
+    try {
+      const result = await submit(body);
+      if (!result?.pending) return { result };
+    } catch (error) {
+      if (!isUnclear(error)) return { error };
+    }
+    onChecking();
+  }
+  return { unknown: true };
+}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
+import { format } from 'date-fns';
 import {
   Calendar,
   CheckCircle2,
@@ -24,9 +25,11 @@ export default function MassOutpassModal({ open, onClose, hostelSummary }) {
   // The result of the last authorization: shown in this box until it is closed.
   const [result, setResult] = useState(null);
 
-  const nowStr = new Date().toISOString().slice(0, 16);
+  // A datetime-local box holds local time (toISOString would show UTC, 5½ hours behind).
+  const localMinute = (d) => format(d, "yyyy-MM-dd'T'HH:mm");
+  const nowStr = localMinute(new Date());
   // Default to 3 days later
-  const threeDaysLater = new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString().slice(0, 16);
+  const threeDaysLater = localMinute(new Date(Date.now() + 3 * 24 * 3600 * 1000));
 
   const {
     register,

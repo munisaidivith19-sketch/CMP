@@ -139,3 +139,27 @@ test('scan ids are v4 UUIDs the server accepts', () => {
   assert.equal(ids.size, 200);
   for (const id of ids) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });
+
+test('a scan while the manual-code box has the cursor is still a scan; a fast typist in it is not', async () => {
+  for (const terminator of ['Enter', 'none']) {
+    const scans = [];
+    const problems = [];
+    const p = createWedgeParser({ terminator, onScan: (t) => scans.push(t), onIncomplete: (r) => problems.push(r) });
+    const burst = (text, gap) => {
+      let consumed = false;
+      [...text].forEach((key, i) => (consumed = p.handleKey({ key, inField: true }, 1000 + i * gap) || consumed));
+      assert.equal(consumed, false, 'characters are left to the field');
+      return terminator === 'Enter' ? p.handleKey({ key: 'Enter', inField: true }, 1000 + text.length * gap) : undefined;
+    };
+    const took = burst('CCGP:A4G5', 5);
+    await new Promise((r) => setTimeout(r, 160));
+    assert.deepEqual(scans, ['CCGP:A4G5']);
+    if (terminator === 'Enter') assert.equal(took, true, 'Enter must not also submit the half-typed box');
+
+    const submit = burst('A4G5', 30);
+    await new Promise((r) => setTimeout(r, 160));
+    assert.equal(scans.length, 1);
+    assert.deepEqual(problems, [], 'a typed code is never reported as a broken scan');
+    if (terminator === 'Enter') assert.equal(submit, false, 'Enter submits the typed code');
+  }
+});

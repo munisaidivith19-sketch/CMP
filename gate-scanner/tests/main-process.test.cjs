@@ -175,6 +175,25 @@ test('a scan POST is retried only when asked (idempotent), with the same body; G
   assert.equal(gets.fetchImpl.calls.length, 4, '1 + 2 retries');
 });
 
+test('a timed-out scan whose retries are refused is still reported as possibly recorded', async () => {
+  const timeout = () => Object.assign(new Error('aborted'), { name: 'AbortError' });
+  const refused = () => Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
+  const scan = async (script) => {
+    const { api } = client([loginOk(), ...script]);
+    await api.login('a@b.c', 'pw');
+    return api.request('POST', '/gate-scanner/scans', { body: { scanId: 'abc12345' }, retries: 2 });
+  };
+  for (const script of [[timeout(), refused(), refused()], [timeout(), json(429, {})], [timeout(), json(401, {}), refused()]]) {
+    const r = await scan(script);
+    assert.equal(r.ok, false);
+    assert.equal(r.mayHaveArrived, true, r.kind);
+    assert.equal(r.unsettled, true, r.kind);
+  }
+  const never = await scan([refused(), refused(), refused()]);
+  assert.equal(never.mayHaveArrived, false, 'never reached the server: safe to say "not recorded"');
+  assert.equal(never.unsettled, undefined);
+});
+
 test('sign-out revokes on the server and deletes the saved credential even when offline', async () => {
   const { api, fetchImpl, store } = client([loginOk(), json(200, { message: 'Signed out' })]);
   await api.login('a@b.c', 'pw');

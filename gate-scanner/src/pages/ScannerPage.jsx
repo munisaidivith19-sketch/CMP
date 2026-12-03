@@ -37,9 +37,9 @@ export default function ScannerPage({ connection }) {
             </div>
           </div>
         )}
-        <SessionTally jobs={scanner.jobs} ignored={scanner.ignoredRepeats} />
+        <SessionTally jobs={scanner.jobs} totals={scanner.totals} ignored={scanner.ignoredRepeats} />
         <ResultPanel job={latest} scanner={scanner} />
-        <ManualEntry disabled={!connection.online} onSubmit={scanner.enqueueManual} />
+        <ManualEntry disabled={!connection.online} onSubmit={scanner.enqueueManual} lastScanAt={scanner.lastInput?.at} />
       </div>
       <div className="space-y-5">
         <Card>
@@ -78,13 +78,16 @@ export default function ScannerPage({ connection }) {
 }
 
 /** This session's results at a glance (this PC, since the app opened). */
-function SessionTally({ jobs, ignored }) {
-  const count = (states) => jobs.filter((j) => states.includes(j.state)).length;
+function SessionTally({ jobs, totals, ignored }) {
+  // Finished scans come from the queue's totals (the list keeps only the latest);
+  // unfinished ones are always still in the list.
+  const total = (states) => states.reduce((n, s) => n + (totals[s] || 0), 0);
+  const open = jobs.filter((j) => ['queued', 'sending', 'uncertain'].includes(j.state)).length;
   const items = [
-    { label: 'Recorded', value: count(['success']), icon: CheckCircle2, cls: 'text-emerald-700 dark:text-emerald-300' },
-    { label: 'Repeats', value: count(['duplicate']) + ignored, icon: AlertTriangle, cls: 'text-amber-700 dark:text-amber-300' },
-    { label: 'Refused', value: count(['rejected', 'failed']), icon: XCircle, cls: 'text-rose-700 dark:text-rose-300' },
-    { label: 'Checking', value: count(['queued', 'sending', 'uncertain']), icon: Clock, cls: 'text-sky-700 dark:text-sky-300' },
+    { label: 'Recorded', value: total(['success']), icon: CheckCircle2, cls: 'text-emerald-700 dark:text-emerald-300' },
+    { label: 'Repeats', value: total(['duplicate']) + ignored, icon: AlertTriangle, cls: 'text-amber-700 dark:text-amber-300' },
+    { label: 'Refused', value: total(['rejected', 'failed']), icon: XCircle, cls: 'text-rose-700 dark:text-rose-300' },
+    { label: 'Checking', value: open, icon: Clock, cls: 'text-sky-700 dark:text-sky-300' },
   ];
   return (
     <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-4" aria-label="This session">
@@ -211,10 +214,12 @@ function RecentRow({ job, onRecheck }) {
 }
 
 /** For a QR that will not scan: the student reads out their code. The guard must say which kind it is. */
-function ManualEntry({ disabled, onSubmit }) {
+function ManualEntry({ disabled, onSubmit, lastScanAt }) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState(null);
   const [code, setCode] = useState('');
+  // A scan that arrived while the cursor was here also typed into the box: clear it.
+  useEffect(() => setCode(''), [lastScanAt]);
   const valid = /^(?=.*[A-Z])(?=.*[0-9])[A-Z0-9]{4}$/.test(code);
   const submit = (e) => {
     e.preventDefault();
@@ -253,6 +258,7 @@ function ManualEntry({ disabled, onSubmit }) {
             <label className="sr-only" htmlFor="manual-code">4-character code</label>
             <input
               id="manual-code"
+              data-scan-field="true"
               className="input max-w-[220px] text-center font-mono text-2xl font-bold tracking-[0.35em]"
               value={code}
               maxLength={4}

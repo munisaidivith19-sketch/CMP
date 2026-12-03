@@ -31,12 +31,14 @@ export function createWedgeParser({ onScan, onIncomplete = () => {}, terminator 
   let firstAt = 0;
   let fastKeys = 0;
   let capsLock = false;
+  let inField = false; // the burst is also being typed into the manual-code box
   let flushTimer = null;
 
   const reset = () => {
     buffer = '';
     fastKeys = 0;
     capsLock = false;
+    inField = false;
     if (flushTimer) clearTimeout(flushTimer);
     flushTimer = null;
   };
@@ -47,10 +49,11 @@ export function createWedgeParser({ onScan, onIncomplete = () => {}, terminator 
   function complete(at) {
     const text = buffer;
     const burst = isScannerBurst();
+    const typedCode = inField && text.length < MIN_SCAN_LENGTH; // a quick typist entering the 4-character code
     const meta = { capsLock, durationMs: Math.round(at - firstAt), length: text.length };
     reset();
     if (!text) return;
-    if (!burst) return; // a person typing: never a gate event
+    if (!burst || typedCode) return; // a person typing: never a gate event
     if (text.length < MIN_SCAN_LENGTH) return onIncomplete('too_short', meta);
     if (text.length > MAX_SCAN_LENGTH) return onIncomplete('too_long', meta);
     onScan(text, meta);
@@ -60,7 +63,9 @@ export function createWedgeParser({ onScan, onIncomplete = () => {}, terminator 
     /**
      * Feed one keydown. Returns true when the key was taken as scanner input
      * (the caller should then preventDefault so it does not type anywhere).
-     * @param {{ key: string, ctrlKey?: boolean, altKey?: boolean, metaKey?: boolean, capsLock?: boolean }} e
+     * With `inField` the key is also typing into the manual-code box: its
+     * characters are left alone, and only the ending key of a whole scan is taken.
+     * @param {{ key: string, ctrlKey?: boolean, altKey?: boolean, metaKey?: boolean, capsLock?: boolean, inField?: boolean }} e
      * @param {number} at  timestamp in ms (performance.now())
      */
     handleKey(e, at) {
@@ -70,7 +75,7 @@ export function createWedgeParser({ onScan, onIncomplete = () => {}, terminator 
       }
       if (TERMINATOR_KEYS[terminator]?.includes(e.key)) {
         if (!buffer) return false;
-        const consumed = isScannerBurst();
+        const consumed = isScannerBurst() && !(inField && buffer.length < MIN_SCAN_LENGTH);
         complete(at);
         return consumed;
       }
@@ -86,12 +91,13 @@ export function createWedgeParser({ onScan, onIncomplete = () => {}, terminator 
       buffer += e.key;
       lastAt = at;
       if (e.capsLock) capsLock = true;
+      if (e.inField) inField = true;
       if (terminator === 'none') {
         if (flushTimer) clearTimeout(flushTimer);
         flushTimer = setTimeout(() => complete(lastAt), IDLE_FLUSH_MS);
       }
       // Only swallow the key once it is clearly part of a fast burst.
-      return buffer.length > 1 && isScannerBurst();
+      return !inField && buffer.length > 1 && isScannerBurst();
     },
     /** A fast burst that never got its terminator (scanner set to a different suffix). */
     checkStalled(at) {
@@ -104,6 +110,9 @@ export function createWedgeParser({ onScan, onIncomplete = () => {}, terminator 
     reset,
   };
 }
+
+/** The manual-code box: a scanner may type while the cursor is in it, and that is still a scan. */
+export const isScanField = (target) => target?.dataset?.scanField === 'true';
 
 /** Event-target check: typing into a form field is never treated as a scan. */
 export function isEditableTarget(target) {

@@ -7,6 +7,8 @@
  *   credential are never in flight together (strict order per credential).
  * - A repeated hardware read of the same QR within a short window is dropped
  *   locally — a short window, not a cooldown: other students are unaffected.
+ * - The list keeps the latest KEEP_JOBS scans, but a scan without an answer is
+ *   never dropped from it; `totals` counts every finished scan of the session.
  * - Nothing is ever shown as recorded until the server says so. A request
  *   that may have arrived (timeout, dropped connection) becomes "uncertain"
  *   and is settled by asking the server about that scanId. While the server
@@ -40,10 +42,14 @@ export function createScanQueue({
   const inFlightKeys = new Set();
   let running = 0;
   let ignoredRepeats = 0;
+  const totals = Object.fromEntries(FINAL_STATES.map((s) => [s, 0]));
 
-  const emit = () => onChange({ jobs: jobs.slice(), ignoredRepeats });
+  const emit = () => onChange({ jobs: jobs.slice(), ignoredRepeats, totals: { ...totals } });
+  const trimmed = (list) => list.filter((j, i) => i < KEEP_JOBS || !FINAL_STATES.includes(j.state));
   const update = (job, patch) => {
+    if (FINAL_STATES.includes(patch.state) && !FINAL_STATES.includes(job.state)) totals[patch.state] += 1;
     Object.assign(job, patch, { updatedAt: now() });
+    jobs = trimmed(jobs);
     emit();
   };
 
@@ -86,7 +92,7 @@ export function createScanQueue({
     }
     payloads.delete(job.scanId); // the QR contents are not kept once sent
     if (res.ok) finalFromServer(job, res.data);
-    else if (res.mayHaveArrived && ['timeout', 'offline', 'server'].includes(res.kind)) {
+    else if (res.unsettled || (res.mayHaveArrived && ['timeout', 'offline', 'server'].includes(res.kind))) {
       update(job, { state: 'uncertain', error: res });
       settle(job);
     } else update(job, { state: 'failed', error: res });
@@ -117,7 +123,7 @@ export function createScanQueue({
         return { ignored: true, of: recent.scanId };
       }
       const job = { scanId: makeId(), key: info.key, label: info.label, direction: info.direction, source, kind, receivedAt: at, updatedAt: at, state: 'queued' };
-      jobs = [job, ...jobs].slice(0, KEEP_JOBS);
+      jobs = trimmed([job, ...jobs]);
       // Caught here so the guard gets the reason at once; the server would refuse it anyway.
       if (info.direction === 'in' && info.caseSensitive && capsLock) {
         update(job, { state: 'failed', error: { kind: 'caps_lock', message: 'Caps Lock was on, so the return QR was read wrongly. Turn Caps Lock off and scan again.' } });

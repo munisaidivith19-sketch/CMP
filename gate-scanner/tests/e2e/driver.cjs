@@ -45,9 +45,9 @@ async function fill(selector, value) {
 const click = (re) => js(`(() => { const b = [...document.querySelectorAll('button')].find((x) => ${re}.test(x.innerText)); if (!b) return false; b.click(); return true; })()`);
 
 /** Type like a HID scanner: char key events `gap` ms apart, then Enter. */
-async function hidScan(payload, gap = 4) {
+async function hidScan(payload, gap = 4, { keepFocus = false } = {}) {
   win.focus();
-  await js('document.activeElement && document.activeElement.blur && document.activeElement.blur()');
+  if (!keepFocus) await js('document.activeElement && document.activeElement.blur && document.activeElement.blur()');
   for (const ch of payload) {
     const shift = /[A-Z:_]/.test(ch);
     const modifiers = shift ? ['shift'] : [];
@@ -62,14 +62,14 @@ async function hidScan(payload, gap = 4) {
 }
 
 async function login(email) {
-  await waitText(/Security staff sign-in/);
+  await waitText(/Sign in to the gate/);
   await fill('#email', email);
   await fill('#password', fixture.password);
   await click('/^Sign in$/');
 }
 
 async function full() {
-  await waitText(/Security staff sign-in/);
+  await waitText(/Sign in to the gate/);
   await shot('01-login');
 
   // A non-Security account is refused.
@@ -159,15 +159,31 @@ async function full() {
   t = await waitText(/not recorded\. Open the Scanner screen/i);
   check('scan outside the Scanner screen is not recorded', true);
   await shot('12-not-armed');
+
+  // 9. The cursor is still in the manual-code box (as it is after typing a code): a scan still counts.
+  await click('/^Scanner$/');
+  await waitText(/Enter a code by hand/);
+  await click('/Enter a code by hand/');
+  await waitText(/Leaving \(exit code\)/);
+  await click('/Leaving/');
+  await js(`document.querySelector('#manual-code').focus()`);
+  const before = await text();
+  await hidScan(fixture.exitPayloads[4], 3, { keepFocus: true });
+  await sleep(2500);
+  t = await text();
+  const box = await js(`document.querySelector('#manual-code').value`);
+  check('scan with the cursor in the manual-code box is recorded', t !== before && /OUT recorded/.test(t.split(/Enter a code by hand/i)[0]), t.match(/OUT recorded|Not a gate pass|Unreadable QR/)?.[0]);
+  check('the manual-code box is left empty after that scan', box === '', JSON.stringify(box));
+  await shot('13-scan-with-focus-in-box');
 }
 
 async function restore() {
-  const t = await waitText(/Ready to scan|Security staff sign-in/);
+  const t = await waitText(/Ready to scan|Sign in to the gate/);
   check('restart: saved session restored without signing in', /Ready to scan/.test(t) && /Ravi Kumar/.test(t));
   await shot('13-restored');
   await click('/Switch guard/');
   await click('/^Yes$/');
-  await waitText(/Security staff sign-in/);
+  await waitText(/Sign in to the gate/);
   check('switch guard: session revoked, sign-in required', !fs.existsSync(path.join(userDataDir, 'credentials.dat')), 'credentials.dat removed');
   await login(fixture.guard2);
   const t2 = await waitText(/Ready to scan/);
@@ -176,7 +192,7 @@ async function restore() {
 }
 
 async function signoutCheck() {
-  const t = await waitText(/Ready to scan|Security staff sign-in/);
+  const t = await waitText(/Ready to scan|Sign in to the gate/);
   check('restart after switch: second guard restored', /Meena S/.test(t));
 }
 

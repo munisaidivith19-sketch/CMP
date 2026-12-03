@@ -159,3 +159,37 @@ test('server rejections are shown as rejections with the server message; payload
   assert.equal(view.detail, 'This pass has expired');
   assert.ok(!JSON.stringify(q.jobs).includes('A4G5'), 'the scan list keeps no credential');
 });
+
+test('a long burst: every scan is sent and counted, even past the kept list', async () => {
+  const sent = [];
+  let last;
+  const q = createScanQueue({
+    submit: async (b) => {
+      await new Promise((r) => setTimeout(r, 2));
+      sent.push(b.payload);
+      return { ok: true, data: { outcome: 'success' } };
+    },
+    checkStatus: async () => ({ ok: true, data: { outcome: 'success' } }),
+    onChange: (s) => (last = s),
+  });
+  for (let i = 0; i < 100; i += 1) q.enqueue({ payload: `CCGP:X${i}` });
+  while (q.pending) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(new Set(sent).size, 100, 'no scan is dropped while it waits its turn');
+  assert.ok(q.jobs.length <= 60, 'finished scans are still trimmed');
+  assert.equal(last.totals.success, 100, 'the session tally counts scans no longer in the list');
+});
+
+test('an earlier attempt that may have been saved is settled, whatever the last attempt said', async () => {
+  for (const kind of ['offline', 'rate', 'maintenance']) {
+    let last;
+    const q = createScanQueue({
+      submit: async () => ({ ok: false, kind, mayHaveArrived: true, unsettled: true }),
+      checkStatus: async () => ({ ok: true, data: { outcome: 'success', code: 'EXIT_RECORDED' } }),
+      onChange: (s) => (last = s.jobs[0]),
+      settleDelays: [1],
+    });
+    q.enqueue({ payload: 'CCGP:A4G5' });
+    await new Promise((r) => setTimeout(r, 25));
+    assert.equal(last.state, 'success', kind);
+  }
+});

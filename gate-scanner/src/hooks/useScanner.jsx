@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { createWedgeParser, isEditableTarget } from '../lib/hidWedge.js';
+import { createWedgeParser, isEditableTarget, isScanField } from '../lib/hidWedge.js';
 import { createScanQueue, FINAL_STATES } from '../lib/scanQueue.js';
 import { createSerialReader, serialSupported } from '../lib/serialReader.js';
 import { describePayload } from '../lib/payload.js';
@@ -21,6 +21,7 @@ const SOUND = { success: 'success', duplicate: 'warning', rejected: 'error', fai
 export function ScannerProvider({ settings, connection, onAuthProblem, notify, children }) {
   const [jobs, setJobs] = useState([]);
   const [ignoredRepeats, setIgnoredRepeats] = useState(0);
+  const [totals, setTotals] = useState({});
   const [armed, setArmed] = useState(false);
   const [testMode, setTestMode] = useState(false);
   const [testCapture, setTestCapture] = useState(null);
@@ -45,8 +46,9 @@ export function ScannerProvider({ settings, connection, onAuthProblem, notify, c
         },
         checkStatus: (scanId) => window.gate.api.scanStatus(scanId),
         isOnline: () => refs.current.connection.online,
-        onChange: ({ jobs: list, ignoredRepeats: n }) => {
+        onChange: ({ jobs: list, ignoredRepeats: n, totals: t }) => {
           setIgnoredRepeats(n);
+          setTotals(t);
           setJobs(list.map((j) => ({ ...j })));
           for (const j of list) {
             const was = previousStates.current.get(j.scanId);
@@ -96,9 +98,11 @@ export function ScannerProvider({ settings, connection, onAuthProblem, notify, c
     });
     const onKey = (e) => {
       setCapsLock(e.getModifierState?.('CapsLock') === true);
-      // Typing into a form field (login, search, manual code) is never a scan.
-      if (isEditableTarget(e.target)) return;
-      const consumed = parser.handleKey({ key: e.key, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, capsLock: e.getModifierState?.('CapsLock') === true }, performance.now());
+      // Typing into a form field (login, search) is never a scan. The manual-code
+      // box keeps the cursor after a typed code, so a scan arriving there counts.
+      const inField = isScanField(e.target);
+      if (isEditableTarget(e.target) && !inField) return;
+      const consumed = parser.handleKey({ inField, key: e.key, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, capsLock: e.getModifierState?.('CapsLock') === true }, performance.now());
       if (consumed) {
         e.preventDefault();
         e.stopPropagation();
@@ -129,7 +133,11 @@ export function ScannerProvider({ settings, connection, onAuthProblem, notify, c
     [handleRaw, handleProblem]
   );
 
+  // By value: saving any other setting must not re-open a working port.
+  const portVendor = settings.serialPortHint?.usbVendorId;
+  const portProduct = settings.serialPortHint?.usbProductId;
   useEffect(() => {
+    const portHint = portVendor === undefined ? null : { usbVendorId: portVendor, usbProductId: portProduct };
     if (settings.scannerMode !== 'serial') {
       serialReader.close();
       return undefined;
@@ -138,9 +146,9 @@ export function ScannerProvider({ settings, connection, onAuthProblem, notify, c
       setSerial({ state: 'unsupported', detail: null });
       return undefined;
     }
-    serialReader.reconnect(settings.serialPortHint, settings.serialBaudRate);
+    serialReader.reconnect(portHint, settings.serialBaudRate);
     // Unplug / re-plug: reconnect to the remembered scanner automatically.
-    const onChange = () => setTimeout(() => !serialReader.open && serialReader.reconnect(settings.serialPortHint, settings.serialBaudRate), 500);
+    const onChange = () => setTimeout(() => !serialReader.open && serialReader.reconnect(portHint, settings.serialBaudRate), 500);
     const onDisconnect = () => setSerial({ state: 'disconnected', detail: 'The scanner was unplugged.' });
     navigator.serial.addEventListener('connect', onChange);
     navigator.serial.addEventListener('disconnect', onDisconnect);
@@ -149,7 +157,7 @@ export function ScannerProvider({ settings, connection, onAuthProblem, notify, c
       navigator.serial.removeEventListener('disconnect', onDisconnect);
       serialReader.close();
     };
-  }, [settings.scannerMode, settings.serialBaudRate, settings.serialPortHint, serialReader]);
+  }, [settings.scannerMode, settings.serialBaudRate, portVendor, portProduct, serialReader]);
 
   /** What the header and dashboard show — honest about what can be detected. */
   const status = useMemo(() => {
@@ -174,6 +182,7 @@ export function ScannerProvider({ settings, connection, onAuthProblem, notify, c
   const value = {
     jobs,
     ignoredRepeats,
+    totals,
     status,
     serial,
     lastInput,

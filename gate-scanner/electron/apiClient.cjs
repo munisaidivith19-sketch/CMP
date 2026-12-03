@@ -141,17 +141,21 @@ function createApiClient({ baseUrl, store, identityHeaders, onSignedOut = () => 
 
   /**
    * Make an authenticated request. Resolves (never rejects) with
-   * { ok: true, status, data } or { ok: false, kind, status?, code?, message?, mayHaveArrived? }.
+   * { ok: true, status, data } or { ok: false, kind, status?, code?, message?, mayHaveArrived?, unsettled? }.
+   * unsettled: an earlier attempt got no answer, so it may have been processed
+   * even though the last attempt was refused or never reached the server.
    */
   async function request(method, path, { body, retries = method === 'GET' ? 2 : 0, timeout } = {}) {
     let attempt = 0;
+    let unanswered = false; // an attempt timed out or dropped after it may have arrived
+    const withHistory = (r) => (unanswered ? { ...r, mayHaveArrived: true, unsettled: true } : r);
     for (;;) {
       let result;
       try {
         let res = await raw(method, path, { body, timeout });
         if (res.status === 401 && refreshToken) {
           const r = await refresh();
-          if (!r.ok) return { ok: false, kind: r.kind, message: r.message, mayHaveArrived: false };
+          if (!r.ok) return withHistory({ ok: false, kind: r.kind, message: r.message, mayHaveArrived: false });
           res = await raw(method, path, { body, timeout });
         }
         if (res.status >= 200 && res.status < 300) return { ok: true, status: res.status, data: res.data, ms: res.ms };
@@ -163,8 +167,9 @@ function createApiClient({ baseUrl, store, identityHeaders, onSignedOut = () => 
       }
       if (attempt >= retries || !retryableKind(result.kind, result.status)) {
         if (!result.ok) log({ event: 'request_failed', method, path: path.split('?')[0].replace(/\/[A-Za-z0-9-]{8,}$/, '/:id'), kind: result.kind, status: result.status, code: result.code });
-        return result;
+        return withHistory(result);
       }
+      if (result.mayHaveArrived) unanswered = true;
       await sleep(retryDelays[Math.min(attempt, retryDelays.length - 1)]);
       attempt += 1;
     }

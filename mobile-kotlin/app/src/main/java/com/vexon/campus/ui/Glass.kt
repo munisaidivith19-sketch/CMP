@@ -37,34 +37,24 @@ import androidx.compose.ui.unit.dp
  * behind a view, so nothing here blurs live content: the backdrop is already a
  * smooth gradient, which is what a blur of it would look like, and screens stay
  * smooth on old phones.
- *
- * Every colour reads [ThemeState], so surfaces follow light / dark mode.
  */
 object Glass {
-    private val darkPanel = Color(0xFF1E2C44)
-
     /** Card and row fill: ≥ 88% opaque under text, so it stays crisp without any blur. */
-    val fill: Brush
-        get() = if (ThemeState.dark) Brush.verticalGradient(listOf(Color(0xF21E2C44), Color(0xE0152033)))
-        else Brush.verticalGradient(listOf(Color(0xF7FFFFFF), Color(0xE0FFFFFF)))
+    val fill: Brush = Brush.verticalGradient(listOf(Color(0xF7FFFFFF), Color(0xE0FFFFFF)))
 
     /** Nearly opaque fill for surfaces that float over other content (tab bar, pop-ups, map panels). */
-    val strongFill: Brush
-        get() = if (ThemeState.dark) Brush.verticalGradient(listOf(darkPanel.copy(alpha = 0.97f), darkPanel.copy(alpha = 0.93f)))
-        else Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.97f), Color.White.copy(alpha = 0.92f)))
+    val strongFill: Brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.97f), Color.White.copy(alpha = 0.92f)))
 
     /** The light edge that makes a surface read as glass: bright top-left, faint middle, a glint bottom-right. */
-    val rim: Brush
-        get() = if (ThemeState.dark) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.05f), Color(0xFF7EB6F7).copy(alpha = 0.25f)))
-        else Brush.linearGradient(listOf(Color.White, Color(0xFF1D6FEB).copy(alpha = 0.12f), Color.White.copy(alpha = 0.9f)))
+    val rim: Brush = Brush.linearGradient(listOf(Color.White, Color.Black.copy(alpha = 0.06f), Color.White.copy(alpha = 0.9f)))
 
     /** Liquid sheen across the upper part of a glass surface. */
-    val sheen: Color get() = Color.White.copy(alpha = if (ThemeState.dark) 0.07f else 0.5f)
+    val sheen: Color = Color.White.copy(alpha = 0.5f)
 
     /** Highlight along the top of a coloured (gradient) surface. */
     val shine: Brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.04f)))
 
-    val shadow: Color get() = if (ThemeState.dark) Color.Black else Color(0xFF1D4E9E)
+    val shadow: Color = Color(0xFF4A2A2A)
 }
 
 /**

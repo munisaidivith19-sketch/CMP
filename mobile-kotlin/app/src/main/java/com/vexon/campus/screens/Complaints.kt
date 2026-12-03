@@ -231,7 +231,7 @@ private fun ComplaintDashboard() {
                 StatSpec(Icons.Rounded.ReportProblem, Grad.primary, "Total", num(d["total"])),
                 StatSpec(Icons.Rounded.Schedule, Grad.amber, "Open", num(d["open"]), "${num(d["pending"])} pending"),
                 StatSpec(Icons.Rounded.CheckCircle, Grad.emerald, "Resolved", num(d["resolved"])),
-                StatSpec(Icons.Rounded.TrendingUp, Grad.violet, "Escalated", num(d["escalated"]), "${num(d["cancelled"])} cancelled"),
+                StatSpec(Icons.Rounded.TrendingUp, Grad.primary, "Escalated", num(d["escalated"]), "${num(d["cancelled"])} cancelled"),
             )) { s, mod ->
                 Card(mod, gap = 8.dp) {
                     IconTile(s.icon, s.gradient, 36.dp)

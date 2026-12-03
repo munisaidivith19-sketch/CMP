@@ -53,7 +53,6 @@ import com.vexon.campus.ui.rememberReducedMotion
 import com.vexon.campus.ui.rise
 import com.vexon.campus.ui.Jakarta
 import com.vexon.campus.ui.Motion
-import com.vexon.campus.ui.ThemeState
 import com.vexon.campus.ui.pressable
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
@@ -113,7 +112,6 @@ import com.vexon.campus.core.int
 import com.vexon.campus.core.rememberMutation
 import com.vexon.campus.core.str
 import com.vexon.campus.ui.Backdrop
-import com.vexon.campus.ui.ThemeToggle
 import com.vexon.campus.ui.Button
 import com.vexon.campus.ui.C
 import com.vexon.campus.ui.Card
@@ -175,10 +173,8 @@ fun LoginScreen() {
 
     val sessionEnded = Auth.state.collectAsState().value.sessionEnded
     val calm = rememberReducedMotion()
-    // Night mode: plain white text on the login screen (labels, subtitle, help); hints slightly dimmer than typed text.
-    val dark = ThemeState.dark
-    val textSoft = if (dark) Color.White else C.soft
-    val hint = if (dark) Color.White.copy(alpha = 0.62f) else C.muted
+    val textSoft = C.soft
+    val hint = C.muted
     Box(Modifier.fillMaxSize().background(C.bg)) {
         LiquidBackdrop(calm)
         BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
@@ -188,8 +184,6 @@ fun LoginScreen() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            // Light/dark switch in the top-right corner, as on every other screen.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { ThemeToggle() }
             Spacer(Modifier.weight(1f))
             LogoOrb(Modifier.rise(0, calm))
             Spacer(Modifier.height(16.dp))
@@ -277,7 +271,7 @@ const val BRAND_NAME = "J.N.N INSTITUTE OF ENGINEERING"
 private fun LogoOrb(modifier: Modifier = Modifier) {
     Box(modifier.size(112.dp).liquidGlass(CircleShape), contentAlignment = Alignment.Center) {
         // Highlight: a soft white band across the top, like light on a drop of water (drawn under the logo).
-        val shine = if (ThemeState.dark) 0.35f else 0.9f
+        val shine = 0.9f
         Box(
             Modifier.matchParentSize().drawBehind {
                 drawOval(

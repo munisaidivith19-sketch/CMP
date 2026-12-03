@@ -590,7 +590,7 @@ fun BookSessionScreen(route: Route) {
                     val selected = selectedSlot?.id == slot.id
                     Card(
                         Wide.then(if (selected) Modifier.border(2.dp, C.primary, RoundedCornerShape(28.dp)) else Modifier),
-                        onClick = { selectedSlot = slot }, background = if (selected) Color(0x0D4396EF) else C.card, gap = 8.dp,
+                        onClick = { selectedSlot = slot }, background = if (selected) Color(0x0DCB0101) else C.card, gap = 8.dp,
                     ) {
                         Row(Wide, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -772,7 +772,7 @@ fun AlumniAnalyticsScreen() {
         Grid2(listOf(
             Triple(Icons.Rounded.School, Grad.primary, totals["alumni"] to "Total Alumni"),
             Triple(Icons.Rounded.HowToReg, Grad.emerald, totals["verified"] to "Verified"),
-            Triple(Icons.Rounded.AutoAwesome, Grad.violet, totals["mentors"] to "Active Mentors"),
+            Triple(Icons.Rounded.AutoAwesome, Grad.primary, totals["mentors"] to "Active Mentors"),
             Triple(Icons.Rounded.Work, Grad.amber, jobs["openJobs"] to "Open Jobs"),
         )) { (icon, grad, pair), mod ->
             Card(mod, gap = 8.dp) {

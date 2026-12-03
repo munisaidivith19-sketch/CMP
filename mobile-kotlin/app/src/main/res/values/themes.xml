@@ -1,7 +1,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">JNN</string>
 
-    <color name="splashscreen_background">#EFF5FC</color>
+    <color name="splashscreen_background">#F4F3F5</color>
     <color name="iconBackground">#FFFFFF</color>
     <color name="notification_icon_color">#CB0101</color>
 
@@ -10,7 +10,7 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
-        <!-- The app draws its own light and dark themes. Stop the phone's
+        <!-- The app is always light. Stop the phone's
              "force dark" from recolouring it (it made typed text invisible
              on some Xiaomi/Realme/Oppo/Vivo/Samsung phones). -->
         <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>

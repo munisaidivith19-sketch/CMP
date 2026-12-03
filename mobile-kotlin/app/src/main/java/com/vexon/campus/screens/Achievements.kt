@@ -198,7 +198,7 @@ private fun FeaturedPill() {
 /** Photo, or a category gradient with a trophy, darkened at the bottom for the text on top. */
 @Composable
 private fun AchievementBanner(a: JsonElement, height: Int, imageUrl: String? = a["images"][0]["url"].str, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
-    val grad = ACHIEVEMENT_GRADIENTS[a["category"].str] ?: listOf(C.primary600, Color(0xFF312E81))
+    val grad = ACHIEVEMENT_GRADIENTS[a["category"].str] ?: listOf(Color(0xFFA80000), Color(0xFF5F0000))
     Box(Modifier.fillMaxWidth().height(height.dp).background(Brush.linearGradient(grad))) {
         if (imageUrl != null) RemoteImage(imageUrl, Modifier.fillMaxSize(), a["title"].str)
         else Icon(Icons.Rounded.EmojiEvents, null, Modifier.align(Alignment.Center).size((height * 0.5).dp).alpha(0.25f), tint = Color.White)
@@ -334,7 +334,7 @@ fun AchievementsScreen(route: Route) {
         stats.data?.let { s ->
             Grid2(listOf(
                 Triple(Icons.Rounded.EmojiEvents, Grad.amber, num(s["thisYear"]) to "Honors this year"),
-                Triple(Icons.Rounded.AutoAwesome, Grad.violet, num(s["total"]) to "All-time recognitions"),
+                Triple(Icons.Rounded.AutoAwesome, Grad.primary, num(s["total"]) to "All-time recognitions"),
                 Triple(Icons.Rounded.MilitaryTech, Grad.emerald, Fmt.titleCase(s["byLevel"][0]["key"].text ?: "national") to "Top level (${s["byLevel"][0]["count"].int ?: 0} awards)"),
                 Triple(Icons.Rounded.School, Grad.rose, (s["byDepartment"][0]["key"].text ?: "Active") to "Leading department"),
             )) { (icon, grad, pair), mod ->

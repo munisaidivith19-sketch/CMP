@@ -254,7 +254,7 @@ fun EventThumb(e: JsonElement, size: Int = 54, radius: Int = 18) {
     } else {
         val start = Fmt.parse(e["startDate"])
         Column(
-            Modifier.size(size.dp).clip(RoundedCornerShape(radius.dp)).background(Brush.linearGradient(Grad.sky)),
+            Modifier.size(size.dp).clip(RoundedCornerShape(radius.dp)).background(Brush.linearGradient(Grad.primary)),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
             T(Fmt.format(start, "MMM").uppercase(), Type.small, color = Color.White, size = if (size > 48) 10 else 9, weight = FontWeight.Bold)

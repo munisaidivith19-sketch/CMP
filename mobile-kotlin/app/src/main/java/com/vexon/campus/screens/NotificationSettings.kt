@@ -18,7 +18,6 @@ import com.vexon.campus.ui.LiquidBackdrop
 import com.vexon.campus.ui.LiquidButton
 import com.vexon.campus.ui.LiquidGlassButton
 import com.vexon.campus.ui.liquidGlass
-import com.vexon.campus.ui.liquidTextSoft
 import com.vexon.campus.ui.rememberReducedMotion
 import com.vexon.campus.ui.rise
 import com.vexon.campus.ui.glass
@@ -260,7 +259,7 @@ fun NotificationsRequiredScreen(status: NotificationGate.Status) {
     }
 
     val calm = rememberReducedMotion()
-    val textSoft = liquidTextSoft
+    val textSoft = C.soft
     Box(Modifier.fillMaxSize().background(C.bg)) {
         LiquidBackdrop(calm)
         Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(), contentAlignment = Alignment.Center) {

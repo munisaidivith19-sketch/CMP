@@ -229,7 +229,7 @@ fun CalendarScreen() {
                             Modifier.weight(1f).aspectRatio(1f).padding(2.dp)
                                 .semantics { contentDescription = "${Fmt.format(day, "d MMMM")}, ${if (off) "holiday, " else ""}${evs.size} events" }
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (active) C.primary else if (off) C.dangerSoft else if (today) C.primarySoft else Color.Transparent)
+                                .background(if (active) C.primary else if (off) C.dangerSoft else if (today) C.neutralSoft else Color.Transparent)
                                 .clickable { selected = day },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -535,7 +535,7 @@ private fun StudyAssistant(modifier: Modifier) {
 
     Column(modifier.clip(RoundedCornerShape(28.dp)).background(C.card).border(1.dp, C.border, RoundedCornerShape(28.dp))) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(Color(0xFF4396EF), Color(0xFFD946EF)))), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(Grad.primary)), contentAlignment = Alignment.Center) {
                 Text("🤖", fontSize = 18.sp)
             }
             Column(Modifier.weight(1f)) {

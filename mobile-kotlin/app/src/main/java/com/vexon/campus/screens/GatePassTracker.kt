@@ -150,7 +150,7 @@ fun GatePassTracker(pass: JsonElement, onOpen: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
       ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            IconTile(Icons.Rounded.DoorFront, if (rejected) Grad.rose else Grad.cyan, 40.dp)
+            IconTile(Icons.Rounded.DoorFront, if (rejected) Grad.rose else Grad.primary, 40.dp)
             Column(Modifier.weight(1f)) {
                 Text("GATE PASS TRACKING", color = C.soft, fontFamily = Jakarta, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 0.8.sp)
                 Strong(passTitle(pass), maxLines = 1)
@@ -183,7 +183,7 @@ fun GatePassTracker(pass: JsonElement, onOpen: () -> Unit) {
                         step.short, fontFamily = Jakarta, fontSize = 10.sp, maxLines = 1, textAlign = TextAlign.Center,
                         fontWeight = if (dots[i] == Dot.Current || dots[i] == Dot.Failed) FontWeight.Bold else FontWeight.SemiBold,
                         color = when (dots[i]) {
-                            Dot.Current -> C.primary600
+                            Dot.Current -> C.amberText
                             Dot.Failed -> C.dangerText
                             Dot.Done -> C.ink
                             Dot.Todo -> C.muted
@@ -240,11 +240,11 @@ private fun StepDot(dot: Dot, pulse: Float?) {
             Modifier.size(size).drawBehind {
                 // A soft ring that grows and fades: "in progress". Drawn only, no relayout.
                 val p = pulse ?: 0f
-                if (pulse != null) drawCircle(Color(0xFF1D6FEB).copy(alpha = 0.35f * (1f - p)), radius = this.size.minDimension / 2 * (1f + 0.7f * p))
+                if (pulse != null) drawCircle(Color(0xFFF59E0B).copy(alpha = 0.35f * (1f - p)), radius = this.size.minDimension / 2 * (1f + 0.7f * p))
             },
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.size(size).clip(CircleShape).background(Brush.linearGradient(Grad.primary)).border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(size).clip(CircleShape).background(Brush.linearGradient(Grad.amber)).border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(Color.White))
             }
         }

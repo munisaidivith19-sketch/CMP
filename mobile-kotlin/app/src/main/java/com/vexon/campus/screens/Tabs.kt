@@ -148,7 +148,6 @@ import com.vexon.campus.core.describeConversation
 import com.vexon.campus.nav.Nav
 import com.vexon.campus.push.Push
 import com.vexon.campus.ui.Avatar
-import com.vexon.campus.ui.ThemeToggle
 import com.vexon.campus.ui.Badge
 import com.vexon.campus.ui.Body
 import com.vexon.campus.ui.Button
@@ -351,7 +350,6 @@ private fun Greeting(user: JsonElement, emoji: String, actions: @Composable () -
             else H2(firstName(user["name"].str), maxLines = 1)
         }
         actions()
-        ThemeToggle()
     }
 }
 
@@ -420,10 +418,10 @@ private fun SecurityHome(user: JsonElement) {
             data == null -> Loading()
             else -> {
                 Tiles(listOf(
-                    TileSpec(Icons.Rounded.Group, Grad.violet, "Total students", num(data["total"])),
+                    TileSpec(Icons.Rounded.Group, Grad.primary, "Total students", num(data["total"])),
                     TileSpec(Icons.AutoMirrored.Rounded.Login, Grad.emerald, "Students in", num(data["inside"]), "Tap to view") { Nav.push("/gate-pass/students/in") },
                     TileSpec(Icons.AutoMirrored.Rounded.Logout, Grad.amber, "Students out", num(data["outside"]), "Tap to view") { Nav.push("/gate-pass/students/out") },
-                    TileSpec(Icons.Rounded.DoorFront, Grad.sky, "Left today", num(data["leftToday"]), "Tap to view") { Nav.push("/gate-pass/students/left") },
+                    TileSpec(Icons.Rounded.DoorFront, Grad.primary, "Left today", num(data["leftToday"]), "Tap to view") { Nav.push("/gate-pass/students/left") },
                 ))
                 // Same height for both actions, whatever the length of their caption.
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -552,7 +550,7 @@ private fun GeneralHome(user: JsonElement) {
                 val tiles = buildList {
                     if (isStudent && !busUser) {
                         // The server allows bus tracking for day scholars only: say so instead of opening an error page.
-                        add(TileSpec(Icons.Rounded.DirectionsBus, Grad.violet, "Bus tracking", "Day scholars only", "Tap for details") {
+                        add(TileSpec(Icons.Rounded.DirectionsBus, Grad.primary, "Bus tracking", "Day scholars only", "Tap for details") {
                             Dialogs.alert("Bus tracking", "Live bus tracking is available to day scholars. If you travel by college bus, ask the office to update your stay type to Day scholar.")
                         })
                     } else if (busUser) {
@@ -560,7 +558,7 @@ private fun GeneralHome(user: JsonElement) {
                         val busNo = a["bus"]["number"].str
                         val stop = a["stop"]
                         add(TileSpec(
-                            Icons.Rounded.DirectionsBus, Grad.violet, "Bus tracking",
+                            Icons.Rounded.DirectionsBus, Grad.primary, "Bus tracking",
                             busNo?.let { "Bus $it" } ?: "Live buses",
                             stop["name"].str?.let { "Stop: $it" } ?: "Tap to track",
                         ) {
@@ -575,7 +573,7 @@ private fun GeneralHome(user: JsonElement) {
                     if (hostelHome) {
                         val h = hostel.data
                         add(TileSpec(
-                            Icons.Rounded.Bed, Grad.violet, "Hostel",
+                            Icons.Rounded.Bed, Grad.primary, "Hostel",
                             if (h != null) "${num(h["inside"])} inside" else if (hostel.isLoading) "…" else "—",
                             if (h != null) "${num(h["outside"])} outside · ${num(h["total"])} hostelers" else "Tap to view",
                         ) { Nav.push("/hostel") })
@@ -595,11 +593,11 @@ private fun GeneralHome(user: JsonElement) {
                     // Everyone reaches chat from the Chat tab (with its unread badge); no Messages tile.
                     if (!noTimetable) {
                         val classes = now.data["today"].list.count { !it["isBreak"].bool }
-                        add(TileSpec(Icons.Rounded.EventNote, Grad.amber, "Timetable", "$classes classes today") { Nav.push("/timetable") })
+                        add(TileSpec(Icons.Rounded.EventNote, Grad.primary, "Timetable", "$classes classes today") { Nav.push("/timetable") })
                     }
                     // Students follow their pass in the tracking card above; no Gate pass tile.
                     if (!isStudent) add(TileSpec(
-                        Icons.Rounded.DoorFront, Grad.cyan, "Gate pass",
+                        Icons.Rounded.DoorFront, Grad.primary, "Gate pass",
                         if (isStudent) open?.let { it["status"].str.orEmpty().replace(Regex("^pending_"), "waiting: ") } ?: "No active pass"
                         else if (role == "security") "Verify codes" else "Review passes",
                         open?.let { "Return by ${Fmt.classDay(it["toDate"])}" },
@@ -717,7 +715,7 @@ private fun AlumniHome(user: JsonElement) {
             Small("Profile Strength: $completeness% • Mentoring: ${if (profile["mentorshipAvailable"].bool) "Accepting Mentees" else "Paused"}", color = Color(0xD9FFFFFF))
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.clip(RoundedCornerShape(14.dp)).background(Color.White).clickable { Nav.push("/alumni/sessions") }.padding(horizontal = 14.dp, vertical = 9.dp)) {
-                    T("Manage Sessions", Type.strong, color = Color(0xFF1257C4), size = 13)
+                    T("Manage Sessions", Type.strong, color = Color(0xFFA80000), size = 13)
                 }
                 Box(Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x2EFFFFFF)).clickable { Nav.push("/alumni") }.padding(horizontal = 14.dp, vertical = 9.dp)) {
                     T("Open Hub →", Type.strong, color = Color.White, size = 13)
@@ -734,10 +732,10 @@ private fun AlumniHome(user: JsonElement) {
         val rating = stats["ratingAvg"].dbl ?: 0.0
         Tiles(listOf(
             TileSpec(Icons.Rounded.VerifiedUser, if (verified) Grad.emerald else Grad.amber, "Status", if (verified) "Verified" else "Pending", "Directory verification") { Nav.push("/alumni") },
-            TileSpec(Icons.Rounded.AutoAwesome, Grad.violet, "Profile", "$completeness%", "Completeness") { Nav.push("/alumni") },
-            TileSpec(Icons.Rounded.Group, Grad.sky, "Mentees", "${stats["activeMentees"].int ?: 0} / ${stats["menteeCapacity"].int ?: 3}", "Active mentees") { Nav.push("/alumni") },
+            TileSpec(Icons.Rounded.AutoAwesome, Grad.primary, "Profile", "$completeness%", "Completeness") { Nav.push("/alumni") },
+            TileSpec(Icons.Rounded.Group, Grad.primary, "Mentees", "${stats["activeMentees"].int ?: 0} / ${stats["menteeCapacity"].int ?: 3}", "Active mentees") { Nav.push("/alumni") },
             TileSpec(Icons.Rounded.Timer, Grad.rose, "Requests", "${stats["pendingRequests"].int ?: 0}", "Awaiting response") { Nav.push("/alumni") },
-            TileSpec(Icons.Rounded.CalendarMonth, Grad.violet, "Sessions", "${stats["upcomingSessions"].int ?: 0}", "Upcoming 1-on-1s") { Nav.push("/alumni/sessions") },
+            TileSpec(Icons.Rounded.CalendarMonth, Grad.primary, "Sessions", "${stats["upcomingSessions"].int ?: 0}", "Upcoming 1-on-1s") { Nav.push("/alumni/sessions") },
             TileSpec(Icons.Rounded.Star, Grad.amber, "Rating", if (rating > 0) "%.1f ★".format(rating) else "—", "${stats["ratingCount"].int ?: 0} reviews") { Nav.push("/alumni") },
             TileSpec(Icons.Rounded.Work, Grad.emerald, "Jobs", "${stats["jobsPosted"].int ?: 0}", "${stats["applicants"].int ?: 0} applicants") { Nav.push("/alumni") },
             TileSpec(Icons.Rounded.Explore, Grad.rose, "Chapters", "${stats["chapters"].int ?: 0}", "Enrolled hubs") { Nav.push("/alumni") },
@@ -834,33 +832,33 @@ fun ChatListScreen() {
 
 /* ── Campus ─────────────────────────────────────────────────────── */
 
-private data class CampusItem(val href: String, val label: String, val hint: String, val icon: ImageVector, val g: List<Color>)
+private data class CampusItem(val href: String, val label: String, val hint: String, val icon: ImageVector)
 
 private val CAMPUS_ITEMS = listOf(
-    CampusItem("/sos", "Emergency SOS", "Instant alert", Icons.Rounded.Warning, Grad.rose),
-    CampusItem("/timetable", "Timetable", "Today & this week", Icons.Rounded.EventNote, Grad.violet),
-    CampusItem("/transport", "Bus Tracking", "Live buses & ETA", Icons.Rounded.DirectionsBus, Grad.amber),
-    CampusItem("/attendance", "Attendance", "Subject-wise %", Icons.Rounded.FactCheck, Grad.emerald),
-    CampusItem("/od-leave", "OD & Leave", "Apply & track", Icons.Rounded.EventAvailable, Grad.sky),
-    CampusItem("/holidays", "Holidays", "College holidays", Icons.Rounded.EventBusy, Grad.rose),
-    CampusItem("/study-materials", "Study Materials", "Notes & AI assistant", Icons.Rounded.MenuBook, Grad.sky),
-    CampusItem("/alumni", "Alumni Network", "Mentors, jobs & chapters", Icons.Rounded.School, Grad.primary),
-    CampusItem("/gate-pass", "Gate pass", "Request & QR", Icons.Rounded.DoorFront, Grad.cyan),
-    CampusItem("/hostel", "Hostel", "Inside & outside", Icons.Rounded.Bed, Grad.violet),
-    CampusItem("/lost-found", "Lost & found", "Report or search", Icons.Rounded.Inventory2, Grad.amber),
-    CampusItem("/complaints", "Complaints", "Register & track", Icons.Rounded.ReportProblem, Grad.rose),
-    CampusItem("/achievements", "Achievements", "Student honors & awards", Icons.Rounded.EmojiEvents, Grad.amber),
-    CampusItem("/skill-wallet", "Skill Wallet", "Projects & team invites", Icons.Rounded.Lightbulb, Grad.emerald),
-    CampusItem("/people", "People", "Students & faculty", Icons.Rounded.Groups, Grad.violet),
-    CampusItem("/events", "Events", "Register", Icons.Rounded.CalendarMonth, Grad.sky),
-    CampusItem("/clubs", "Clubs", "Join & follow", Icons.Rounded.Category, Grad.rose),
-    CampusItem("/announcements", "Announcements", "Campus news", Icons.Rounded.Campaign, Grad.amber),
-    CampusItem("/discussions", "Discussions", "Ask & answer", Icons.Rounded.Forum, Grad.emerald),
-    CampusItem("/settings/security", "Security", "Devices & password", Icons.Rounded.Shield, Grad.violet),
+    CampusItem("/sos", "Emergency SOS", "Instant alert", Icons.Rounded.Warning),
+    CampusItem("/timetable", "Timetable", "Today & this week", Icons.Rounded.EventNote),
+    CampusItem("/transport", "Bus Tracking", "Live buses & ETA", Icons.Rounded.DirectionsBus),
+    CampusItem("/attendance", "Attendance", "Subject-wise %", Icons.Rounded.FactCheck),
+    CampusItem("/od-leave", "OD & Leave", "Apply & track", Icons.Rounded.EventAvailable),
+    CampusItem("/holidays", "Holidays", "College holidays", Icons.Rounded.EventBusy),
+    CampusItem("/study-materials", "Study Materials", "Notes & AI assistant", Icons.Rounded.MenuBook),
+    CampusItem("/alumni", "Alumni Network", "Mentors, jobs & chapters", Icons.Rounded.School),
+    CampusItem("/gate-pass", "Gate pass", "Request & QR", Icons.Rounded.DoorFront),
+    CampusItem("/hostel", "Hostel", "Inside & outside", Icons.Rounded.Bed),
+    CampusItem("/lost-found", "Lost & found", "Report or search", Icons.Rounded.Inventory2),
+    CampusItem("/complaints", "Complaints", "Register & track", Icons.Rounded.ReportProblem),
+    CampusItem("/achievements", "Achievements", "Student honors & awards", Icons.Rounded.EmojiEvents),
+    CampusItem("/skill-wallet", "Skill Wallet", "Projects & team invites", Icons.Rounded.Lightbulb),
+    CampusItem("/people", "People", "Students & faculty", Icons.Rounded.Groups),
+    CampusItem("/events", "Events", "Register", Icons.Rounded.CalendarMonth),
+    CampusItem("/clubs", "Clubs", "Join & follow", Icons.Rounded.Category),
+    CampusItem("/announcements", "Announcements", "Campus news", Icons.Rounded.Campaign),
+    CampusItem("/discussions", "Discussions", "Ask & answer", Icons.Rounded.Forum),
+    CampusItem("/settings/security", "Security", "Devices & password", Icons.Rounded.Shield),
 )
 
 private val ADMIN_ITEMS = listOf(
-    CampusItem("/admin/create-user", "Create login", "Students, faculty, HOD", Icons.Rounded.PersonAdd, Grad.primary),
+    CampusItem("/admin/create-user", "Create login", "Students, faculty, HOD", Icons.Rounded.PersonAdd),
 )
 
 // Security only deals with gate passes and lost & found — the rest of campus life doesn't apply to them.
@@ -872,7 +870,7 @@ private val HIDDEN_FOR_ALUMNI = setOf("/timetable", "/attendance", "/study-mater
 // Students apply for OD / Leave; these staff roles review. The API enforces the same.
 private val OD_LEAVE_ROLES = STUDENT_ROLES + setOf("faculty", "hod", "principal", "admin")
 // Faculty Class In-Charge: manage their own class's student logins.
-private val CLASS_ITEM = CampusItem("/class/students", "My class", "Student logins", Icons.Rounded.Groups, Grad.emerald)
+private val CLASS_ITEM = CampusItem("/class/students", "My class", "Student logins", Icons.Rounded.Groups)
 
 @Composable
 fun CampusScreen() {
@@ -899,7 +897,7 @@ fun CampusScreen() {
         Header("Campus", "Everything on JNN, in one place.")
         Grid2(items) { i, mod ->
             Card(mod, onClick = { Nav.push(i.href) }, gap = 10.dp) {
-                IconTile(i.icon, i.g, 42.dp)
+                IconTile(i.icon, size = 42.dp)
                 Column {
                     Strong(i.label)
                     Small(i.hint)

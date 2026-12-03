@@ -99,7 +99,7 @@ private fun HistoryFilter(label: String, options: List<Pair<String, String>>, va
 }
 
 private fun statusTone(t: JsonElement?): Tone = when {
-    t["status"].str == "active" -> Tone.Primary
+    t["status"].str == "active" -> Tone.Info
     t["status"].str == "completed" -> Tone.Success
     t["interrupted"].bool -> Tone.Warning
     else -> Tone.Neutral

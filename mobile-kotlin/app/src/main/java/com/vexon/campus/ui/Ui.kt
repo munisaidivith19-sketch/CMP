@@ -40,8 +40,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
@@ -58,7 +56,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -172,19 +169,7 @@ fun Header(title: String?, subtitle: String? = null, back: Boolean = false, righ
             if (!subtitle.isNullOrEmpty()) Small(subtitle, maxLines = 2)
         }
         right?.invoke()
-        ThemeToggle()
     }
-}
-
-/** Top-right light/dark switch, shown in every screen header. */
-@Composable
-fun ThemeToggle() {
-    val dark = ThemeState.dark
-    IconButton(
-        if (dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-        if (dark) "Switch to light mode" else "Switch to dark mode",
-        color = if (dark) C.warning else C.ink,
-    ) { ThemeState.toggle() }
 }
 
 /** Press feedback: scale down slightly while pressed. */
@@ -465,7 +450,6 @@ fun ChipRow(content: @Composable RowScope.() -> Unit) {
 
 /* ── Status + identity ──────────────────────────────────────────── */
 
-// Colours are read on use (not captured once), so badges follow light/dark mode.
 enum class Tone(private val bgOf: () -> Color, private val fgOf: () -> Color) {
     Primary({ C.primarySoft }, { C.primary600 }),
     Success({ C.successSoft }, { C.emeraldText }),
@@ -491,12 +475,12 @@ fun Badge(label: String?, tone: Tone = Tone.Primary, modifier: Modifier = Modifi
 }
 
 private val STATUS_TONE = mapOf(
-    "pending" to Tone.Warning, "pending_authority" to Tone.Warning, "parent_verified" to Tone.Primary, "approved" to Tone.Success,
+    "pending" to Tone.Warning, "pending_authority" to Tone.Warning, "parent_verified" to Tone.Info, "approved" to Tone.Success,
     "active" to Tone.Info, "completed" to Tone.Neutral, "rejected" to Tone.Danger, "revoked" to Tone.Danger,
     "expired" to Tone.Neutral, "cancelled" to Tone.Neutral, "lost" to Tone.Danger, "found" to Tone.Info, "possible_match" to Tone.Warning,
-    "under_verification" to Tone.Primary, "returned" to Tone.Success, "closed" to Tone.Neutral, "present" to Tone.Success, "absent" to Tone.Danger,
-    "registered" to Tone.Success, "waitlisted" to Tone.Warning, "attended" to Tone.Primary,
-    "SUBMITTED" to Tone.Warning, "IN_REVIEW" to Tone.Primary, "IN_PROGRESS" to Tone.Info, "RESOLVED" to Tone.Success, "NOT_RESOLVED" to Tone.Danger,
+    "under_verification" to Tone.Info, "returned" to Tone.Success, "closed" to Tone.Neutral, "present" to Tone.Success, "absent" to Tone.Danger,
+    "registered" to Tone.Success, "waitlisted" to Tone.Warning, "attended" to Tone.Success,
+    "SUBMITTED" to Tone.Warning, "IN_REVIEW" to Tone.Info, "IN_PROGRESS" to Tone.Info, "RESOLVED" to Tone.Success, "NOT_RESOLVED" to Tone.Danger,
     "ESCALATED" to Tone.Warning, "CANCELLED" to Tone.Neutral, "CLOSED" to Tone.Neutral,
 )
 
@@ -506,21 +490,19 @@ fun statusTone(status: String?): Tone = STATUS_TONE[status] ?: Tone.Neutral
 fun StatusBadge(status: String?, label: String? = null, modifier: Modifier = Modifier) =
     Badge(label ?: status.orEmpty().replace("_", " "), statusTone(status), modifier)
 
-private val AVATAR_GRADS = listOf(Grad.violet, Grad.rose, Grad.sky, Grad.amber, Grad.emerald, Grad.fuchsia)
 private fun initials(n: String) = n.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().toString() }.uppercase()
 
 @Composable
 fun Avatar(user: JsonElement? = null, name: String? = null, uri: String? = null, size: Dp = 40.dp, online: Boolean = false) {
     val n = name ?: user["name"].str ?: "?"
     val src = ServerConfig.assetUrl(uri ?: user["avatar"].str ?: user["logo"].str)
-    val grad = AVATAR_GRADS[((n.firstOrNull()?.code ?: 63) + n.length) % AVATAR_GRADS.size]
     val shape = RoundedCornerShape(size * 0.36f)
     Box(Modifier.size(size)) {
         if (src != null) {
             AsyncImage(model = src, contentDescription = n, contentScale = ContentScale.Crop, modifier = Modifier.size(size).clip(shape).background(C.primarySoft))
         } else {
-            Box(Modifier.size(size).clip(shape).background(Brush.linearGradient(grad)), contentAlignment = Alignment.Center) {
-                Text(initials(n), color = Color.White, fontFamily = Jakarta, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.34f).sp)
+            Box(Modifier.size(size).clip(shape).background(C.primary100), contentAlignment = Alignment.Center) {
+                Text(initials(n), color = C.primary600, fontFamily = Jakarta, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.34f).sp)
             }
         }
         if (online) {
@@ -532,17 +514,17 @@ fun Avatar(user: JsonElement? = null, name: String? = null, uri: String? = null,
     }
 }
 
-/** Rounded gradient tile with an icon (used for quick links and stats). */
+/** Rounded soft-tinted tile with a coloured icon (quick links and stats): red, or green / amber for a status. */
 @Composable
 fun IconTile(icon: ImageVector, gradient: List<Color> = Grad.primary, size: Dp = 44.dp) {
     val shape = RoundedCornerShape(size * 0.36f)
-    Box(
-        Modifier.size(size).clip(shape).background(Brush.linearGradient(gradient))
-            .drawBehind { drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.Transparent), endY = this.size.height * 0.55f)) }
-            .border(1.dp, Glass.shine, shape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, null, Modifier.size(size * 0.45f), tint = Color.White)
+    val (bg, tint) = when (gradient) {
+        Grad.emerald -> C.successSoft to C.emeraldText
+        Grad.amber -> C.warningSoft to C.amberText
+        else -> C.primarySoft to C.primary
+    }
+    Box(Modifier.size(size).clip(shape).background(bg), contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(size * 0.45f), tint = tint)
     }
 }
 

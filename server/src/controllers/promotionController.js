@@ -64,7 +64,6 @@ async function buildPlan({ scope, holdBack = [], moves = [] }) {
     };
     if (!s.isActive) return skip('inactive');
     if (!s.semester) return skip('no_semester');
-    if (outside.has(id)) return skip('on_gate_pass');
     const target = moved.get(id);
     if (held.has(id) || target === s.semester) {
       counts.heldBack += 1;
@@ -75,6 +74,8 @@ async function buildPlan({ scope, holdBack = [], moves = [] }) {
       return { ...base, outcome: 'moved', to: { role: s.role, year: yearOfSemester(target), section: s.section, semester: target } };
     }
     if (s.semester >= FINAL_SEMESTER) {
+      // Alumni cannot get a return code: graduating now would leave the gate pass open for good.
+      if (outside.has(id)) return skip('on_gate_pass');
       counts.graduated += 1;
       return { ...base, outcome: 'graduated', to: { role: 'alumni' } };
     }

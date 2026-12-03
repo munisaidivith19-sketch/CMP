@@ -128,22 +128,46 @@ test('students can be held back or moved to another semester, with the year foll
   assert.equal((await preview({ scope: byRoll(normal), moves: [{ student: String(normal._id), semester: 9 }] })).status, 422);
 });
 
-test('students who cannot move now are skipped and named, not silently changed', async () => {
-  const inactive = await student(3, { isActive: false });
-  const blank = await student(undefined);
-  const outside = await student(3);
-  await ctx.models.GatePass.create({
-    student: outside._id, department: 'ECE', section: 'A', passType: 'normal', regarding: 'home', description: 'Going home for the weekend',
+/** An exit recorded at the gate, with no return yet. */
+const goOutside = (s) =>
+  ctx.models.GatePass.create({
+    student: s._id, department: 'ECE', section: 'A', passType: 'normal', regarding: 'home', description: 'Going home for the weekend',
     fromDate: new Date(), toDate: new Date(Date.now() + 86400000), parentPhone: '9000000001',
     destination: { state: 'Tamil Nadu', district: 'Chennai', area: 'Home' }, status: 'active', actualExit: new Date(),
   });
-  const res = await preview({ scope: byRoll(inactive, blank, outside) });
-  assert.equal(res.body.counts.skipped, 3);
+
+test('students who cannot move now are skipped and named, not silently changed', async () => {
+  const inactive = await student(3, { isActive: false });
+  const blank = await student(undefined);
+  const res = await preview({ scope: byRoll(inactive, blank) });
+  assert.equal(res.body.counts.skipped, 2);
   assert.equal(outcomeOf(res, inactive).reason, 'inactive');
   assert.equal(outcomeOf(res, blank).reason, 'no_semester');
+  assert.equal((await apply({ scope: byRoll(inactive, blank) })).status, 422, 'nothing to promote');
+  assert.equal((await fresh(inactive)).semester, 3);
+});
+
+test('a student out on a gate pass is promoted with the class, and the pass stays open', async () => {
+  const outside = await student(5);
+  const pass = await goOutside(outside);
+  const res = await apply({ scope: byRoll(outside) });
+  assert.equal(res.status, 201);
+  assert.equal(res.body.counts.promoted, 1);
+  const now = await fresh(outside);
+  assert.deepEqual([now.semester, now.year], [6, 3]);
+  assert.equal((await ctx.models.GatePass.findById(pass._id).lean()).status, 'active');
+});
+
+test('a final-semester student out on a gate pass graduates only after returning', async () => {
+  // Alumni cannot get a return code, so graduating now would leave the pass open for good.
+  const outside = await student(8);
+  const pass = await goOutside(outside);
+  const res = await preview({ scope: byRoll(outside) });
+  assert.equal(outcomeOf(res, outside).outcome, 'skipped');
   assert.equal(outcomeOf(res, outside).reason, 'on_gate_pass');
-  assert.equal((await apply({ scope: byRoll(inactive, blank, outside) })).status, 422, 'nothing to promote');
-  assert.equal((await fresh(outside)).semester, 3);
+
+  await ctx.models.GatePass.updateOne({ _id: pass._id }, { $set: { status: 'completed', actualReturn: new Date() } });
+  assert.equal((await apply({ scope: byRoll(outside) })).body.counts.graduated, 1);
 });
 
 test('promoting the same students again needs a clear yes; undo clears the warning', async () => {

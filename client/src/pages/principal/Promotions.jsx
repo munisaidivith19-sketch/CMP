@@ -27,7 +27,7 @@ const SCOPES = [
 const SKIP_REASONS = {
   inactive: 'Account suspended',
   no_semester: 'No semester set',
-  on_gate_pass: 'Out on a gate pass',
+  on_gate_pass: 'Out on a gate pass: promote after they return',
   changed_meanwhile: 'Changed by someone else',
 };
 const OUTCOMES = {

@@ -98,6 +98,13 @@ public extension API {
     static func markComplaintResolved(id: String) -> JSONEndpoint { sendJSON(.patch, "/complaints/\(oid(id))/resolved") }
     static func cancelComplaintJSON(id: String) -> JSONEndpoint { sendJSON(.patch, "/complaints/\(oid(id))/cancel") }
 
+    // MARK: College attendance dashboard (web pages/attendance/HodDepartmentCards.jsx)
+
+    /// Day headcount by department (college roles, no department) or by year (one department).
+    static func attendanceBreakdown(_ query: [String: String?]) -> JSONEndpoint { getJSON("/attendance/summary/breakdown", query: query) }
+    /// The day's students with their status, narrowed by department / year / section.
+    static func attendanceSummaryStudents(_ query: [String: String?]) -> JSONEndpoint { getJSON("/attendance/summary/students", query: query) }
+
     // MARK: Achievements
 
     static func achievements(_ query: [String: String?]) -> JSONEndpoint { getJSON("/achievements", query: query) }

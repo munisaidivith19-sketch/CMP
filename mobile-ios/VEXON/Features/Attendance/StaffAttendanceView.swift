@@ -6,22 +6,35 @@ import VEXONKit
 /// college-wide Attendance Flow. Every rule is enforced by the server; this
 /// screen only shows what it allows and reports what it refuses.
 struct StaffAttendanceView: View {
-    enum Tab: String, Hashable { case mark, flow }
+    enum Tab: String, Hashable { case mark, flow, overview }
 
     let user: User
     @State private var tab: Tab
 
     init(user: User) {
         self.user = user
-        _tab = State(initialValue: FeatureAccess.attendanceMarkers.contains(user.role) ? .mark : .flow)
+        let first: Tab = CollegeAttendance.roles.contains(user.role) ? .overview : FeatureAccess.attendanceMarkers.contains(user.role) ? .mark : .flow
+        _tab = State(initialValue: first)
     }
 
     private var canMark: Bool { FeatureAccess.attendanceMarkers.contains(user.role) }
     private var canSetFlow: Bool { user.role == .principal }
+    private var collegeView: Bool { CollegeAttendance.roles.contains(user.role) }
 
     var body: some View {
         Group {
-            if canMark && canSetFlow {
+            if collegeView {
+                // Principal, Chairman, AO, Dean: the college overview first, their earlier screen second.
+                VStack(spacing: 0) {
+                    Picker("View", selection: $tab) {
+                        Text("College overview").tag(Tab.overview)
+                        if canSetFlow { Text("Attendance Flow").tag(Tab.flow) } else { Text("Classes").tag(Tab.mark) }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding([.horizontal, .top])
+                    if tab == .overview { CollegeAttendanceView() } else { content }
+                }
+            } else if canMark && canSetFlow {
                 // Not reachable today (the Principal never marks) but keeps both if roles change.
                 VStack(spacing: 0) {
                     Picker("View", selection: $tab) {
@@ -36,7 +49,7 @@ struct StaffAttendanceView: View {
                 content
             }
         }
-        .navigationTitle(canMark ? "Attendance" : "Attendance Flow")
+        .navigationTitle(canMark || collegeView ? "Attendance" : "Attendance Flow")
     }
 
     @ViewBuilder private var content: some View {

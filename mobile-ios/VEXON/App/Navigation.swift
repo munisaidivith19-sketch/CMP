@@ -127,6 +127,8 @@ struct RouteView: View {
         case "/od-leave": ODLeaveView(user: user)
         // Notification links for OD / Leave point at the web's Attendance tab.
         case "/attendance" where route.q("tab") == "od-leave": ODLeaveView(user: user)
+        case "/attendance/college" where CollegeAttendance.roles.contains(user.role):
+            CollegeAttendanceDrillView(department: route.q("department") ?? "", year: route.q("year").flatMap(Int.init), date: route.q("date") ?? Fmt.todayKey())
         case "/sos": SOSView(user: user)
         case "/hostel": HostelView()
         default:

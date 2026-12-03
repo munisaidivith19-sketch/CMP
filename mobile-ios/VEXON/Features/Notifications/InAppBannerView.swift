@@ -7,6 +7,8 @@ struct InAppBanner: Identifiable, Equatable {
     let title: String
     let text: String?
     let isChat: Bool
+    /// The screen it opens ("/gate-pass/123"), as on Android.
+    var link: String? = nil
 }
 
 struct InAppBannerView: View {

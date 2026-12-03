@@ -57,11 +57,8 @@ struct NotificationRequiredView: View {
                     Task { await openSettings() }
                 } label: {
                     Text("Open Settings")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .glass(cornerRadius: 14, interactive: true)
                 }
-                .buttonStyle(.pressable)
+                .buttonStyle(.secondaryGlass)
                 .disabled(signingOut)
 
                 Button("Sign out") {

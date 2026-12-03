@@ -184,7 +184,7 @@ final class TripSharingService: NSObject, CLLocationManagerDelegate {
         case .authorizedWhenInUse, .authorizedAlways:
             return checkPrecision()
         case .denied, .restricted:
-            problem = "Location access is off for VEXON. Allow it in Settings → VEXON → Location to share the bus location."
+            problem = "Location access is off for JNN. Allow it in Settings → JNN → Location to share the bus location."
             return false
         case .notDetermined:
             let granted = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
@@ -204,7 +204,7 @@ final class TripSharingService: NSObject, CLLocationManagerDelegate {
 
     private func checkPrecision() -> Bool {
         if manager.accuracyAuthorization == .reducedAccuracy {
-            problem = "Precise Location is off. Turn it on in Settings → VEXON → Location — approximate positions are rejected."
+            problem = "Precise Location is off. Turn it on in Settings → JNN → Location — approximate positions are rejected."
             return false
         }
         return true

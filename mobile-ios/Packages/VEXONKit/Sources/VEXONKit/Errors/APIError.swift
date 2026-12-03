@@ -8,6 +8,8 @@ public struct ServerErrorBody: Decodable, Sendable, Equatable {
     public struct FieldError: Decodable, Sendable, Equatable {
         public let field: String?
         public let message: String
+        /// A machine-readable reason some validators add (gate return: outside_geofence, low_accuracy, stale_location).
+        public var code: String? = nil
     }
 
     public let message: String?

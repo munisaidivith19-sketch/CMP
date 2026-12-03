@@ -8,21 +8,23 @@ import SwiftUI
 //                    the chat composer, panels over the map). On iOS 26+ it is real
 //                    Liquid Glass (`glassEffect`); on iOS 17–25 it is a blurred
 //                    system material with a light rim and a soft shadow.
-// * `frosted(...)` — a CONTENT surface (cards, list rows). A translucent fill with
-//                    the same rim. It never blurs live content, so long lists stay
-//                    smooth on older iPhones — the backdrop behind it is already a
-//                    soft gradient, which is what a blur of it would look like.
+// * `frosted(...)` — a CONTENT surface (cards). On iOS 26+ it is Liquid Glass too,
+//                    so the whole app reads as one glass system. On iOS 17–25 it is a
+//                    light translucent fill with a hairline edge; it never blurs live
+//                    content, so long lists stay smooth on older iPhones.
+// * `glassRow()`   — grouped List / Form rows keep the translucent fill on every iOS
+//                    (a glass effect per row would be heavy and visually busy).
 //
-// Both honour Reduce Transparency (they become opaque) and both adapt to dark mode.
+// All honour Reduce Transparency (they become opaque) and adapt to dark mode.
 
 // MARK: - Tokens
 
 enum GlassTokens {
-    /// Translucent fill of a content surface.
+    /// Translucent fill of a content surface (iOS 17–25 cards, list rows on every iOS).
     static let fill = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
-            ? UIColor(white: 1, alpha: 0.08)
-            : UIColor(white: 1, alpha: 0.62)
+            ? UIColor(white: 1, alpha: 0.06)
+            : UIColor(white: 1, alpha: 0.80)
     })
 
     /// Used instead of any translucency when Reduce Transparency is on.
@@ -35,16 +37,20 @@ enum GlassTokens {
             : UIColor(white: 0, alpha: 0.045)
     })
 
-    /// The light edge that makes a surface read as glass: bright top-left, faint bottom-right.
+    /// The hairline edge of a pre-iOS 26 surface: a faint white highlight at the top-left
+    /// over a thin neutral line, so cards stay defined on the light background.
     static func rim(_ scheme: ColorScheme) -> LinearGradient {
         LinearGradient(
             colors: scheme == .dark
-                ? [Color.white.opacity(0.30), Color.white.opacity(0.05)]
-                : [Color.white.opacity(0.95), Color.white.opacity(0.30)],
+                ? [Color.white.opacity(0.16), Color.white.opacity(0.06)]
+                : [Color.black.opacity(0.04), Color.black.opacity(0.08)],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
     }
+
+    /// How strongly a `tint` colours a Liquid Glass surface.
+    static let liquidTint = 0.25
 }
 
 // MARK: - Backdrop
@@ -60,17 +66,20 @@ struct AppBackground: View {
             let w = proxy.size.width
             let h = proxy.size.height
             let dark = scheme == .dark
+            // One faint crimson glow at the top and a soft neutral one at the bottom:
+            // enough colour for the glass to pick up, calm enough to read on.
             ZStack {
                 Theme.background
-                glow(Theme.primary, opacity: dark ? 0.38 : 0.24, radius: w * 0.95)
-                    .position(x: w * 0.08, y: h * 0.06)
-                glow(Theme.aurora, opacity: dark ? 0.26 : 0.16, radius: w * 0.85)
-                    .position(x: w * 1.0, y: h * 0.36)
-                glow(Theme.info, opacity: dark ? 0.22 : 0.18, radius: w * 0.9)
-                    .position(x: w * 0.15, y: h * 0.98)
+                glow(Theme.primary, opacity: dark ? 0.16 : 0.10, radius: w * 1.0)
+                    .position(x: w * 0.12, y: h * 0.02)
+                glow(Theme.info, opacity: dark ? 0.12 : 0.08, radius: w * 0.9)
+                    .position(x: w * 0.95, y: h * 0.95)
             }
         }
         .ignoresSafeArea()
+        // Decoration only: the glows reach past their frame and must never take a tap
+        // meant for a control above them (e.g. the Study Materials tab switch).
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
@@ -106,43 +115,45 @@ struct GlassSurface<S: InsettableShape>: ViewModifier {
                 .background { shape.fill(GlassTokens.opaqueFill) }
                 .overlay { shape.strokeBorder(Color.primary.opacity(0.18), lineWidth: 1).allowsHitTesting(false) }
         } else {
-            switch kind {
-            case .content: frosted(content)
-            case .floating: floating(content)
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *) {
+                // iOS 26+: every surface, content or floating, is real Liquid Glass.
+                content.glassEffect(liquid, in: shape)
+            } else {
+                fallback(content)
             }
+            #else
+            fallback(content)
+            #endif
         }
     }
 
+    @ViewBuilder
+    private func fallback(_ content: Content) -> some View {
+        switch kind {
+        case .content: frosted(content)
+        case .floating: material(content)
+        }
+    }
+
+    /// iOS 17–25 content surface: light translucent fill, hairline, soft shadow.
     private func frosted(_ content: Content) -> some View {
         content
             .background {
                 shape.fill(GlassTokens.fill)
-                    .overlay { shape.fill((tint ?? Color.clear).opacity(tint == nil ? 0 : 0.12)) }
-                    .shadow(color: Color.black.opacity(scheme == .dark ? 0.22 : 0.06), radius: 10, y: 4)
+                    .overlay { shape.fill((tint ?? Color.clear).opacity(tint == nil ? 0 : 0.08)) }
+                    .shadow(color: Color.black.opacity(scheme == .dark ? 0.25 : 0.05), radius: 12, y: 4)
             }
             .overlay { shape.strokeBorder(GlassTokens.rim(scheme), lineWidth: 1).allowsHitTesting(false) }
     }
 
-    @ViewBuilder
-    private func floating(_ content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            content.glassEffect(liquid, in: shape)
-        } else {
-            material(content)
-        }
-        #else
-        material(content)
-        #endif
-    }
-
-    /// iOS 17–25: blurred system material, tint wash, rim and shadow.
+    /// iOS 17–25 floating surface: blurred system material, tint wash, hairline and shadow.
     private func material(_ content: Content) -> some View {
         content
             .background {
                 shape.fill(.thinMaterial)
-                    .overlay { shape.fill((tint ?? Color.clear).opacity(tint == nil ? 0 : 0.16)) }
-                    .shadow(color: Color.black.opacity(scheme == .dark ? 0.40 : 0.14), radius: 14, y: 6)
+                    .overlay { shape.fill((tint ?? Color.clear).opacity(tint == nil ? 0 : 0.12)) }
+                    .shadow(color: Color.black.opacity(scheme == .dark ? 0.40 : 0.10), radius: 16, y: 6)
             }
             .overlay { shape.strokeBorder(GlassTokens.rim(scheme), lineWidth: 1).allowsHitTesting(false) }
     }
@@ -151,11 +162,31 @@ struct GlassSurface<S: InsettableShape>: ViewModifier {
     @available(iOS 26.0, *)
     private var liquid: Glass {
         var glass = Glass.regular
-        if let tint { glass = glass.tint(tint.opacity(0.35)) }
+        if let tint { glass = glass.tint(tint.opacity(GlassTokens.liquidTint)) }
         if interactive { glass = glass.interactive() }
         return glass
     }
     #endif
+}
+
+/// Groups neighbouring glass surfaces so that on iOS 26+ they render together and
+/// blend into each other when close (Liquid Glass can't sample other glass).
+/// A plain container before iOS 26.
+struct GlassGroup<Content: View>: View {
+    var spacing: CGFloat = Theme.Spacing.l
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) { content }
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
 }
 
 /// Row background for grouped lists and forms.
@@ -205,14 +236,14 @@ extension View {
 
     /// A full-width frosted card around compact content (the inside of a button label, for example).
     func glassCard() -> some View {
-        padding(14)
+        padding(Theme.Spacing.l)
             .frame(maxWidth: .infinity, alignment: .leading)
             .frosted(cornerRadius: Theme.cornerRadius)
     }
 
     /// A row of a plain `List` with no separator or background of its own, for card rows.
     func clearListRow() -> some View {
-        listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+        listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
     }
@@ -297,7 +328,9 @@ extension ButtonStyle where Self == PressableButtonStyle {
     static var pressable: PressableButtonStyle { PressableButtonStyle() }
 }
 
-/// The main call-to-action: full-width gradient with a glass rim.
+/// The main call-to-action: full-width crimson with white text. On iOS 26+ it is
+/// crimson-tinted interactive Liquid Glass over a solid crimson base (so white text
+/// keeps AA contrast); before that, solid crimson with a soft shadow.
 struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         PrimaryButtonBody(configuration: configuration)
@@ -308,14 +341,14 @@ struct PrimaryButtonStyle: ButtonStyle {
         @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.medium, style: .continuous)
             configuration.label
                 .font(.headline)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .background(Theme.heroGradient, in: shape)
-                .overlay { shape.strokeBorder(Color.white.opacity(0.35), lineWidth: 1).allowsHitTesting(false) }
-                .shadow(color: Theme.primary.opacity(isEnabled ? 0.35 : 0), radius: 12, y: 6)
+                .foregroundStyle(Theme.onPrimary)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .background(Theme.primaryFill, in: shape)
+                .primaryGlass(in: shape)
+                .shadow(color: Theme.primaryFill.opacity(isEnabled ? 0.25 : 0), radius: 10, y: 4)
                 .opacity(isEnabled ? 1 : 0.55)
                 .scaleEffect(configuration.isPressed ? 0.97 : 1)
                 .animation(Motion.snappy, value: configuration.isPressed)
@@ -326,6 +359,56 @@ struct PrimaryButtonStyle: ButtonStyle {
 
 extension ButtonStyle where Self == PrimaryButtonStyle {
     static var primary: PrimaryButtonStyle { PrimaryButtonStyle() }
+}
+
+/// A secondary action: full-width clear glass with crimson text ("Open Settings", "Cancel request").
+struct SecondaryGlassButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        SecondaryBody(configuration: configuration)
+    }
+
+    private struct SecondaryBody: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .font(.headline)
+                .foregroundStyle(Theme.primary)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .glass(cornerRadius: Theme.Radius.medium, interactive: true)
+                .opacity(isEnabled ? 1 : 0.5)
+                .scaleEffect(configuration.isPressed ? 0.97 : 1)
+                .animation(Motion.snappy, value: configuration.isPressed)
+                .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.medium, style: .continuous))
+        }
+    }
+}
+
+extension ButtonStyle where Self == SecondaryGlassButtonStyle {
+    static var secondaryGlass: SecondaryGlassButtonStyle { SecondaryGlassButtonStyle() }
+}
+
+private struct PrimaryGlass<S: Shape>: ViewModifier {
+    let shape: S
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *), !reduceTransparency {
+            content.glassEffect(Glass.regular.tint(Theme.primaryFill).interactive(), in: shape)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}
+
+private extension View {
+    func primaryGlass<S: Shape>(in shape: S) -> some View { modifier(PrimaryGlass(shape: shape)) }
 }
 
 // MARK: - Layout

@@ -21,3 +21,6 @@ Config/Local.xcconfig
 GoogleService-Info.plist
 
 .DS_Store
+
+# App Store archives and .ipa files (Scripts/archive-appstore.sh)
+build/

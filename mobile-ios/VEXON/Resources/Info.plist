@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>VEXON</string>
+	<string>JNN</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -20,53 +20,55 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<key>LSRequiresIPhoneOS</key>
-	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-
-	<!-- VEXON build configuration (from Config/*.xcconfig). Public values only. -->
-	<key>VEXONAPIBaseURL</key>
-	<string>$(VEXON_API_BASE_URL)</string>
-	<key>VEXONEnvironment</key>
-	<string>$(VEXON_ENVIRONMENT)</string>
-	<key>VEXONAllowInsecureHTTP</key>
-	<string>$(VEXON_ALLOW_INSECURE_HTTP)</string>
-
-	<!-- Location: asked only when the user taps "My location" on the bus map,
-	     or when authorised staff start sharing a bus trip. -->
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>VEXON shows your position on the bus map when you tap “My location”, and — for staff who start a bus trip — shares the bus position with students until the trip ends.</string>
-
-	<!-- Continued location updates while a STAFF-STARTED bus trip is active and the
-	     screen is locked (blue status-bar indicator shown). Never used for students.
-	     Requires institutional approval; see README "Privacy". -->
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>location</string>
-	</array>
-
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<!-- Allows plain http only to local-network hosts (development server on
-		     the LAN). The app itself refuses http:// servers in Release builds. -->
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-
-	<key>UILaunchScreen</key>
+	<key>NSCameraUsageDescription</key>
+	<string>JNN uses the camera to scan gate pass QR codes at the campus gate, and to take a photo you choose to attach — for example a document for a gate pass, a complaint, a lost or found item, or an achievement.</string>
+	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
 	<dict>
-		<key>UIColorName</key>
-		<string>LaunchBackground</string>
+		<key>GateReturn</key>
+		<string>Your precise location is read once to confirm you are back on the college campus. Approximate location cannot confirm this.</string>
 	</dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>JNN shows your position on the bus map when you tap “My location”, checks once that you are back on campus when you return with a gate pass, and — for staff who start a bus trip — shares the bus position with students until the trip ends.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<false/>
 	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+		<key>UIImageName</key>
+		<string>Logo</string>
+		<key>UIImageRespectsSafeAreaInsets</key>
+		<true/>
+	</dict>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
+	<key>VEXONAPIBaseURL</key>
+	<string>$(VEXON_API_BASE_URL)</string>
+	<key>VEXONAllowInsecureHTTP</key>
+	<string>$(VEXON_ALLOW_INSECURE_HTTP)</string>
+	<key>VEXONEnvironment</key>
+	<string>$(VEXON_ENVIRONMENT)</string>
 </dict>
 </plist>

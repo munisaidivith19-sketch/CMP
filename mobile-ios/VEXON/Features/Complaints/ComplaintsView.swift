@@ -2,7 +2,7 @@ import SwiftUI
 import VEXONKit
 
 /// A student's grievances: list (paged), file a new one, cancel an open one.
-/// Escalation, authority review and attachments remain on web / Android for now.
+/// Tapping one opens its detail (timeline, escalation, resolution) in ComplaintHandlingViews.
 struct ComplaintsView: View {
     @Environment(AppModel.self) private var app
     @State private var items: [Complaint] = []
@@ -24,7 +24,7 @@ struct ComplaintsView: View {
         ) { _ in
             List {
                 ForEach(items) { complaint in
-                    ComplaintRow(complaint: complaint)
+                    NavigationLink(value: AppRoute("/complaints/\(complaint.id)")) { ComplaintRow(complaint: complaint) }
                         .swipeActions {
                             if complaint.isCancellable {
                                 Button("Cancel", role: .destructive) { Task { await cancel(complaint) } }
@@ -43,7 +43,8 @@ struct ComplaintsView: View {
         .navigationTitle("Grievances")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { showNew = true } label: { Label("New grievance", systemImage: "square.and.pencil") }
+                // The register form (with supporting files) opens as a pushed screen, like Android.
+                NavigationLink(value: AppRoute("/complaints/new")) { Label("New grievance", systemImage: "square.and.pencil") }
                     .accessibilityIdentifier("complaints.new")
             }
         }
@@ -57,6 +58,7 @@ struct ComplaintsView: View {
         }
         .refreshable { await load(reset: true) }
         .task { await load(reset: true) }
+        .onAppear { if !items.isEmpty { Task { await load(reset: true) } } }
         .task {
             for await event in app.realtime.events() where event.name == "complaint:updated" { await load(reset: true) }
         }

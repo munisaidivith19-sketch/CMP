@@ -103,12 +103,42 @@ public struct User: Decodable, Sendable, Identifiable, Equatable {
     public let inChargeSemester: Int?
     /// A new account (or a temporary password): the server refuses everything else until it is changed.
     public let mustChangePassword: Bool?
+    /// Legal status; `termsRequired` = a new account must accept the Terms before anything else.
+    public var legal: LegalStatus? = nil
+    /// `day_scholar` | `hosteller` (decides bus tracking and outing passes).
+    public var stayType: String? = nil
+    public var skills: [String]? = nil
+    public var gender: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id = "_id"
         case name, email, role, title, department, year, section, semester, rollNo, employeeId, designation, avatar, phone, bio
         case inChargeYear, inChargeSemester, mustChangePassword
+        case legal, stayType, skills, gender
     }
+
+    public struct LegalStatus: Codable, Sendable, Equatable {
+        public let termsRequired: Bool?
+        public let termsAccepted: Bool?
+        public let termsVersion: Int?
+
+        public init(termsRequired: Bool?, termsAccepted: Bool? = nil, termsVersion: Int? = nil) {
+            self.termsRequired = termsRequired
+            self.termsAccepted = termsAccepted
+            self.termsVersion = termsVersion
+        }
+    }
+
+    /// The same account with a new legal status (after accepting the Terms).
+    public func withLegal(_ legal: LegalStatus?) -> User {
+        var copy = self
+        copy.legal = legal
+        return copy
+    }
+
+    public var isDayScholar: Bool { stayType == "day_scholar" }
+    /// Faculty Class In-Charge of one class.
+    public var isClassInCharge: Bool { role == .faculty && inChargeYear != nil }
 
     public init(id: String, name: String, email: String? = nil, role: Role, title: String? = nil, department: String? = nil,
                 year: Int? = nil, section: String? = nil, semester: Int? = nil, rollNo: String? = nil, employeeId: String? = nil,

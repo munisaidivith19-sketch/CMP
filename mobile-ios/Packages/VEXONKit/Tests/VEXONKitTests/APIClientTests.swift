@@ -237,3 +237,16 @@ struct APIClientTests {
         #expect(transport.requests.last?.url?.query == nil)
     }
 }
+
+@Suite("File upload")
+struct UploadTests {
+    @Test("The multipart body carries the file under the field `file`, with a safe file name")
+    func multipartBody() {
+        let body = APIClient.multipartBody(boundary: "B", fileName: "My \"doc\"\r\n.pdf", mimeType: "application/pdf", data: Data("PDF".utf8))
+        let text = String(decoding: body, as: UTF8.self)
+        #expect(text.hasPrefix("--B\r\nContent-Disposition: form-data; name=\"file\"; filename=\"My _doc__.pdf\"\r\nContent-Type: application/pdf\r\n\r\nPDF\r\n--B--\r\n"))
+        // A content type that could break the header falls back to a generic one.
+        let odd = String(decoding: APIClient.multipartBody(boundary: "B", fileName: "a", mimeType: "image/png\r\nX: y", data: Data()), as: UTF8.self)
+        #expect(odd.contains("Content-Type: application/octet-stream\r\n"))
+    }
+}

@@ -59,7 +59,6 @@ struct ProfileView: View {
 
             Section("App") {
                 NavigationLink("Notification settings") { NotificationSettingsView() }
-                row("Server", app.serverAddress.isEmpty ? "Not set" : app.serverAddress)
                 row("Version", BuildSettings.appVersion)
             }
 
@@ -86,7 +85,7 @@ struct ProfileView: View {
             await loadAssignments()
         }
         .task { await loadAssignments() }
-        .confirmationDialog("Sign out of VEXON on this iPhone?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+        .confirmationDialog("Sign out of JNN on this iPhone?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) {
                 signingOut = true
                 Task { await app.signOut() }

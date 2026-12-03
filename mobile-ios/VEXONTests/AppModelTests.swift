@@ -210,7 +210,7 @@ struct LoginFormModelTests {
 @Suite("Chat thread")
 struct ChatThreadModelTests {
     @Test("Socket and refetch copies of a message are merged once, in order")
-    func merge() throws {
+    func merge() async throws {
         let model = ChatThreadModel(conversationId: "c1")
         func message(_ id: String, _ seconds: Int) throws -> ChatMessage {
             try VEXONJSON.decoder().decode(ChatMessage.self, from: Data("""
@@ -221,11 +221,11 @@ struct ChatThreadModelTests {
         let event = RealtimeEvent(name: "chat:message", payload: Data("""
         {"conversationId":"c1","message":{"_id":"b","conversation":"c1","sender":{"_id":"u2","name":"Test Friend"},"body":"mb","createdAt":"2026-10-16T08:00:20.000Z"}}
         """.utf8))
-        model.handle(event)
+        await model.handle(event)
         let other = RealtimeEvent(name: "chat:message", payload: Data("""
         {"conversationId":"OTHER","message":{"_id":"z","conversation":"OTHER","sender":"u3","body":"x","createdAt":"2026-10-16T08:00:30.000Z"}}
         """.utf8))
-        model.handle(other)
+        await model.handle(other)
         #expect(model.messages.map(\.id) == ["a", "b"])
     }
 

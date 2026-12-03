@@ -17,8 +17,32 @@ final class ChatThreadModel {
     private(set) var sending = false
     var draft = ""
     var sendError: String?
+    /// Readable text of end-to-end encrypted messages, by message id (opened on this iPhone).
+    private(set) var opened: [String: String] = [:]
+    @ObservationIgnored private var e2e: ChatE2E?
+    @ObservationIgnored private var userId: String?
 
     init(conversationId: String) { self.conversationId = conversationId }
+
+    func configure(e2e: ChatE2E, userId: String?) {
+        self.e2e = e2e
+        self.userId = userId
+    }
+
+    /// The text to show: the opened end-to-end text, else the body.
+    func text(of message: ChatMessage) -> String {
+        guard let env = message.e2e else { return message.body ?? "" }
+        return opened[message.id] ?? e2e?.cached(env) ?? ChatE2E.pending
+    }
+
+    /// Decrypt any end-to-end encrypted messages not opened yet.
+    private func reveal() async {
+        guard let e2e, let userId else { return }
+        for m in messages where m.e2e != nil && opened[m.id] == nil {
+            guard let env = m.e2e else { continue }
+            opened[m.id] = await e2e.open(conversationId: conversationId, envelope: env, userId: userId)
+        }
+    }
 
     func loadLatest(client: APIClient) async {
         if messages.isEmpty { state = .loading }
@@ -27,6 +51,7 @@ final class ChatThreadModel {
             merge(page.messages)
             hasOlder = page.pagination.hasMore
             state = .loaded(())
+            await reveal()
             _ = try? await client.send(API.markConversationRead(id: conversationId))
         } catch {
             let e = APIError.wrap(error)
@@ -41,6 +66,7 @@ final class ChatThreadModel {
         if let page = try? await client.send(API.messages(conversationId: conversationId, before: oldest)) {
             merge(page.messages)
             hasOlder = page.pagination.hasMore
+            await reveal()
         }
     }
 
@@ -53,9 +79,35 @@ final class ChatThreadModel {
         messages = byId.values.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
     }
 
-    func handle(_ event: RealtimeEvent) {
+    /// People typing in this conversation right now (`chat:typing`), by user id.
+    private(set) var typing: Set<String> = []
+
+    func handle(_ event: RealtimeEvent, client: APIClient? = nil) async {
+        if event.name == "chat:typing", let p = event.decode(JSONValue.self), p["conversationId"].str == conversationId,
+           let who = p["userId"].str, who != userId {
+            if p["isTyping"].bool { typing.insert(who) } else { typing.remove(who) }
+            return
+        }
+        if event.name == "chat:messageDeleted", let client, event.decode(JSONValue.self)?["conversationId"].str == conversationId {
+            await loadLatest(client: client)
+            return
+        }
         guard event.name == "chat:message", let e = event.decode(ChatMessageEvent.self), e.conversationId == conversationId else { return }
+        typing.remove(e.message.sender.id)
         merge([e.message])
+        await reveal()
+    }
+
+    /// Delete one of my messages (the server keeps a "deleted" placeholder).
+    func delete(_ message: ChatMessage, client: APIClient) async -> String? {
+        do {
+            _ = try await client.send(API.deleteChatMessage(conversationId: conversationId, messageId: message.id))
+            await loadLatest(client: client)
+            return nil
+        } catch {
+            let e = APIError.wrap(error)
+            return e == .cancelled ? nil : e.userMessage
+        }
     }
 
     func send(client: APIClient) async {
@@ -64,7 +116,12 @@ final class ChatThreadModel {
         sendError = nil
         defer { sending = false }
         do {
-            _ = try await client.send(API.sendMessage(conversationId: conversationId, message))
+            if let e2e, let userId {
+                // End-to-end encrypted when every participant has a device (as on web and Android).
+                try await e2e.send(conversationId: conversationId, text: message.body, userId: userId)
+            } else {
+                _ = try await client.send(API.sendMessage(conversationId: conversationId, message))
+            }
             draft = ""
             await loadLatest(client: client)
         } catch {
@@ -79,6 +136,9 @@ struct ChatThreadView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model: ChatThreadModel
+    @State private var deleteError: String?
+    @State private var typingSent = false
+    @State private var typingStop: Task<Void, Never>?
 
     init(conversation: Conversation) {
         self.conversation = conversation
@@ -104,7 +164,14 @@ struct ChatThreadView: View {
                             .disabled(model.loadingOlder)
                         }
                         ForEach(model.messages) { message in
-                            MessageBubble(message: message, mine: message.sender.id == app.user?.id, showSender: conversation.type != "private")
+                            MessageBubble(message: message, text: model.text(of: message), mine: message.sender.id == app.user?.id, showSender: conversation.type != "private")
+                                .contextMenu {
+                                    if message.sender.id == app.user?.id, message.deletedAt == nil {
+                                        Button("Delete", systemImage: "trash", role: .destructive) {
+                                            Task { deleteError = await model.delete(message, client: app.client) }
+                                        }
+                                    }
+                                }
                                 .id(message.id)
                                 .transition(.opacity.combined(with: .scale(scale: 0.92, anchor: message.sender.id == app.user?.id ? .bottomTrailing : .bottomLeading)))
                         }
@@ -126,7 +193,13 @@ struct ChatThreadView: View {
         .screenBackground()
         .navigationTitle(conversation.title(myId: app.user?.id))
         .navigationBarTitleDisplayMode(.inline)
-        .task { await model.loadLatest(client: app.client) }
+        .alert("Could not delete", isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(deleteError ?? "") }
+        .task {
+            model.configure(e2e: app.chatE2E, userId: app.user?.id)
+            await model.loadLatest(client: app.client)
+        }
         .onAppear { app.openConversationId = conversation.id }
         .onDisappear { if app.openConversationId == conversation.id { app.openConversationId = nil } }
         .task { await live() }
@@ -141,13 +214,21 @@ struct ChatThreadView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 8)
             }
+            if !model.typing.isEmpty {
+                Text(conversation.type == "private" ? "typing…" : "\(model.typing.count == 1 ? "Someone is" : "\(model.typing.count) people are") typing…")
+                    .font(.caption).foregroundStyle(Theme.primary)
+                    .padding(.horizontal, 8)
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
             HStack(alignment: .bottom, spacing: 6) {
                 TextField("Message", text: $model.draft, axis: .vertical)
+                    .onChange(of: model.draft) { _, text in typed(text) }
                     .lineLimit(1...5)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 11)
                     .accessibilityIdentifier("chat.input")
                 Button {
+                    stopTyping()
                     Task { await model.send(client: app.client) }
                 } label: {
                     Group {
@@ -185,15 +266,37 @@ struct ChatThreadView: View {
                 _ = await realtime.emitWithAck("chat:join", id)
                 await model.loadLatest(client: app.client) // catch up on anything missed while offline
             } else {
-                model.handle(event)
+                await model.handle(event, client: app.client)
             }
         }
+        stopTyping()
         realtime.emit("chat:leave", id)
+    }
+
+    // Typing indicator for the others: "typing" while I type, cleared 2.5 s after the last key.
+    private func typed(_ text: String) {
+        if !typingSent && !text.trimmingCharacters(in: .whitespaces).isEmpty {
+            app.realtime.emit("chat:typing", object: ["conversationId": conversation.id, "isTyping": true])
+            typingSent = true
+        }
+        typingStop?.cancel()
+        typingStop = Task {
+            try? await Task.sleep(for: .seconds(2.5))
+            if !Task.isCancelled { stopTyping() }
+        }
+    }
+
+    private func stopTyping() {
+        typingStop?.cancel()
+        if typingSent { app.realtime.emit("chat:typing", object: ["conversationId": conversation.id, "isTyping": false]) }
+        typingSent = false
     }
 }
 
 private struct MessageBubble: View {
     let message: ChatMessage
+    /// Readable text (end-to-end encrypted messages are opened on this iPhone).
+    let text: String
     let mine: Bool
     let showSender: Bool
 
@@ -215,7 +318,7 @@ private struct MessageBubble: View {
                 if showSender, !mine, let name = message.sender.value?.name {
                     Text(name).font(.caption2.weight(.semibold)).foregroundStyle(Theme.primary)
                 }
-                text
+                bubble
                 if message.attachment?.url != nil {
                     Label("Attachment — open on the web app", systemImage: "paperclip").font(.caption2).foregroundStyle(.secondary)
                 }
@@ -227,8 +330,8 @@ private struct MessageBubble: View {
         .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder private var text: some View {
-        let label = Text(message.deletedAt != nil ? "This message was deleted" : (message.body ?? ""))
+    @ViewBuilder private var bubble: some View {
+        let label = Text(message.deletedAt != nil ? "This message was deleted" : text)
             .italic(message.deletedAt != nil)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)

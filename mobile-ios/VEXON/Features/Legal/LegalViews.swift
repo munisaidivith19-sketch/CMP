@@ -93,6 +93,92 @@ struct PolicyView: View {
     }
 }
 
+/// First sign-in of a new chairman, AO, faculty or principal account: their
+/// edition of the Terms must be accepted before anything else, even choosing a
+/// password. Shown by RootView instead of the whole app, once. The server refuses
+/// every other API until then (firstSignInTermsGate).
+struct TermsAcceptanceView: View {
+    @Environment(AppModel.self) private var app
+    @State private var state: LoadState<PolicyDocument> = .idle
+    @State private var agreed = false
+    @State private var accepting = false
+    @State private var signingOut = false
+    @State private var failure: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                    Text("This is a one-time step for your new account. Please read and agree to the Terms and Conditions. After that, you will set your own password and enter the app.")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.textSecondary)
+                    switch state {
+                    case .idle, .loading:
+                        ProgressView().frame(maxWidth: .infinity, minHeight: 160)
+                    case .failed(let error):
+                        ErrorStateView(error: error) { await load() }
+                    case .loaded(let doc):
+                        PolicyDocumentView(document: doc).card()
+                        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                            Toggle(isOn: $agreed) {
+                                Text("I have read and agree to the Terms and Conditions.").font(.subheadline)
+                            }
+                            .tint(Theme.primary)
+                            .accessibilityIdentifier("terms.agree")
+                            if let failure { Callout(text: failure, systemImage: "exclamationmark.circle", color: Theme.danger) }
+                            Button {
+                                Task { await accept(doc) }
+                            } label: {
+                                if accepting { ProgressView().tint(.white) } else { Text("Agree and continue") }
+                            }
+                            .buttonStyle(.primary)
+                            .disabled(!agreed || accepting || signingOut)
+                            .accessibilityIdentifier("terms.accept")
+                        }
+                        .card()
+                    }
+                    Button {
+                        signingOut = true
+                        Task { await app.signOut() }
+                    } label: {
+                        if signingOut { ProgressView() } else { Text("Sign out") }
+                    }
+                    .buttonStyle(.secondaryGlass)
+                    .disabled(signingOut)
+                }
+                .padding()
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
+            }
+            .screenBackground()
+            .navigationTitle("Terms and Conditions")
+            .navigationBarTitleDisplayMode(.inline)
+            .refreshable { await load() }
+            .task { await load() }
+        }
+    }
+
+    private func load() async {
+        if state.value == nil { state = .loading }
+        state = await app.fetch(API.legalPolicy(.terms), keeping: state)
+    }
+
+    private func accept(_ doc: PolicyDocument) async {
+        accepting = true
+        failure = nil
+        defer { accepting = false }
+        guard let problem = await app.acceptTerms(version: doc.version) else { return }
+        if problem.isCancelled { return }
+        // A newer version was published while reading: show it and ask again.
+        if problem.code == "POLICY_VERSION_CHANGED" {
+            agreed = false
+            state = .loading
+            await load()
+        }
+        failure = problem.message
+    }
+}
+
 struct AboutAppView: View {
     var body: some View {
         List {

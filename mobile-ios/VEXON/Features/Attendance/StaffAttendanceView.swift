@@ -102,7 +102,7 @@ private struct FacultyPeriodsScreen: View {
             HStack {
                 Text("P\(p.period) · \(p.subject?.code ?? "Class")").font(.headline)
                 Spacer()
-                StatusPill(text: p.stateLabel, color: p.canTake ? .accentColor : (p.marked ? .green : .secondary))
+                StatusPill(text: p.stateLabel, color: p.canTake ? Theme.primary : (p.marked ? Theme.success : .secondary))
             }
             Text("\(formatClockTime(p.startTime)) – \(formatClockTime(p.endTime)) · \(p.department ?? "") \(p.section.map { "Sec \($0)" } ?? "")\(p.room.map { " · \($0)" } ?? "")")
                 .font(.subheadline)
@@ -287,7 +287,7 @@ private struct RosterScreen: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 if let reason = r.lockedReason, !r.editable {
-                    Label(reason, systemImage: "lock").font(.footnote).foregroundStyle(.orange)
+                    Label(reason, systemImage: "lock").font(.footnote).foregroundStyle(Theme.warning)
                 }
                 if let note = r.dayWiseNote {
                     Label(note, systemImage: "calendar.badge.checkmark").font(.footnote).foregroundStyle(.secondary)
@@ -315,7 +315,7 @@ private struct RosterScreen: View {
                     }
                     Spacer()
                     if s.lockedStatus == true {
-                        StatusPill(text: s.badge ?? (s.status ?? "").uppercased(), color: .blue)
+                        StatusPill(text: s.badge ?? (s.status ?? "").uppercased(), color: Theme.info)
                     } else {
                         Picker("Status", selection: binding(for: s)) {
                             Text("P").tag("present")
@@ -462,9 +462,9 @@ private struct AttendanceFlowScreen: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text(f.label).font(.headline)
-                    if s.current == f { StatusPill(text: "In use today", color: .green) }
+                    if s.current == f { StatusPill(text: "In use today", color: Theme.success) }
                     Spacer()
-                    if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor) }
+                    if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.primary) }
                 }
                 ForEach(points(f, s.rules), id: \.self) { p in
                     Label(p, systemImage: "checkmark.shield").font(.footnote).foregroundStyle(.secondary)

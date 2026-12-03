@@ -59,7 +59,6 @@ struct LoginView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var form = LoginFormModel()
-    @State private var showServer = false
     @State private var showPassword = false
     @FocusState private var focus: Field?
 
@@ -67,18 +66,15 @@ struct LoginView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 22) {
+            VStack(spacing: Theme.Spacing.xxl) {
                 header
                     .entrance(0)
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                     banners
                     emailField
                     passwordField
                     if let message = form.errorMessage, !form.isLocked {
-                        Text(message)
-                            .font(.footnote)
-                            .foregroundStyle(Theme.danger)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Callout(text: message, systemImage: "exclamationmark.circle", color: Theme.danger)
                             .transition(.opacity)
                             .accessibilityIdentifier("login.error")
                     }
@@ -94,33 +90,19 @@ struct LoginView: View {
 
                     Text("Forgot your password? Contact your Class In-Charge or Admin to reset your password.")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                         .frame(maxWidth: .infinity)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(20)
-                .glass(cornerRadius: 26)
+                .padding(Theme.Spacing.xl + 4)
+                .frosted(cornerRadius: Theme.Radius.xLarge)
                 .entrance(1)
                 .animation(reduceMotion ? Motion.reduced : Motion.snappy, value: form.errorMessage)
                 .animation(reduceMotion ? Motion.reduced : Motion.snappy, value: form.emailError)
                 .animation(reduceMotion ? Motion.reduced : Motion.snappy, value: form.passwordError)
                 .animation(reduceMotion ? Motion.reduced : Motion.snappy, value: form.lockedMessage)
 
-                Button {
-                    showServer = true
-                } label: {
-                    Label(app.serverAddress.isEmpty ? "Set server address" : "Server: \(displayHost)", systemImage: "server.rack")
-                        .font(.footnote.weight(.medium))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 44)
-                        .glass(in: Capsule(), interactive: true)
-                }
-                .buttonStyle(.pressable)
-                .entrance(2)
-                .accessibilityIdentifier("login.server")
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 24)
@@ -132,29 +114,35 @@ struct LoginView: View {
         .defaultScrollAnchor(.center)
         .scrollDismissesKeyboard(.interactively)
         .screenBackground()
-        .sheet(isPresented: $showServer) { ServerSettingsView() }
-    }
-
-    private var displayHost: String {
-        app.serverAddress.replacingOccurrences(of: #"^https?://"#, with: "", options: .regularExpression)
     }
 
     private var header: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: Theme.Spacing.m) {
+            // The college seal on a white disc (not glass), so the red-on-white logo stays
+            // crisp in dark mode too. Large enough for the seal's lettering to be read.
             Image("Logo")
                 .resizable()
                 .scaledToFit()
-                .frame(width: 72, height: 72)
-                .padding(18)
-                .glass(in: Circle())
-                .accessibilityLabel("College logo")
+                .frame(width: 128, height: 128)
+                .padding(8)
+                .background(Circle().fill(Color.white))
+                .overlay { Circle().strokeBorder(Color.black.opacity(0.06), lineWidth: 1) }
+                .shadow(color: Color.black.opacity(0.10), radius: 14, y: 6)
+                .accessibilityLabel("J.N.N Institute of Engineering logo")
+            Text("J.N.N Institute of Engineering")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.primary)
+                .multilineTextAlignment(.center)
+                .padding(.top, Theme.Spacing.xs)
             Text("Welcome back")
-                .font(.largeTitle.bold())
+                .font(Theme.Font.screenTitle)
+                .foregroundStyle(Theme.textPrimary)
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.7)
+                .accessibilityAddTraits(.isHeader)
             Text("Sign in with your college email to continue.")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -162,37 +150,23 @@ struct LoginView: View {
 
     @ViewBuilder private var banners: some View {
         if sessionEnded && !form.isLocked {
-            Label("You were signed out because your session ended or was revoked. Please sign in again.", systemImage: "info.circle")
-                .font(.footnote)
-                .foregroundStyle(Theme.warning)
-                .fixedSize(horizontal: false, vertical: true)
+            Callout(text: "You were signed out because your session ended or was revoked. Please sign in again.",
+                    systemImage: "info.circle", color: Theme.warning)
                 .accessibilityIdentifier("login.sessionEnded")
         }
         if let locked = form.lockedMessage {
-            Label {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Account temporarily locked").bold()
-                    Text(locked)
-                }
-            } icon: {
-                Image(systemName: "lock.shield")
-            }
-            .font(.footnote)
-            .foregroundStyle(Theme.danger)
-            .fixedSize(horizontal: false, vertical: true)
-            .transition(.opacity)
+            Callout(text: locked, title: "Account temporarily locked", systemImage: "lock.shield", color: Theme.danger)
+                .transition(.opacity)
         }
         if !form.isLocked, let left = form.remainingAttempts, left > 0 {
-            Text("Invalid credentials. \(left) attempt\(left == 1 ? "" : "s") remaining before temporary lockout.")
-                .font(.footnote)
-                .foregroundStyle(Theme.warning)
-                .fixedSize(horizontal: false, vertical: true)
+            Callout(text: "Invalid credentials. \(left) attempt\(left == 1 ? "" : "s") remaining before temporary lockout.",
+                    systemImage: "exclamationmark.triangle", color: Theme.warning)
         }
     }
 
-    /// The well a text field sits in; the rim lights up while it has focus.
+    /// The well a text field sits in; the rim lights up crimson while it has focus.
     private func fieldWell(focused: Bool, invalid: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.medium, style: .continuous)
         return shape
             .fill(GlassTokens.well)
             .overlay {
@@ -206,30 +180,39 @@ struct LoginView: View {
 
     private var emailField: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("College email").font(.subheadline.weight(.semibold))
-            TextField("you@campus.edu", text: $form.email)
-                .textContentType(.username)
-                .keyboardType(.emailAddress)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.next)
-                .focused($focus, equals: .email)
-                .onSubmit { focus = .password }
-                .padding(.horizontal, 12)
-                .frame(minHeight: 48)
-                .background { fieldWell(focused: focus == .email, invalid: form.emailError != nil) }
-                .disabled(form.isLocked)
-                .accessibilityIdentifier("login.email")
+            Text("College email").font(Theme.Font.label).foregroundStyle(Theme.textPrimary)
+            HStack(spacing: 10) {
+                Image(systemName: "envelope")
+                    .foregroundStyle(focus == .email ? Theme.primary : Theme.textSecondary)
+                    .accessibilityHidden(true)
+                TextField("you@jnn.edu.in", text: $form.email)
+                    .textContentType(.username)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.next)
+                    .focused($focus, equals: .email)
+                    .onSubmit { focus = .password }
+                    .accessibilityIdentifier("login.email")
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 52)
+            .background { fieldWell(focused: focus == .email, invalid: form.emailError != nil) }
+            .disabled(form.isLocked)
             if let error = form.emailError {
-                Text(error).font(.caption).foregroundStyle(Theme.danger).transition(.opacity)
+                FieldError(text: error).transition(.opacity)
             }
         }
     }
 
     private var passwordField: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Password").font(.subheadline.weight(.semibold))
+            Text("Password").font(Theme.Font.label).foregroundStyle(Theme.textPrimary)
             HStack(spacing: 0) {
+                Image(systemName: "lock")
+                    .foregroundStyle(focus == .password ? Theme.primary : Theme.textSecondary)
+                    .padding(.trailing, 10)
+                    .accessibilityHidden(true)
                 Group {
                     if showPassword {
                         TextField("Password", text: $form.password)
@@ -243,7 +226,7 @@ struct LoginView: View {
                 .submitLabel(.go)
                 .focused($focus, equals: .password)
                 .onSubmit { Task { await form.submit(using: app.signIn) } }
-                .frame(minHeight: 48)
+                .frame(minHeight: 52)
                 .accessibilityIdentifier("login.password")
                 Button {
                     // Swapping the secure field for a plain one drops focus; keep the keyboard up.
@@ -253,17 +236,17 @@ struct LoginView: View {
                 } label: {
                     Image(systemName: showPassword ? "eye.slash" : "eye")
                         .contentTransition(.symbolEffect(.replace))
-                        .frame(width: 44, height: 48)
+                        .frame(width: 44, height: 52)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(showPassword ? "Hide password" : "Show password")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
             }
-            .padding(.leading, 12)
+            .padding(.leading, 14)
             .background { fieldWell(focused: focus == .password, invalid: form.passwordError != nil) }
             .disabled(form.isLocked)
             if let error = form.passwordError {
-                Text(error).font(.caption).foregroundStyle(Theme.danger).transition(.opacity)
+                FieldError(text: error).transition(.opacity)
             }
         }
     }
@@ -276,7 +259,7 @@ struct OfflineLaunchView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label("Can’t reach VEXON", systemImage: "icloud.slash")
+            Label("Can’t reach JNN", systemImage: "icloud.slash")
         } description: {
             Text("Check your mobile data or Wi-Fi. You are still signed in — we’ll pick up where you left off.")
         } actions: {
@@ -295,59 +278,5 @@ struct OfflineLaunchView: View {
                 .frame(minHeight: 44)
         }
         .screenBackground()
-    }
-}
-
-/// Device-level server address (same feature as the Android sign-in "Server" sheet).
-struct ServerSettingsView: View {
-    @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
-    @State private var address = ""
-    @State private var error: String?
-    @State private var saving = false
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("https://vexon.example.edu", text: $address)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .accessibilityIdentifier("server.address")
-                } header: {
-                    Text("Server address")
-                } footer: {
-                    Text(app.allowInsecureHTTP
-                         ? "Leave empty to use this build's default server. Development builds also accept http:// addresses on your network."
-                         : "Leave empty to use this build's default server. Only https:// addresses are accepted.")
-                }
-                if let error {
-                    Text(error).foregroundStyle(Theme.danger)
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .navigationTitle("Server")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        saving = true
-                        Task {
-                            if let failure = await app.setServerAddress(address) {
-                                error = failure.message
-                            } else {
-                                dismiss()
-                            }
-                            saving = false
-                        }
-                    }
-                    .disabled(saving)
-                }
-            }
-            .onAppear { address = app.serverAddress }
-        }
-        .glassSheet()
     }
 }

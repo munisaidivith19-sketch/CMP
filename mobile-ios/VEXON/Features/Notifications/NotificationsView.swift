@@ -5,6 +5,7 @@ import VEXONKit
 /// `notification` event. Works whether or not push notifications are available.
 struct NotificationsView: View {
     @Environment(AppModel.self) private var app
+    @Environment(Navigator.self) private var nav
     @State private var items: [AppNotification] = []
     @State private var unread = 0
     @State private var page = 0
@@ -26,6 +27,8 @@ struct NotificationsView: View {
                 ForEach(items) { item in
                     Button {
                         Task { await markRead(item) }
+                        // Open the screen the notification is about (gate pass, chat, attendance…).
+                        if let link = item.link, !link.isEmpty { nav.push(link) }
                     } label: {
                         // The card is the button's label, so the whole card is the tap target.
                         NotificationRow(item: item).glassCard()
@@ -118,7 +121,7 @@ private struct NotificationRow: View {
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityHint(item.read ? "" : "Unread. Double-tap to mark as read.")
+        .accessibilityHint(item.link?.isEmpty == false ? "Opens it" : (item.read ? "" : "Unread. Double-tap to mark as read."))
     }
 }
 

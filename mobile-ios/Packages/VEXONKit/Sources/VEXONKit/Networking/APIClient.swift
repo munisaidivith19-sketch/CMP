@@ -282,6 +282,191 @@ public actor APIClient {
     }
 }
 
+// MARK: - File upload (multipart/form-data)
+
+extension APIClient {
+    /// Upload one file as `multipart/form-data` (field `file`), the Android app's
+    /// `Http.imagePart` — e.g. `POST /uploads?kind=image|document`. Same headers and
+    /// session rules as `send` (Bearer token, refresh once on 401). Never retried
+    /// automatically (it is a write). Returns the server's JSON answer.
+    public func upload(path: String, query: [String: String?] = [:], fileName: String, mimeType: String, data: Data,
+                       timeout: TimeInterval = 90) async throws -> JSONValue {
+        do {
+            return try await performUpload(path: path, query: query, fileName: fileName, mimeType: mimeType, data: data, timeout: timeout)
+        } catch APIError.unauthorized(let body) {
+            switch await refreshSession() {
+            case .refreshed:
+                return try await performUpload(path: path, query: query, fileName: fileName, mimeType: mimeType, data: data, timeout: timeout)
+            case .offline:
+                throw APIError.unauthorized(body)
+            case .expired:
+                eventContinuation.yield(.expired)
+                throw APIError.unauthorized(body)
+            }
+        }
+    }
+
+    /// The multipart body. The file name is reduced to safe characters so it can never
+    /// break out of its header (quotes, CR/LF).
+    static func multipartBody(boundary: String, fileName: String, mimeType: String, data: Data) -> Data {
+        let safeName = String(fileName.map { $0.isLetter || $0.isNumber || "._- ()".contains($0) ? $0 : "_" }.prefix(120))
+        let safeType = mimeType.allSatisfy { $0.isLetter || $0.isNumber || "/.+-".contains($0) } ? mimeType : "application/octet-stream"
+        var body = Data()
+        body.append(Data("--\(boundary)\r\n".utf8))
+        body.append(Data("Content-Disposition: form-data; name=\"file\"; filename=\"\(safeName.isEmpty ? "file" : safeName)\"\r\n".utf8))
+        body.append(Data("Content-Type: \(safeType)\r\n\r\n".utf8))
+        body.append(data)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        return body
+    }
+
+    private func performUpload(path: String, query: [String: String?], fileName: String, mimeType: String, data: Data,
+                               timeout: TimeInterval) async throws -> JSONValue {
+        if Task.isCancelled { throw APIError.cancelled }
+        let items = query.compactMap { key, value in value.map { URLQueryItem(name: key, value: $0) } }.sorted { $0.name < $1.name }
+        guard let url = configuration.apiURL(path: path, query: items) else { throw APIError.notConfigured }
+        let boundary = "vexon-\(UUID().uuidString)"
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("mobile", forHTTPHeaderField: "x-client-platform")
+        request.setValue(deviceName, forHTTPHeaderField: "x-device-name")
+        if let accessToken { request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization") }
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Self.multipartBody(boundary: boundary, fileName: fileName, mimeType: mimeType, data: data)
+
+        let started = Date()
+        let responseData: Data
+        let status: Int
+        do {
+            (responseData, status) = try await transport.send(request)
+        } catch let error as APIError {
+            if error.isConnectivity { eventContinuation.yield(.reachability(false)) }
+            log.log(.warning, "\(Redactor.describe(method: "POST", url: url)) upload failed: \(Redactor.redact(String(describing: error)))")
+            throw error
+        } catch is CancellationError {
+            throw APIError.cancelled
+        } catch {
+            if Task.isCancelled { throw APIError.cancelled }
+            eventContinuation.yield(.reachability(false))
+            throw APIError.network
+        }
+        eventContinuation.yield(.reachability(true))
+        log.log(.debug, "\(Redactor.describe(method: "POST", url: url)) → \(status) upload (\(Int(Date().timeIntervalSince(started) * 1000)) ms)")
+        guard (200..<300).contains(status) else { throw APIError.from(status: status, body: responseData) }
+        do {
+            return try VEXONJSON.decoder().decode(JSONValue.self, from: responseData)
+        } catch {
+            throw APIError.decoding("JSONValue")
+        }
+    }
+}
+
+#if canImport(Darwin)
+// MARK: - Streaming (Server-Sent Events)
+
+extension APIClient {
+    /// A long-lived session for streamed answers: no cache, no cookies (as the
+    /// normal transport), and room for an AI answer that takes a while.
+    private static let streamSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 120
+        config.timeoutIntervalForResource = 300
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        return URLSession(configuration: config)
+    }()
+
+    /// POST `body` to `path` and read the `text/event-stream` answer as it arrives
+    /// (the web app's `streamAssistantChat`). Same headers and session rules as
+    /// `send`: Bearer token, refresh once on 401, server-written errors as
+    /// `APIError`. Never retried automatically (it is a write). Cancelling the
+    /// consuming task cancels the request.
+    public nonisolated func streamEvents(path: String, body: JSONValue) -> AsyncThrowingStream<ServerSentEvent, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    try await self.runStream(path: path, body: body) { continuation.yield($0) }
+                    continuation.finish()
+                } catch is CancellationError {
+                    continuation.finish(throwing: APIError.cancelled)
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    private func runStream(path: String, body: JSONValue, onEvent: @Sendable (ServerSentEvent) -> Void) async throws {
+        var refreshed = false
+        while true {
+            guard let url = configuration.apiURL(path: path, query: []) else { throw APIError.notConfigured }
+            var request = URLRequest(url: url, timeoutInterval: 120)
+            request.httpMethod = "POST"
+            request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+            request.setValue("mobile", forHTTPHeaderField: "x-client-platform")
+            request.setValue(deviceName, forHTTPHeaderField: "x-device-name")
+            if let accessToken { request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization") }
+            request.httpBody = try VEXONJSON.encoder().encode(body)
+            request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+
+            let started = Date()
+            let bytes: URLSession.AsyncBytes
+            let response: URLResponse
+            do {
+                (bytes, response) = try await Self.streamSession.bytes(for: request)
+            } catch {
+                if Task.isCancelled { throw APIError.cancelled }
+                let mapped = URLSessionTransport.map(error)
+                if mapped.isConnectivity { eventContinuation.yield(.reachability(false)) }
+                log.log(.warning, "\(Redactor.describe(method: "POST", url: url)) stream failed: \(Redactor.redact(String(describing: mapped)))")
+                throw mapped
+            }
+            guard let http = response as? HTTPURLResponse else { throw APIError.network }
+            eventContinuation.yield(.reachability(true))
+            log.log(.debug, "\(Redactor.describe(method: "POST", url: url)) → \(http.statusCode) stream (\(Int(Date().timeIntervalSince(started) * 1000)) ms)")
+
+            if http.statusCode == 401 && !refreshed {
+                switch await refreshSession() {
+                case .refreshed:
+                    refreshed = true
+                    continue
+                case .offline:
+                    throw APIError.unauthorized(nil)
+                case .expired:
+                    eventContinuation.yield(.expired)
+                    throw APIError.unauthorized(nil)
+                }
+            }
+            let type = http.value(forHTTPHeaderField: "Content-Type") ?? ""
+            guard (200..<300).contains(http.statusCode), type.contains("text/event-stream") else {
+                // A normal JSON answer (an error before the first token): read it whole.
+                var data = Data()
+                for try await byte in bytes { data.append(byte) }
+                throw APIError.from(status: (200..<300).contains(http.statusCode) ? 502 : http.statusCode, body: data)
+            }
+
+            // Lines are split by hand: AsyncBytes.lines drops the blank lines that end an event.
+            var parser = ServerSentEventParser()
+            var line = Data()
+            for try await byte in bytes {
+                if byte == 0x0A {
+                    if let event = parser.feed(line: String(decoding: line, as: UTF8.self)) { onEvent(event) }
+                    line.removeAll(keepingCapacity: true)
+                } else {
+                    line.append(byte)
+                }
+            }
+            if !line.isEmpty, let event = parser.feed(line: String(decoding: line, as: UTF8.self)) { onEvent(event) }
+            if let event = parser.finish() { onEvent(event) }
+            return
+        }
+    }
+}
+#endif
+
 /// Type-erases an `Encodable` so a heterogeneous body can be encoded.
 struct AnyEncodable: Encodable {
     let value: any Encodable

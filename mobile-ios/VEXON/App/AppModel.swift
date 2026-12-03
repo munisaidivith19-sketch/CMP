@@ -28,6 +28,8 @@ final class AppModel {
     let push = PushManager()
     /// Lives at app level so an active staff trip keeps sharing while the user uses other tabs.
     let tripSharing = TripSharingService()
+    /// End-to-end encrypted chat on this iPhone (device key in the Keychain).
+    let chatE2E: ChatE2E
     let allowInsecureHTTP: Bool
     /// The chat thread on screen, so its new messages do not also pop up as a banner.
     var openConversationId: String?
@@ -52,6 +54,7 @@ final class AppModel {
             allowInsecureHTTP: insecure
         )
         serverAddress = config.baseURL?.absoluteString ?? ""
+        chatE2E = ChatE2E(client: self.client, store: store)
         listenForSessionEvents()
     }
 
@@ -60,6 +63,12 @@ final class AppModel {
     func start() async {
         phase = .launching
         await push.refreshStatus() // the notification gate is decided before the first signed-in frame
+        // The app talks only to the college server (tech.jnn.edu.in). An address saved on this
+        // phone by the old Server option is dropped (that signs out once, as a server change must).
+        let config = await client.configuration
+        if config.isOverridden, config.overrideBaseURL != BuildSettings.serverConfiguration.buildBaseURL {
+            await client.setServerOverride(nil)
+        }
         await refreshServerAddress()
         switch await client.restore() {
         case .signedIn(let user): didSignIn(user)
@@ -92,6 +101,12 @@ final class AppModel {
         guard let me = try? await client.send(API.me()) else { return }
         await client.updateCurrentUser(me)
         if case .signedIn = phase { phase = .signedIn(me) }
+    }
+
+    /// Swap in a newer copy of the signed-in account (same id), e.g. after accepting the Terms.
+    func replaceSignedInUser(_ user: User) {
+        guard case .signedIn(let current) = phase, current.id == user.id else { return }
+        phase = .signedIn(user)
     }
 
     /// Change the password. A new account's forced change ends here: RootView shows the app again.
@@ -128,6 +143,8 @@ final class AppModel {
     private func didSignIn(_ user: User) {
         phase = .signedIn(user)
         Task { await connectRealtime() }
+        // Announce this iPhone's chat key so other apps encrypt new messages for it too.
+        Task { try? await chatE2E.ensureDevice(userId: user.id) }
     }
 
     private func connectRealtime() async {

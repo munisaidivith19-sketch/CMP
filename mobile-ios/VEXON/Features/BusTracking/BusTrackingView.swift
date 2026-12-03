@@ -442,7 +442,7 @@ private struct JourneySection: View {
             } label: {
                 Text("Stops in travel order").font(.subheadline.weight(.semibold))
             }
-            Text("Arrival and departure times are recorded by VEXON from the bus’s GPS. “Expected” times are estimates.")
+            Text("Arrival and departure times are recorded by JNN from the bus’s GPS. “Expected” times are estimates.")
                 .font(.caption2).foregroundStyle(.secondary)
             if mine, journey.canChangeDirection {
                 let other = JourneyFormat.opposite(journey.direction)

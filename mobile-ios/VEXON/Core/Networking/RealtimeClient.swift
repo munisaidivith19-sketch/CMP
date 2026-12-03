@@ -124,6 +124,12 @@ final class RealtimeClient {
         socket.emit(event, item)
     }
 
+    /// Emit an event whose argument is a JSON object (e.g. `chat:typing` → `{ conversationId, isTyping }`).
+    func emit(_ event: String, object: [String: Any]) {
+        guard let socket, socket.status == .connected else { return }
+        socket.emit(event, object)
+    }
+
     /// Emit and wait (max 5 s) for the server's acknowledgement. Nil when offline or timed out.
     func emitWithAck(_ event: String, _ item: String) async -> Data? {
         guard let socket, socket.status == .connected else { return nil }

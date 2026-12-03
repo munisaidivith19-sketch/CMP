@@ -146,6 +146,8 @@ public struct ChatLastMessage: Decodable, Sendable, Equatable {
     public let body: String?
     public let sender: Ref<PersonRef>?
     public let sentAt: Date?
+    /// End-to-end encrypted preview (then `body` is only the server's placeholder).
+    public var e2e: JSONValue? = nil
 }
 
 public struct Conversation: Decodable, Sendable, Identifiable, Equatable {
@@ -183,10 +185,12 @@ public struct ChatMessage: Decodable, Sendable, Identifiable, Equatable {
     public let deletedAt: Date?
     public let editedAt: Date?
     public let attachment: ChatAttachment?
+    /// End-to-end encrypted text, opened on this device (then `body` is only the server's placeholder).
+    public var e2e: JSONValue? = nil
 
     enum CodingKeys: String, CodingKey {
         case id = "_id"
-        case conversation, sender, body, createdAt, deletedAt, editedAt, attachment
+        case conversation, sender, body, createdAt, deletedAt, editedAt, attachment, e2e
     }
 }
 

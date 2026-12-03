@@ -1,7 +1,7 @@
 {
   "name": "jnn-gate-scanner",
   "productName": "J.N.N Gate Scanner",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Windows Gate Scanner for J.N.N Campus Connect security staff",
   "author": "J.N.N Institute of Engineering",

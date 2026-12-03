@@ -15,7 +15,16 @@ struct IconTile: View {
             .font(.system(size: size * 0.45, weight: .semibold))
             .foregroundStyle(color)
             .frame(width: size, height: size)
-            .background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
+            .background(
+                LinearGradient(colors: [color.opacity(0.18), color.opacity(0.08)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                in: RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.45), lineWidth: 0.75)
+                    .allowsHitTesting(false)
+            }
             .accessibilityHidden(true)
     }
 }
@@ -91,32 +100,20 @@ struct HeroCard<Content: View>: View {
                     }
                     .clipShape(shape)
             }
-            .heroGlass(in: shape)
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(colors: [Color.white.opacity(0.50), Color.white.opacity(0.06)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 1
+                )
+                .allowsHitTesting(false)
+            }
             .shadow(color: Theme.primaryFill.opacity(0.25), radius: 16, y: 8)
             .accessibilityElement(children: .combine)
     }
 }
 
-private struct HeroGlass<S: Shape>: ViewModifier {
-    let shape: S
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    @ViewBuilder func body(content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *), !reduceTransparency {
-            content.glassEffect(Glass.regular.tint(Theme.primaryFill.opacity(0.55)), in: shape)
-        } else {
-            content.overlay { shape.stroke(Color.white.opacity(0.22), lineWidth: 1) }
-        }
-        #else
-        content.overlay { shape.stroke(Color.white.opacity(0.22), lineWidth: 1) }
-        #endif
-    }
-}
-
-private extension View {
-    func heroGlass<S: Shape>(in shape: S) -> some View { modifier(HeroGlass(shape: shape)) }
-}
 
 /// One tappable glass row: icon, title, subtitle, trailing chevron.
 struct LinkRow: View {

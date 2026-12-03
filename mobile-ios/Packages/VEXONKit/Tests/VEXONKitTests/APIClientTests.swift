@@ -5,6 +5,54 @@ import FoundationNetworking
 #endif
 @testable import VEXONKit
 
+
+private struct RejectingSessionStore: SecureStore {
+    func string(for key: String) -> String? { nil }
+    func set(_ value: String?, for key: String) {}
+}
+
+@Suite("API credential persistence")
+struct APICredentialPersistenceTests {
+    @Test("Login cannot report success when refresh-token storage fails")
+    func failedPersistence() async {
+        let client = Fixtures.client(store: RejectingSessionStore(),
+                                     transport: MockTransport { _ in (Fixtures.session(), 200) })
+        do {
+            _ = try await client.login(email: "test@example.test", password: "synthetic")
+            Issue.record("Login succeeded without persisting credentials")
+        } catch { #expect(error is APIError) }
+        #expect(await client.currentUser == nil)
+        #expect(await client.socketToken == nil)
+    }
+}
+
+@Suite("API origin boundaries")
+struct APIOriginSecurityTests {
+    @Test("Sensitive API redirects stay on the original origin")
+    func redirects() {
+        let original = URL(string: "https://api.example.test/api/auth/refresh")
+        #expect(APIRedirectDelegate.allows(from: original, to: URL(string: "https://api.example.test:443/api/refresh")))
+        for destination in ["http://api.example.test/api", "https://other.example.test/api",
+                            "https://api.example.test:444/api", "https://user:pass@api.example.test/api",
+                            "file:///tmp/test"] {
+            #expect(!APIRedirectDelegate.allows(from: original, to: URL(string: destination)))
+        }
+    }
+
+    @Test("Release-style clients reject HTTP even when supplied directly in configuration")
+    func insecureConfiguration() async {
+        let transport = MockTransport { _ in (Fixtures.session(), 200) }
+        let client = APIClient(configuration: ServerConfiguration(environment: .production,
+                               buildBaseURL: URL(string: "http://api.example.test")),
+                               transport: transport, store: MemorySecureStore())
+        do {
+            _ = try await client.login(email: "test@example.test", password: "synthetic")
+            Issue.record("Credentials were sent over HTTP")
+        } catch { #expect(error as? APIError == .notConfigured) }
+        #expect(transport.requests.isEmpty)
+    }
+}
+
 @Suite("API client: auth, refresh, retries")
 struct APIClientTests {
     @Test("Sign-in sends mobile headers, keeps the refresh token in the secure store only")

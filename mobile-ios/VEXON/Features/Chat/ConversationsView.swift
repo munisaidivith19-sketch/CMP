@@ -87,7 +87,7 @@ private struct ConversationRow: View {
 
     private var preview: String {
         guard let last = conversation.lastMessage else { return "No messages yet" }
-        if let env = last.e2e { return opened ?? app.chatE2E.cached(env) ?? ChatE2E.pending }
+        if let env = last.e2e { return opened ?? myId.flatMap { app.chatE2E.cached(env, conversationId: conversation.id, userId: $0) } ?? ChatE2E.pending }
         return last.body ?? "No messages yet"
     }
 
@@ -177,6 +177,7 @@ private struct ConversationRow: View {
             }
         }
         .task(id: conversation.lastMessage?.e2e) {
+            opened = nil
             guard let env = conversation.lastMessage?.e2e, let myId else { return }
             opened = await app.chatE2E.open(conversationId: conversation.id, envelope: env, userId: myId)
         }

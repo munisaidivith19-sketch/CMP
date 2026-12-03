@@ -6,6 +6,72 @@ import VEXONKit
 // SYNTHETIC TEST DATA ONLY — no real accounts, buses or GPS positions.
 
 @MainActor
+@Suite("Trip permission cancellation")
+struct TripSharingSecurityTests {
+    @Test("Sign-out while permission is pending cannot start location sharing")
+    func signOutDuringPermission() async {
+        var permission: CheckedContinuation<Bool, Never>?
+        let service = TripSharingService(permissionCheck: {
+            await withCheckedContinuation { permission = $0 }
+        })
+        let transport = StubTransport([:])
+        let start = Task {
+            await service.start(busId: "test-bus", busNumber: "TEST", direction: nil,
+                                client: Stub.client(transport))
+        }
+        while permission == nil { await Task.yield() }
+        service.stopForSignOut()
+        permission?.resume(returning: true)
+        await start.value
+        #expect(service.phase == .idle)
+        #expect(!service.isActive)
+        #expect(transport.paths.isEmpty)
+    }
+}
+
+@MainActor
+@Suite("Download file boundaries")
+struct MaterialDownloadSecurityTests {
+    @Test("Untrusted names and IDs cannot create path components")
+    func names() {
+        let name = MaterialDownloader.fileName(name: "../../photo.p/d/f", title: "Ignored", id: "../a/b")
+        #expect(!name.contains("/"))
+        #expect(!name.contains("\\"))
+        #expect(!name.contains("\n"))
+        let other = MaterialDownloader.fileName(name: "../../photo.p/d/f", title: "Ignored", id: "different/a/b")
+        #expect(name != other)
+        #expect(!MaterialDownloader.fileName(name: nil, title: "", id: "test").isEmpty)
+    }
+}
+
+
+@MainActor
+@Suite("Decrypted message cache isolation")
+struct ChatCacheSecurityTests {
+    @Test("Cache cannot bypass ciphertext authentication, account scope or conversation scope")
+    func isolation() async throws {
+        let store = MemorySecureStore()
+        let key = ChatE2ECrypto.newDeviceKey()
+        let saved: JSONValue = ["deviceId": "phone", "privateKey": .string(key.privatePKCS8),
+                                "publicKey": .string(key.publicSPKI)]
+        store.set(String(decoding: try JSONEncoder().encode(saved), as: UTF8.self),
+                  for: "vexon.chatE2EDevice.user1")
+        let client = Stub.client(StubTransport([:]))
+        let reader = ChatE2E(client: client, store: store)
+        let envelope = try ChatE2ECrypto.encrypt(conversationId: "conversation1", text: "Private",
+            devices: [.init(deviceId: "phone", publicKey: key.publicSPKI)])
+        #expect(await reader.open(conversationId: "conversation1", envelope: envelope, userId: "user1") == "Private")
+        #expect(await reader.open(conversationId: "conversation1", envelope: envelope, userId: "user2") != "Private")
+        #expect(await reader.open(conversationId: "other", envelope: envelope, userId: "user1") != "Private")
+        let tampered = envelope.setting("ct", .string(Data(repeating: 0, count: 32).base64EncodedString()))
+        #expect(await reader.open(conversationId: "conversation1", envelope: tampered, userId: "user1") != "Private")
+        reader.resetSession()
+        #expect(reader.cached(envelope, conversationId: "conversation1", userId: "user1") == nil)
+        #expect(await reader.open(conversationId: "conversation1", envelope: envelope, userId: "user1") == "Private")
+    }
+}
+
+@MainActor
 @Suite("Chat quoted replies")
 struct ChatReplyTests {
     private func message(deleted: Bool = false) throws -> ChatMessage {
@@ -124,6 +190,23 @@ struct ChatE2EReopenTests {
         let reopened = ChatE2E(client: client, store: store)
         #expect(await reopened.open(conversationId: "6650a1b2c3d4e5f601234567", envelope: envelope, userId: "user1") == "Still readable")
         #expect(transport.registrationCount() == 1)
+    }
+
+    @Test("Incomplete encryption keys never send a plaintext message")
+    func incompleteKeys() async {
+        let transport = StubTransport([
+            "/api/chat/e2e/devices": (200, #"{"deviceId":"phone"}"#),
+            "/api/chat/conversations/6650a1b2c3d4e5f601234567/e2e-keys": (200, #"{"complete":false,"devices":[]}"#)
+        ])
+        let client = Stub.client(transport)
+        let sender = ChatE2E(client: client, store: MemorySecureStore())
+        do {
+            try await sender.send(conversationId: "6650a1b2c3d4e5f601234567",
+                                  text: "Must stay encrypted", userId: "user1")
+            Issue.record("Plaintext fallback was allowed")
+        } catch {
+            #expect(!transport.paths.contains { $0.hasSuffix("/messages") })
+        }
     }
 
     @Test("A key that cannot be saved is never registered or used to send")

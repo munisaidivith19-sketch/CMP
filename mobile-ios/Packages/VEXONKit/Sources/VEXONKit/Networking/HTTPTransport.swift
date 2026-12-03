@@ -3,6 +3,28 @@ import Foundation
 import FoundationNetworking
 #endif
 
+/// API credentials and POST bodies must stay at the original origin.
+final class APIRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    static let shared = APIRedirectDelegate()
+
+    static func allows(from original: URL?, to destination: URL?) -> Bool {
+        guard let original, let destination,
+              let scheme = original.scheme?.lowercased(), ["https", "http"].contains(scheme),
+              destination.scheme?.lowercased() == scheme,
+              let host = original.host?.lowercased(), destination.host?.lowercased() == host,
+              destination.user == nil, destination.password == nil else { return false }
+        let defaultPort = scheme == "https" ? 443 : 80
+        return (original.port ?? defaultPort) == (destination.port ?? defaultPort)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(Self.allows(from: task.originalRequest?.url, to: request.url) ? request : nil)
+    }
+}
+
 /// The raw HTTP layer, behind a protocol so the API client can be tested with a
 /// scripted transport and no network.
 public protocol HTTPTransport: Sendable {
@@ -28,7 +50,7 @@ public final class URLSessionTransport: HTTPTransport, @unchecked Sendable {
             config.requestCachePolicy = .reloadIgnoringLocalCacheData
             config.httpCookieStorage = nil // mobile sessions use Bearer + body refresh token, never cookies
             config.httpShouldSetCookies = false
-            self.session = URLSession(configuration: config)
+            self.session = URLSession(configuration: config, delegate: APIRedirectDelegate.shared, delegateQueue: nil)
         }
     }
 

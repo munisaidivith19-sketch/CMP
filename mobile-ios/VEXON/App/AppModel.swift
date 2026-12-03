@@ -92,6 +92,7 @@ final class AppModel {
         tripSharing.stopForSignOut()
         await push.unregisterLocally()
         realtime.disconnect()
+        chatE2E.resetSession()
         await client.logout()
         phase = .signedOut(sessionEnded: false)
     }
@@ -100,7 +101,7 @@ final class AppModel {
     func reloadUser() async {
         guard let me = try? await client.send(API.me()) else { return }
         await client.updateCurrentUser(me)
-        if case .signedIn = phase { phase = .signedIn(me) }
+        replaceSignedInUser(me)
     }
 
     /// Swap in a newer copy of the signed-in account (same id), e.g. after accepting the Terms.
@@ -112,7 +113,7 @@ final class AppModel {
     /// Change the password. A new account's forced change ends here: RootView shows the app again.
     func changePassword(current: String, new: String) async throws {
         let user = try await client.changePassword(current: current, new: new)
-        if case .signedIn = phase { phase = .signedIn(user) }
+        replaceSignedInUser(user)
     }
 
     // MARK: - Server address
@@ -129,6 +130,7 @@ final class AppModel {
         }
         tripSharing.stopForSignOut()
         realtime.disconnect()
+        chatE2E.resetSession()
         await refreshServerAddress()
         phase = .signedOut(sessionEnded: false)
         return nil
@@ -141,14 +143,20 @@ final class AppModel {
     // MARK: - Private
 
     private func didSignIn(_ user: User) {
+        chatE2E.resetSession()
         phase = .signedIn(user)
         Task { await connectRealtime() }
         // Announce this iPhone's chat key so other apps encrypt new messages for it too.
-        Task { try? await chatE2E.ensureDevice(userId: user.id) }
+        Task {
+            guard self.user?.id == user.id else { return }
+            _ = try? await chatE2E.ensureDevice(userId: user.id)
+        }
     }
 
     private func connectRealtime() async {
-        guard let base = await client.configuration.baseURL else { return }
+        guard let userId = user?.id,
+              let base = await client.configuration.baseURL,
+              user?.id == userId else { return }
         let client = self.client
         await realtime.connect(
             baseURL: base,
@@ -158,7 +166,7 @@ final class AppModel {
                 case .refreshed: return true
                 case .offline: return false
                 case .expired:
-                    self?.sessionExpired()
+                    if self?.user?.id == userId { self?.sessionExpired() }
                     return false
                 }
             }
@@ -169,6 +177,7 @@ final class AppModel {
         guard case .signedIn = phase else { return }
         tripSharing.stopForSignOut() // never keep collecting location without a session
         realtime.disconnect()
+        chatE2E.resetSession()
         phase = .signedOut(sessionEnded: true)
     }
 

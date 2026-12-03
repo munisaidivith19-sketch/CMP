@@ -35,13 +35,16 @@ final class TripSharingService: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var uploader: Task<Void, Never>?
     @ObservationIgnored private var client: APIClient?
     @ObservationIgnored private var pendingStart: (() -> Void)?
+    @ObservationIgnored private var startGeneration = UUID()
+    @ObservationIgnored private let permissionCheck: (@MainActor () async -> Bool)?
 
     var isActive: Bool {
         if case .active = phase { return true }
         return false
     }
 
-    override init() {
+    init(permissionCheck: (@MainActor () async -> Bool)? = nil) {
+        self.permissionCheck = permissionCheck
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyBest
@@ -57,14 +60,20 @@ final class TripSharingService: NSObject, CLLocationManagerDelegate {
         guard phase == .idle else { return }
         problem = nil
         phase = .starting
+        let generation = startGeneration
+        defer { if generation == startGeneration, phase == .starting { phase = .idle } }
         guard await ensurePermission() else {
+            guard generation == startGeneration else { return }
             phase = .idle
             return
         }
+        guard generation == startGeneration, !Task.isCancelled else { return }
         do {
             let response = try await client.send(API.startTrip(busId: busId, direction: direction))
+            guard generation == startGeneration, !Task.isCancelled else { return }
             begin(tripId: response.trip.id, busNumber: busNumber, client: client)
         } catch {
+            guard generation == startGeneration else { return }
             phase = .idle
             problem = APIError.wrap(error).userMessage
         }
@@ -76,22 +85,30 @@ final class TripSharingService: NSObject, CLLocationManagerDelegate {
         guard phase == .idle, trip.status == "active" else { return }
         problem = nil
         phase = .starting
+        let generation = startGeneration
+        defer { if generation == startGeneration, phase == .starting { phase = .idle } }
         guard await ensurePermission() else {
+            guard generation == startGeneration else { return }
             phase = .idle
             return
         }
+        guard generation == startGeneration, !Task.isCancelled else { return }
         begin(tripId: trip.id, busNumber: trip.bus.number, client: client)
     }
 
     func stop() async {
         guard case .active = phase else { return }
+        let generation = startGeneration
         await flush() // send the last positions while the trip is still active
+        guard generation == startGeneration else { return }
         guard case .active(let tripId, let busNumber) = phase, let client else { return }
         phase = .stopping
         do {
             _ = try await client.send(API.stopTrip(id: tripId))
+            guard generation == startGeneration else { return }
             endLocally(message: nil)
         } catch {
+            guard generation == startGeneration else { return }
             let e = APIError.wrap(error)
             if case .conflict = e {
                 endLocally(message: nil) // already ended on the server
@@ -105,6 +122,10 @@ final class TripSharingService: NSObject, CLLocationManagerDelegate {
 
     /// Sign-out or session end: stop the phone's location immediately.
     func stopForSignOut() {
+        startGeneration = UUID()
+        let resume = pendingStart
+        pendingStart = nil
+        resume?() // Release a permission waiter; its generation prevents a restart.
         if phase != .idle { endLocally(message: nil) }
     }
 
@@ -125,6 +146,7 @@ final class TripSharingService: NSObject, CLLocationManagerDelegate {
     }
 
     private func endLocally(message: String?) {
+        startGeneration = UUID()
         uploader?.cancel()
         uploader = nil
         manager.stopUpdatingLocation()
@@ -140,11 +162,13 @@ final class TripSharingService: NSObject, CLLocationManagerDelegate {
     /// (a duplicate after a lost response is rejected by the server as out of order).
     private func flush() async {
         guard let client, case .active(let tripId, _) = phase else { return }
+        let generation = startGeneration
         let batch = buffer.nextBatch(now: Date())
         queued = buffer.pending.count
         guard !batch.isEmpty else { return }
         do {
             _ = try await client.send(API.postTripLocations(tripId: tripId, fixes: batch))
+            guard generation == startGeneration else { return }
             // By identity: an overlapping flush (stop() during the 5 s tick) or fixes that
             // overflowed the queue meanwhile must not remove positions that were never sent.
             buffer.confirm(batch)
@@ -152,6 +176,7 @@ final class TripSharingService: NSObject, CLLocationManagerDelegate {
             lastSentAt = Date()
             problem = nil
         } catch {
+            guard generation == startGeneration else { return }
             handleUploadError(APIError.wrap(error))
         }
     }
@@ -176,6 +201,7 @@ final class TripSharingService: NSObject, CLLocationManagerDelegate {
     // MARK: - Permission
 
     private func ensurePermission() async -> Bool {
+        if let permissionCheck { return await permissionCheck() }
         guard CLLocationManager.locationServicesEnabled() else {
             problem = "Turn on Location Services in iOS Settings to share the bus location."
             return false

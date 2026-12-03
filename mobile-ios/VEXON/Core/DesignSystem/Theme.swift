@@ -92,7 +92,7 @@ extension Color {
     init(hex: UInt32) { self.init(uiColor: UIColor(hex: hex)) }
 }
 
-/// Card surface used across screens: Liquid Glass on iOS 26+, a light frosted panel before (see Glass.swift).
+/// Quiet frosted content surface; floating controls use native Liquid Glass (see Glass.swift).
 struct CardBackground: ViewModifier {
     func body(content: Content) -> some View {
         content

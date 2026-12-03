@@ -45,6 +45,8 @@ public actor APIClient {
     public private(set) var currentUser: User?
     private var accessToken: String?
     private var refreshTask: Task<RefreshOutcome, Never>?
+    /// Invalidates work suspended across logout, sign-in or a server change.
+    private var sessionGeneration: UInt64 = 0
 
     private let transport: HTTPTransport
     private let store: SecureStore
@@ -102,12 +104,15 @@ public actor APIClient {
     // MARK: - Session lifecycle
 
     public func login(email: String, password: String) async throws -> User {
+        clearSession()
+        let generation = sessionGeneration
         struct Body: Encodable, Sendable { let email: String; let password: String }
         let payload = try await perform(
             Endpoint<SessionPayload>(.post, "/auth/login", body: Body(email: email, password: password), authenticated: false),
             token: nil
         )
-        adopt(payload)
+        guard generation == sessionGeneration else { throw APIError.cancelled }
+        try adopt(payload)
         return payload.user
     }
 
@@ -124,14 +129,17 @@ public actor APIClient {
     /// Exchange the stored refresh token for a new session. Concurrent callers share one request.
     public func refreshSession() async -> RefreshOutcome {
         if let running = refreshTask { return await running.value }
-        let task = Task { await self.performRefresh() }
+        let generation = sessionGeneration
+        let task = Task { await self.performRefresh(generation: generation) }
         refreshTask = task
         let outcome = await task.value
+        guard generation == sessionGeneration else { return .expired }
         refreshTask = nil
         return outcome
     }
 
-    private func performRefresh() async -> RefreshOutcome {
+    private func performRefresh(generation: UInt64) async -> RefreshOutcome {
+        guard generation == sessionGeneration else { return .expired }
         guard let token = store.string(for: SecureStoreKey.refreshToken), !token.isEmpty else { return .expired }
         guard configuration.baseURL != nil else { return .expired }
         struct Body: Encodable, Sendable { let refreshToken: String }
@@ -140,11 +148,14 @@ public actor APIClient {
                 Endpoint<SessionPayload>(.post, "/auth/refresh", body: Body(refreshToken: token), authenticated: false, timeout: 15),
                 token: nil
             )
-            adopt(payload)
+            guard generation == sessionGeneration else { return .expired }
+            try adopt(payload)
             return .refreshed(payload.user)
         } catch let error as APIError {
+            guard generation == sessionGeneration else { return .expired }
             if case .unauthorized = error {
                 clearSession()
+                eventContinuation.yield(.expired)
                 return .expired
             }
             return .offline // network down / server error — keep the stored token
@@ -155,37 +166,48 @@ public actor APIClient {
 
     /// Sign out on the server (best effort) and forget the session locally.
     public func logout() async {
-        if let token = store.string(for: SecureStoreKey.refreshToken) {
+        let savedRefresh = store.string(for: SecureStoreKey.refreshToken)
+        let savedAccess = accessToken
+        clearSession() // Clear immediately; the best-effort network request can take seconds.
+        if let token = savedRefresh {
             struct Body: Encodable, Sendable { let refreshToken: String }
             _ = try? await perform(
                 Endpoint<EmptyResponse>(.post, "/auth/logout", body: Body(refreshToken: token), authenticated: false, timeout: 10),
-                token: accessToken
+                token: savedAccess
             )
         }
-        clearSession()
     }
 
     /// Change this account's password. The answer is a rotated session for this device.
     public func changePassword(current: String, new: String) async throws -> User {
+        let generation = sessionGeneration
         struct Body: Encodable, Sendable { let currentPassword: String; let newPassword: String }
         let payload = try await send(Endpoint<SessionPayload>(.post, "/auth/change-password", body: Body(currentPassword: current, newPassword: new)))
-        adopt(payload)
+        guard generation == sessionGeneration else { throw APIError.cancelled }
+        try adopt(payload)
         return payload.user
     }
 
     public func updateCurrentUser(_ user: User) {
+        guard currentUser?.id == user.id else { return }
         currentUser = user
     }
 
-    private func adopt(_ payload: SessionPayload) {
-        accessToken = payload.accessToken
-        currentUser = payload.user
+    private func adopt(_ payload: SessionPayload) throws {
         if let refresh = payload.refreshToken, !refresh.isEmpty {
             store.set(refresh, for: SecureStoreKey.refreshToken)
+            guard store.string(for: SecureStoreKey.refreshToken) == refresh else {
+                throw APIError.decoding("Session credentials could not be saved securely")
+            }
         }
+        accessToken = payload.accessToken
+        currentUser = payload.user
     }
 
     private func clearSession() {
+        sessionGeneration &+= 1
+        refreshTask?.cancel()
+        refreshTask = nil
         accessToken = nil
         currentUser = nil
         store.set(nil, for: SecureStoreKey.refreshToken)
@@ -195,11 +217,16 @@ public actor APIClient {
 
     /// Send an endpoint with auth, refresh-and-replay and bounded retries.
     public func send<T>(_ endpoint: Endpoint<T>) async throws -> T {
+        let generation = sessionGeneration
         var attempt = 0
         while true {
             do {
-                return try await sendAuthenticated(endpoint)
+                guard generation == sessionGeneration else { throw APIError.cancelled }
+                let result = try await sendAuthenticated(endpoint)
+                guard generation == sessionGeneration else { throw APIError.cancelled }
+                return result
             } catch let error as APIError {
+                guard generation == sessionGeneration else { throw APIError.cancelled }
                 guard endpoint.isIdempotent, attempt < 2, Self.isRetryable(error) else { throw error }
                 attempt += 1
                 do { try await retryDelay(attempt) } catch { throw APIError.cancelled }
@@ -217,12 +244,16 @@ public actor APIClient {
 
     private func sendAuthenticated<T>(_ endpoint: Endpoint<T>) async throws -> T {
         guard endpoint.authenticated else { return try await perform(endpoint, token: nil) }
+        let generation = sessionGeneration
         do {
             return try await perform(endpoint, token: accessToken)
         } catch APIError.unauthorized(let body) {
+            guard generation == sessionGeneration else { throw APIError.cancelled }
             // Exact match: "/auth/login-history" is an ordinary signed-in request.
             if Self.noRefreshPaths.contains(endpoint.path) { throw APIError.unauthorized(body) }
-            switch await refreshSession() {
+            let outcome = await refreshSession()
+            guard generation == sessionGeneration else { throw APIError.cancelled }
+            switch outcome {
             case .refreshed:
                 return try await perform(endpoint, token: accessToken)
             case .offline:
@@ -234,9 +265,16 @@ public actor APIClient {
         }
     }
 
+    private func validatedAPIURL(path: String, query: [URLQueryItem]) throws -> URL {
+        guard let base = configuration.baseURL,
+              case .success = ServerConfiguration.clean(base.absoluteString, allowInsecureHTTP: allowInsecureHTTP),
+              let url = configuration.apiURL(path: path, query: query) else { throw APIError.notConfigured }
+        return url
+    }
+
     private func perform<T>(_ endpoint: Endpoint<T>, token: String?) async throws -> T {
         if Task.isCancelled { throw APIError.cancelled }
-        guard let url = configuration.apiURL(path: endpoint.path, query: endpoint.query) else { throw APIError.notConfigured }
+        let url = try validatedAPIURL(path: endpoint.path, query: endpoint.query)
         var request = URLRequest(url: url, timeoutInterval: endpoint.timeout)
         request.httpMethod = endpoint.method.rawValue
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -291,12 +329,20 @@ extension APIClient {
     /// automatically (it is a write). Returns the server's JSON answer.
     public func upload(path: String, query: [String: String?] = [:], fileName: String, mimeType: String, data: Data,
                        timeout: TimeInterval = 90) async throws -> JSONValue {
+        let generation = sessionGeneration
         do {
-            return try await performUpload(path: path, query: query, fileName: fileName, mimeType: mimeType, data: data, timeout: timeout)
+            let result = try await performUpload(path: path, query: query, fileName: fileName, mimeType: mimeType, data: data, timeout: timeout)
+            guard generation == sessionGeneration else { throw APIError.cancelled }
+            return result
         } catch APIError.unauthorized(let body) {
-            switch await refreshSession() {
+            guard generation == sessionGeneration else { throw APIError.cancelled }
+            let outcome = await refreshSession()
+            guard generation == sessionGeneration else { throw APIError.cancelled }
+            switch outcome {
             case .refreshed:
-                return try await performUpload(path: path, query: query, fileName: fileName, mimeType: mimeType, data: data, timeout: timeout)
+                let result = try await performUpload(path: path, query: query, fileName: fileName, mimeType: mimeType, data: data, timeout: timeout)
+                guard generation == sessionGeneration else { throw APIError.cancelled }
+                return result
             case .offline:
                 throw APIError.unauthorized(body)
             case .expired:
@@ -324,7 +370,7 @@ extension APIClient {
                                timeout: TimeInterval) async throws -> JSONValue {
         if Task.isCancelled { throw APIError.cancelled }
         let items = query.compactMap { key, value in value.map { URLQueryItem(name: key, value: $0) } }.sorted { $0.name < $1.name }
-        guard let url = configuration.apiURL(path: path, query: items) else { throw APIError.notConfigured }
+        let url = try validatedAPIURL(path: path, query: items)
         let boundary = "vexon-\(UUID().uuidString)"
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = "POST"
@@ -375,7 +421,7 @@ extension APIClient {
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.httpCookieStorage = nil
         config.httpShouldSetCookies = false
-        return URLSession(configuration: config)
+        return URLSession(configuration: config, delegate: APIRedirectDelegate.shared, delegateQueue: nil)
     }()
 
     /// POST `body` to `path` and read the `text/event-stream` answer as it arrives
@@ -400,9 +446,10 @@ extension APIClient {
     }
 
     private func runStream(path: String, body: JSONValue, onEvent: @Sendable (ServerSentEvent) -> Void) async throws {
+        let generation = sessionGeneration
         var refreshed = false
         while true {
-            guard let url = configuration.apiURL(path: path, query: []) else { throw APIError.notConfigured }
+            let url = try validatedAPIURL(path: path, query: [])
             var request = URLRequest(url: url, timeoutInterval: 120)
             request.httpMethod = "POST"
             request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
@@ -424,12 +471,15 @@ extension APIClient {
                 log.log(.warning, "\(Redactor.describe(method: "POST", url: url)) stream failed: \(Redactor.redact(String(describing: mapped)))")
                 throw mapped
             }
+            guard generation == sessionGeneration else { throw APIError.cancelled }
             guard let http = response as? HTTPURLResponse else { throw APIError.network }
             eventContinuation.yield(.reachability(true))
             log.log(.debug, "\(Redactor.describe(method: "POST", url: url)) → \(http.statusCode) stream (\(Int(Date().timeIntervalSince(started) * 1000)) ms)")
 
             if http.statusCode == 401 && !refreshed {
-                switch await refreshSession() {
+                let outcome = await refreshSession()
+                guard generation == sessionGeneration else { throw APIError.cancelled }
+                switch outcome {
                 case .refreshed:
                     refreshed = true
                     continue
@@ -452,6 +502,7 @@ extension APIClient {
             var parser = ServerSentEventParser()
             var line = Data()
             for try await byte in bytes {
+                guard generation == sessionGeneration else { throw APIError.cancelled }
                 if byte == 0x0A {
                     if let event = parser.feed(line: String(decoding: line, as: UTF8.self)) { onEvent(event) }
                     line.removeAll(keepingCapacity: true)
@@ -459,6 +510,7 @@ extension APIClient {
                     line.append(byte)
                 }
             }
+            guard generation == sessionGeneration else { throw APIError.cancelled }
             if !line.isEmpty, let event = parser.feed(line: String(decoding: line, as: UTF8.self)) { onEvent(event) }
             if let event = parser.finish() { onEvent(event) }
             return

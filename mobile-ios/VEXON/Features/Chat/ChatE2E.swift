@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import VEXONKit
 
 /// End-to-end encrypted chat on this iPhone (port of mobile-kotlin core/E2e.kt).
@@ -28,6 +29,14 @@ final class ChatE2E {
         self.store = store
     }
 
+    func resetSession() {
+        device?.cancel()
+        device = nil
+        deviceUser = nil
+        plain.removeAll()
+        order.removeAll()
+    }
+
     private static func storeKey(_ userId: String) -> String { "vexon.chatE2EDevice.\(userId)" }
 
     private func load(_ userId: String) -> ChatE2ECrypto.DeviceKey? {
@@ -48,6 +57,7 @@ final class ChatE2E {
     }
 
     private func setUp(_ userId: String) async throws -> ChatE2ECrypto.DeviceKey {
+        try Task.checkCancellation()
         var key: ChatE2ECrypto.DeviceKey
         if let saved = load(userId) {
             key = saved
@@ -60,11 +70,13 @@ final class ChatE2E {
         do {
             response = try await client.send(API.registerChatDevice(publicKey: key.publicSPKI))
         } catch let error as APIError where error.body?.code == "E2E_DEVICE_REVOKED" {
+            try Task.checkCancellation()
             // Removed from the account: start again with a brand-new key.
             key = ChatE2ECrypto.newDeviceKey()
             try save(userId, key)
             response = try await client.send(API.registerChatDevice(publicKey: key.publicSPKI))
         }
+        try Task.checkCancellation()
         guard let id = response["deviceId"].str else { throw APIError.decoding("No device id") }
         if key.deviceId != id {
             key.deviceId = id
@@ -91,13 +103,23 @@ final class ChatE2E {
 
     // MARK: Reading
 
-    private func envId(_ env: JSONValue) -> String { "\(env["epk"].str ?? "")|\(env["iv"].str ?? "")" }
+    private func envId(_ env: JSONValue, conversationId: String, userId: String) -> String {
+        // Authenticate each distinct envelope. A cache hit must never bypass
+        // authentication after ciphertext changes or across conversations/accounts.
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let value: JSONValue = [.string(userId), .string(conversationId), env]
+        guard let data = try? encoder.encode(value) else { return UUID().uuidString }
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
 
-    func cached(_ env: JSONValue) -> String? { plain[envId(env)] }
+    func cached(_ env: JSONValue, conversationId: String, userId: String) -> String? {
+        plain[envId(env, conversationId: conversationId, userId: userId)]
+    }
 
     /// Plain text of an envelope on this iPhone (never throws).
     func open(conversationId: String, envelope: JSONValue, userId: String) async -> String {
-        if let hit = cached(envelope) { return hit }
+        if let hit = cached(envelope, conversationId: conversationId, userId: userId) { return hit }
         // History needs only the saved private key, even offline. Registration may
         // fail or rotate a revoked device; neither should replace a key just to read.
         guard let me = load(userId), let deviceId = me.deviceId else { return Self.failed }
@@ -112,19 +134,19 @@ final class ChatE2E {
                 guard let originalId = entry["d"].str,
                       let recovered = try? ChatE2ECrypto.decrypt(conversationId: conversationId,
                           envelope: envelope, deviceId: originalId, privatePKCS8: me.privatePKCS8) else { continue }
-                remember(envelope, recovered)
+                remember(envelope, recovered, conversationId: conversationId, userId: userId)
                 return recovered
             }
             return Self.noKey
         } catch {
             return Self.failed
         }
-        remember(envelope, text)
+        remember(envelope, text, conversationId: conversationId, userId: userId)
         return text
     }
 
-    private func remember(_ env: JSONValue, _ text: String) {
-        let id = envId(env)
+    private func remember(_ env: JSONValue, _ text: String, conversationId: String, userId: String) {
+        let id = envId(env, conversationId: conversationId, userId: userId)
         if plain[id] == nil { order.append(id) }
         plain[id] = text
         if order.count > 3000 { plain[order.removeFirst()] = nil }
@@ -132,8 +154,8 @@ final class ChatE2E {
 
     // MARK: Sending
 
-    /// Send `text`: end-to-end encrypted when every participant has a device, else
-    /// as plain `body` (still encrypted at rest by the server), exactly as Android.
+    /// Send only when every participant has an encryption device. An incomplete
+    /// key list must never silently downgrade a private message to server-readable text.
     /// A 409 "devices changed" (someone just set up a new device) is retried once.
     func send(conversationId: String, text: String, userId: String) async throws {
         func attempt() async throws {
@@ -141,8 +163,8 @@ final class ChatE2E {
             guard let deviceId = me.deviceId else { throw APIError.decoding("No chat device id") }
             let keys = try await client.send(API.conversationE2EKeys(conversationId: conversationId))
             guard keys["complete"].bool else {
-                _ = try await client.send(API.sendMessage(conversationId: conversationId, NewChatMessage(body: text)))
-                return
+                throw APIError.conflict(ServerErrorBody(message:
+                    "Encrypted chat is not ready on every participant’s device. Ask them to open Chat, then try again."))
             }
             var recipients = keys["devices"].list.compactMap { d -> ChatE2ECrypto.Recipient? in
                 guard let id = d["deviceId"].str, let pub = d["publicKey"].str else { return nil }
@@ -156,7 +178,7 @@ final class ChatE2E {
             _ = try ChatE2ECrypto.decrypt(conversationId: conversationId, envelope: envelope,
                                           deviceId: deviceId, privatePKCS8: me.privatePKCS8)
             _ = try await client.send(API.sendEncryptedMessage(conversationId: conversationId, envelope: envelope))
-            remember(envelope, text)
+            remember(envelope, text, conversationId: conversationId, userId: userId)
         }
         do {
             try await attempt()

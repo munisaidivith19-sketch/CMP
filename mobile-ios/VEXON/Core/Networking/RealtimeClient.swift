@@ -88,6 +88,7 @@ final class RealtimeClient {
         }
 
         let token = await tokenProvider() ?? ""
+        guard self.socket === socket else { return }
         socket.connect(withPayload: ["token": token])
     }
 
@@ -163,6 +164,7 @@ final class RealtimeClient {
     private func reconnectWithFreshToken() async {
         guard let socket, let tokenProvider else { return }
         let token = await tokenProvider() ?? ""
+        guard self.socket === socket else { return }
         socket.disconnect()
         socket.connect(withPayload: ["token": token])
     }

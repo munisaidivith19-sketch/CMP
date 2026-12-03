@@ -77,7 +77,7 @@ final class ChatThreadModel {
     /// The text to show: the opened end-to-end text, else the body.
     func text(of message: ChatMessage) -> String {
         guard let env = message.e2e else { return message.body ?? "" }
-        return opened[message.id] ?? e2e?.cached(env) ?? ChatE2E.pending
+        return opened[message.id] ?? userId.flatMap { e2e?.cached(env, conversationId: conversationId, userId: $0) } ?? ChatE2E.pending
     }
 
     /// Decrypt any end-to-end encrypted messages not opened yet.
@@ -119,7 +119,12 @@ final class ChatThreadModel {
     /// message arriving via both the socket and a refetch.
     func merge(_ incoming: [ChatMessage]) {
         var byId = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
-        for m in incoming { byId[m.id] = m }
+        for m in incoming {
+            if let previous = byId[m.id], previous.e2e != m.e2e || previous.deletedAt != m.deletedAt {
+                opened[m.id] = nil
+            }
+            byId[m.id] = m
+        }
         // Ties (same timestamp) are broken by id, so the order never flips between merges.
         messages = byId.values.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
     }

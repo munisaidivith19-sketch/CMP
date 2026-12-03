@@ -8,10 +8,9 @@ import SwiftUI
 //                    the chat composer, panels over the map). On iOS 26+ it is real
 //                    Liquid Glass (`glassEffect`); on iOS 17–25 it is a blurred
 //                    system material with a light rim and a soft shadow.
-// * `frosted(...)` — a CONTENT surface (cards). On iOS 26+ it is Liquid Glass too,
-//                    so the whole app reads as one glass system. On iOS 17–25 it is a
-//                    light translucent fill with a hairline edge; it never blurs live
-//                    content, so long lists stay smooth on older iPhones.
+// * `frosted(...)` — a CONTENT surface (cards): a translucent fill, soft depth,
+//                    and a subtle reflected edge. Native Liquid Glass stays in the
+//                    floating control layer, keeping content easy to read.
 // * `glassRow()`   — grouped List / Form rows keep the translucent fill on every iOS
 //                    (a glass effect per row would be heavy and visually busy).
 //
@@ -20,11 +19,11 @@ import SwiftUI
 // MARK: - Tokens
 
 enum GlassTokens {
-    /// Translucent fill of a content surface (iOS 17–25 cards, list rows on every iOS).
+    /// Translucent fill for content cards and list rows on every supported iOS.
     static let fill = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(white: 1, alpha: 0.06)
-            : UIColor(white: 1, alpha: 0.80)
+            : UIColor(white: 1, alpha: 0.72)
     })
 
     /// Used instead of any translucency when Reduce Transparency is on.
@@ -37,13 +36,12 @@ enum GlassTokens {
             : UIColor(white: 0, alpha: 0.045)
     })
 
-    /// The hairline edge of a pre-iOS 26 surface: a faint white highlight at the top-left
-    /// over a thin neutral line, so cards stay defined on the light background.
+    /// Reflected edge for frosted surfaces, bright at the top-left and quiet below.
     static func rim(_ scheme: ColorScheme) -> LinearGradient {
         LinearGradient(
             colors: scheme == .dark
-                ? [Color.white.opacity(0.16), Color.white.opacity(0.06)]
-                : [Color.black.opacity(0.04), Color.black.opacity(0.08)],
+                ? [Color.white.opacity(0.28), Color.white.opacity(0.05), Color.white.opacity(0.12)]
+                : [Color.white.opacity(0.95), Color.white.opacity(0.30), Color.black.opacity(0.07)],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -60,6 +58,7 @@ enum GlassTokens {
 /// the keyboard.
 struct AppBackground: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         GeometryReader { proxy in
@@ -70,10 +69,12 @@ struct AppBackground: View {
             // enough colour for the glass to pick up, calm enough to read on.
             ZStack {
                 Theme.background
-                glow(Theme.primary, opacity: dark ? 0.16 : 0.10, radius: w * 1.0)
-                    .position(x: w * 0.12, y: h * 0.02)
-                glow(Theme.info, opacity: dark ? 0.12 : 0.08, radius: w * 0.9)
-                    .position(x: w * 0.95, y: h * 0.95)
+                if !reduceTransparency {
+                    glow(Theme.primary, opacity: dark ? 0.18 : 0.13, radius: w * 0.95)
+                        .position(x: w * 0.02, y: h * 0.05)
+                    glow(Theme.info, opacity: dark ? 0.12 : 0.07, radius: w * 0.85)
+                        .position(x: w, y: h * 0.85)
+                }
             }
         }
         .ignoresSafeArea()
@@ -117,8 +118,12 @@ struct GlassSurface<S: InsettableShape>: ViewModifier {
         } else {
             #if compiler(>=6.2)
             if #available(iOS 26.0, *) {
-                // iOS 26+: every surface, content or floating, is real Liquid Glass.
-                content.glassEffect(liquid, in: shape)
+                switch kind {
+                case .floating:
+                    content.glassEffect(liquid, in: shape)
+                case .content:
+                    frosted(content)
+                }
             } else {
                 fallback(content)
             }
@@ -136,13 +141,20 @@ struct GlassSurface<S: InsettableShape>: ViewModifier {
         }
     }
 
-    /// iOS 17–25 content surface: light translucent fill, hairline, soft shadow.
+    /// Content stays on a quiet surface, distinct from the floating glass layer.
     private func frosted(_ content: Content) -> some View {
         content
             .background {
                 shape.fill(GlassTokens.fill)
                     .overlay { shape.fill((tint ?? Color.clear).opacity(tint == nil ? 0 : 0.08)) }
-                    .shadow(color: Color.black.opacity(scheme == .dark ? 0.25 : 0.05), radius: 12, y: 4)
+                    .overlay {
+                        shape.fill(LinearGradient(
+                            colors: [Color.white.opacity(scheme == .dark ? 0.05 : 0.32), .clear],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        ))
+                    }
+                    .shadow(color: Color.black.opacity(scheme == .dark ? 0.20 : 0.045), radius: 18, y: 8)
+                    .shadow(color: Color.black.opacity(scheme == .dark ? 0.12 : 0.025), radius: 2, y: 1)
             }
             .overlay { shape.strokeBorder(GlassTokens.rim(scheme), lineWidth: 1).allowsHitTesting(false) }
     }
@@ -315,12 +327,13 @@ extension View {
 /// Pressed: slightly smaller and dimmed, springing back on release.
 struct PressableButtonStyle: ButtonStyle {
     var scale: CGFloat = 0.96
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? scale : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
             .opacity(configuration.isPressed ? 0.82 : 1)
-            .animation(Motion.snappy, value: configuration.isPressed)
+            .animation(reduceMotion ? Motion.reduced : Motion.snappy, value: configuration.isPressed)
     }
 }
 
@@ -339,6 +352,7 @@ struct PrimaryButtonStyle: ButtonStyle {
     private struct PrimaryButtonBody: View {
         let configuration: ButtonStyleConfiguration
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: Theme.Radius.medium, style: .continuous)
@@ -350,8 +364,8 @@ struct PrimaryButtonStyle: ButtonStyle {
                 .primaryGlass(in: shape)
                 .shadow(color: Theme.primaryFill.opacity(isEnabled ? 0.25 : 0), radius: 10, y: 4)
                 .opacity(isEnabled ? 1 : 0.55)
-                .scaleEffect(configuration.isPressed ? 0.97 : 1)
-                .animation(Motion.snappy, value: configuration.isPressed)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1)
+                .animation(reduceMotion ? Motion.reduced : Motion.snappy, value: configuration.isPressed)
                 .contentShape(shape)
         }
     }
@@ -370,6 +384,7 @@ struct SecondaryGlassButtonStyle: ButtonStyle {
     private struct SecondaryBody: View {
         let configuration: ButtonStyleConfiguration
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
             configuration.label
@@ -378,8 +393,8 @@ struct SecondaryGlassButtonStyle: ButtonStyle {
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .glass(cornerRadius: Theme.Radius.medium, interactive: true)
                 .opacity(isEnabled ? 1 : 0.5)
-                .scaleEffect(configuration.isPressed ? 0.97 : 1)
-                .animation(Motion.snappy, value: configuration.isPressed)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1)
+                .animation(reduceMotion ? Motion.reduced : Motion.snappy, value: configuration.isPressed)
                 .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.medium, style: .continuous))
         }
     }

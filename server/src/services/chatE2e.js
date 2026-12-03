@@ -54,7 +54,15 @@ export async function registerDevice(user, { publicKey, platform }) {
   const active = await ChatDevice.find({ user: user._id, ...activeFilter() }).sort({ lastSeenAt: -1 }).select('_id').lean();
   const retire = active.slice(MAX_DEVICES_PER_USER - 1).map((d) => d._id);
   if (retire.length) await ChatDevice.updateMany({ _id: { $in: retire } }, { $set: { revokedAt: new Date() } });
-  const device = await ChatDevice.create({ user: user._id, deviceId: crypto.randomUUID(), publicKey: key, platform });
+  let device;
+  try {
+    device = await ChatDevice.create({ user: user._id, deviceId: crypto.randomUUID(), publicKey: key, platform });
+  } catch (err) {
+    // Two tabs can announce the same persisted key together. The unique index
+    // picks the winner; both must receive that identity, rather than a 500.
+    if (err.code !== 11000) throw err;
+    return registerDevice(user, { publicKey: key, platform });
+  }
   return { deviceId: device.deviceId, created: true };
 }
 
@@ -67,9 +75,10 @@ export async function revokeDevice(user, deviceId) {
   if (!r.matchedCount) throw new ApiError(404, 'Device not found');
 }
 
-/** Active device ids of one user (to trim envelopes down to what they can open). */
+/** Owned, non-revoked devices for history. Inactivity stops NEW key delivery,
+ * but must not hide a historical wrapped key from its original private key. */
 export async function myDeviceIds(user) {
-  const rows = await ChatDevice.find({ user: user._id, ...activeFilter() }).select('deviceId -_id').lean();
+  const rows = await ChatDevice.find({ user: user._id, revokedAt: null }).select('deviceId -_id').lean();
   return new Set(rows.map((r) => r.deviceId));
 }
 
@@ -107,7 +116,10 @@ export async function acceptEnvelope(raw, participantIds) {
   if (!complete) throw devicesChanged();
   const given = new Set(keys.map((k) => k.d));
   if (devices.some((d) => !given.has(d.deviceId))) throw devicesChanged();
-  const wanted = new Set(devices.map((d) => d.deviceId));
+  // Preserve legitimate entries from a key-list snapshot even if a device
+  // crossed the inactivity cutoff between encryption and acceptance.
+  const known = await ChatDevice.find({ user: { $in: participantIds }, revokedAt: null }).select('deviceId -_id').lean();
+  const wanted = new Set(known.map((d) => d.deviceId));
   return { v: 1, epk: raw.epk, iv: raw.iv, ct: raw.ct, keys: keys.filter((k) => wanted.has(k.d)) };
 }
 

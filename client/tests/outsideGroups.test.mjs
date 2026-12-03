@@ -47,7 +47,7 @@ test('missing and nonstandard placement stays visible and department fallback is
   ];
   const groups = groupOutsidePasses(passes);
   assert.equal(groups.reduce((sum, g) => sum + g.count, 0), passes.length);
-  assert.equal(groups.at(-1).department, UNSPECIFIED);
+  assert.equal(groups.find((g) => g.department === UNSPECIFIED).count, 1);
   assert.equal(groups.find((g) => g.department === 'ECE').years.at(-1).count, 1);
   assert.equal(groups.find((g) => g.department === 'CSE').years.at(-1).year, UNSPECIFIED);
   assert.equal(groups.find((g) => g.department === 'New Branch').count, 1);
@@ -60,4 +60,14 @@ test('refreshed outside records update totals without mutating the input', () =>
   assert.equal(groupOutsidePasses(passes).find((g) => g.department === 'CSE').count, 2);
   assert.equal(groupOutsidePasses(passes.slice(1)).find((g) => g.department === 'CSE').count, 1);
   assert.deepEqual(passes, original);
+});
+
+test('departments sort by outside count descending, alphabetically on ties, while years stay chronological', () => {
+  const groups = groupOutsidePasses([
+    pass('1', 'ECE', 4), pass('2', 'ECE', 4),
+    pass('3', 'CSE', 3), pass('4', 'AI & DS', 2),
+  ]);
+  assert.deepEqual(groups.map((g) => g.department), ['ECE', 'AI & DS', 'CSE', 'Agri', 'Bio Medical', 'CSE (Cyber Security)', 'Robotics', 'VLSI']);
+  assert.deepEqual(groups.map((g) => g.count), [2, 1, 1, 0, 0, 0, 0, 0]);
+  assert.deepEqual(groups[0].years.map((g) => g.year), [1, 2, 3, 4]);
 });

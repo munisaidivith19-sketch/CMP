@@ -111,16 +111,21 @@ function OutsideGroupRow({ label, count, onClick }) {
   const Tag = onClick ? 'button' : 'div';
   return (
     <Tag
-      {...(onClick ? { type: 'button', onClick } : {})}
+      {...(onClick ? { type: 'button', onClick, 'aria-label': `${label}: ${count} students outside` } : {})}
       className={cn(
-        'flex w-full items-center gap-3 rounded-2xl border border-white/60 bg-white/50 p-4 text-left dark:border-white/10 dark:bg-white/5',
+        'flex min-h-11 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left',
+        count > 0
+          ? 'border-sky-500/20 bg-sky-500/5 text-ink dark:text-primary-50'
+          : 'border-white/40 bg-white/30 text-ink-muted dark:border-white/5 dark:bg-white/[0.02]',
         onClick && 'transition hover:border-primary-400/50 hover:bg-primary-500/5 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-400'
       )}
     >
-      <span className="min-w-0 flex-1 text-sm font-extrabold">{label}</span>
-      <span className="shrink-0 rounded-xl bg-sky-500/10 px-3 py-2 text-center text-sky-700 dark:text-sky-300">
-        <span className="block text-xl font-extrabold leading-tight">{count}</span>
-        <span className="block text-[10px] font-bold uppercase tracking-wide">Outside</span>
+      <span className="min-w-0 flex-1 text-sm font-semibold">{label}</span>
+      <span className={cn(
+        'min-w-8 shrink-0 rounded-lg px-2 py-0.5 text-center text-sm font-bold tabular-nums',
+        count > 0 ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300' : 'bg-slate-500/5 text-ink-muted dark:bg-white/5'
+      )}>
+        {count}
       </span>
       {onClick && <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-ink-muted" />}
     </Tag>
@@ -183,11 +188,15 @@ function GatePassListContent({ type, open, onClose, passes = [], linkProfile = f
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-lg font-extrabold text-ink dark:text-primary-50">{config.title}</h3>
-              <span className="rounded-full bg-primary-500/10 px-2.5 py-0.5 text-xs font-bold text-primary-600 dark:text-primary-400">
-                {scopedPasses.length}
-              </span>
+              {!grouped && (
+                <span className="rounded-full bg-primary-500/10 px-2.5 py-0.5 text-xs font-bold text-primary-600 dark:text-primary-400">
+                  {scopedPasses.length}
+                </span>
+              )}
             </div>
-            <p className="text-xs text-ink-soft dark:text-ink-muted">{context || config.subtitle}</p>
+            <p className="text-xs text-ink-soft dark:text-ink-muted">
+              {grouped ? `${scopedPasses.length} student${scopedPasses.length === 1 ? '' : 's'} outside / ${context}` : config.subtitle}
+            </p>
           </div>
         </div>
       }
@@ -200,7 +209,7 @@ function GatePassListContent({ type, open, onClose, passes = [], linkProfile = f
           </button>
         )}
         {!showStudents && (
-          <div className="space-y-3">
+          <div className="space-y-1.5">
             {department === null ? (
               <>
                 {groups.map((group) => (

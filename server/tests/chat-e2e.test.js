@@ -116,6 +116,42 @@ test('without a device on every side, plain messages still work (encrypted at re
   assert.equal(plain.body.body, 'hi Chaitra');
 });
 
+test('inactive devices retain historical keys, including previews and replies, but revoked devices do not', async () => {
+  const old = B.devices[1];
+  const { body: keys } = await ctx.request('GET', `/chat/conversations/${convAB}/e2e-keys`, { token: A.token });
+  const e2e = await encryptMessage(convAB, 'history survives inactivity', keys.devices);
+  // Cross the inactivity boundary after the sender has fetched public keys.
+  await ctx.models.ChatDevice.updateOne({ deviceId: old.deviceId }, { lastSeenAt: new Date(Date.now() - 91 * 86400000) });
+  const sent = await ctx.request('POST', `/chat/conversations/${convAB}/messages`, { token: A.token, body: { e2e } });
+  assert.equal(sent.status, 201);
+  const stored = await ctx.models.Message.findById(sent.body._id).lean();
+  assert.ok(stored.e2e.keys.some((k) => k.d === old.deviceId), 'acceptance preserves a valid inactive-device entry');
+  const active = await ctx.request('GET', `/chat/conversations/${convAB}/e2e-keys`, { token: A.token });
+  assert.ok(!active.body.devices.some((d) => d.deviceId === old.deviceId), 'inactive devices are not required for new messages');
+  const reply = await ctx.request('POST', `/chat/conversations/${convAB}/messages`, { token: A.token, body: { e2e, replyTo: sent.body._id } });
+  assert.equal(reply.status, 201);
+  const history = await ctx.request('GET', `/chat/conversations/${convAB}/messages`, { token: B.token });
+  const original = history.body.messages.find((m) => m._id === sent.body._id);
+  assert.ok(original.e2e.keys.some((k) => k.d === old.deviceId), 'registered ID matches returned wrapped-key ID before re-announcing');
+  assert.equal(await decryptMessage(convAB, original.e2e, old), 'history survives inactivity');
+  const quoted = history.body.messages.find((m) => m._id === reply.body._id).replyTo;
+  assert.equal(await decryptMessage(convAB, quoted.e2e, old), 'history survives inactivity');
+  const list = await ctx.request('GET', '/chat/conversations', { token: B.token });
+  const conversations = Array.isArray(list.body) ? list.body : list.body.conversations;
+  assert.equal(await decryptMessage(convAB, conversations.find((c) => c._id === convAB).lastMessage.e2e, old), 'history survives inactivity');
+  const registered = await ctx.request('POST', '/chat/e2e/devices', { token: B.token, body: { publicKey: old.publicKey, platform: 'web' } });
+  assert.equal(registered.body.deviceId, old.deviceId, 'returning browser keeps its identity');
+});
+
+test('simultaneous registration of the same public key returns the same device ID', async () => {
+  const key = await generateDeviceKey();
+  const results = await Promise.all(Array.from({ length: 4 }, () => ctx.request('POST', '/chat/e2e/devices', {
+    token: A.token, body: { publicKey: key.publicKey, platform: 'web' },
+  })));
+  assert.ok(results.every((r) => [200, 201].includes(r.status)), JSON.stringify(results.map((r) => r.body)));
+  assert.equal(new Set(results.map((r) => r.body.deviceId)).size, 1);
+});
+
 test('a removed device cannot come back with its old key', async () => {
   const lost = B.devices[1];
   const del = await ctx.request('DELETE', `/chat/e2e/devices/${lost.deviceId}`, { token: B.token });
@@ -125,4 +161,6 @@ test('a removed device cannot come back with its old key', async () => {
   assert.equal(back.body.code, 'E2E_DEVICE_REVOKED');
   const keys = await ctx.request('GET', `/chat/conversations/${convAB}/e2e-keys`, { token: A.token });
   assert.ok(!keys.body.devices.some((d) => d.deviceId === lost.deviceId), 'no longer receives messages');
+  const history = await ctx.request('GET', `/chat/conversations/${convAB}/messages`, { token: B.token });
+  assert.ok(history.body.messages.every((m) => !m.e2e?.keys.some((k) => k.d === lost.deviceId)), 'revoked keys remain excluded from history');
 });

@@ -1158,6 +1158,8 @@ export const adminReturnOverride = asyncHandler(async (req, res) => {
   if (pass.status !== 'active' || !pass.actualExit || pass.dayScholarOuting || pass.endsAtExit) {
     throw new ApiError(422, NOT_OUTSIDE[pass.status] || 'This pass is not waiting for a return');
   }
+  // A deleted or missing student cannot receive a return credential.
+  if (!pass.student) throw new ApiError(409, 'The student account linked to this gate pass is unavailable. Resolve the student account before approving a return.');
   const reason = String(req.body.reason).trim();
   const now = new Date();
   await returnSvc.issueReturnCredential(pass._id, pass.student._id, now, { by: req.user._id, reason });

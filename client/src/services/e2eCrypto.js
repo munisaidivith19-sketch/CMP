@@ -80,7 +80,7 @@ export class NoKeyForDevice extends Error {}
 
 /**
  * Decrypt an envelope with this device's key. Throws NoKeyForDevice when the
- * message was not encrypted for this device (sent before it was set up), and
+ * envelope has no wrapped key for this device (for example, a new browser), and
  * a DOMException when the data was tampered with or the key is wrong.
  */
 export async function decryptMessage(conversationId, envelope, { deviceId, privateKey }) {

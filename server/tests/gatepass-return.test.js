@@ -468,3 +468,24 @@ test('admin override replaces an earlier return code; a later location check rep
   assert.equal(latest.body.override, false);
   assert.equal((await scan(cred.body.code)).status, 404);
 });
+
+for (const missing of ['deleted', 'missing']) {
+  test('admin override: unavailable (' + missing + ') student cannot receive a credential', async () => {
+    const { id, student } = await passFor();
+    if (missing === 'deleted') {
+      await ctx.models.User.updateOne({ _id: student.u._id }, { $set: { deletedAt: new Date(), isActive: false } });
+    } else {
+      await ctx.models.User.deleteOne({ _id: student.u._id });
+    }
+    const res = await override(id, admin);
+    assert.equal(res.status, 409, JSON.stringify(res.body));
+    assert.match(res.body.message, /student account.*unavailable/i);
+    const pass = await ctx.models.GatePass.findById(id).select('+returnToken +returnCode').lean();
+    assert.equal(pass.status, 'active');
+    assert.equal(pass.actualReturn, undefined);
+    assert.equal(pass.returnToken, undefined);
+    assert.equal(pass.returnCode, undefined);
+    assert.equal(pass.returnOverride?.at, undefined);
+    assert.equal(await ctx.models.SecurityLog.countDocuments({ event: 'GATE_PASS_RETURN_OVERRIDE', entityId: pass._id }), 0);
+  });
+}

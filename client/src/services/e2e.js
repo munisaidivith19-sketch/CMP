@@ -10,42 +10,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { store } from '../app/store';
 import { api } from './api';
 import { NoKeyForDevice, decryptMessage, encryptMessage, generateDeviceKey } from './e2eCrypto';
-
-const DB = 'vexon-chat-e2e';
-const STORE = 'devices';
+import { loadDeviceRecord, saveDeviceRecord } from './chatDeviceStore';
 
 export const TEXT = {
   pending: '🔒 Decrypting…',
-  noKey: '🔒 Sent before this device was set up for encrypted chat, so it cannot be read here.',
+  noKey: '🔒 This message has no encrypted key for this browser. It may predate this browser’s chat setup, or its chat keys may have been reset. Try the original browser profile and site address. New messages can be read here once this browser is registered.',
   failed: '🔒 This message could not be decrypted on this device.',
 };
 
 export const supported = () => Boolean(globalThis.crypto?.subtle && globalThis.indexedDB);
-
-// ── IndexedDB (one record per user: { userId, deviceId, privateKey, publicKey }) ──
-function idb() {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'userId' });
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-async function idbDo(mode, fn) {
-  const db = await idb();
-  try {
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, mode);
-      const req = fn(tx.objectStore(STORE));
-      tx.oncomplete = () => resolve(req?.result);
-      tx.onerror = () => reject(tx.error);
-    });
-  } finally {
-    db.close();
-  }
-}
-const loadRecord = (userId) => idbDo('readonly', (s) => s.get(userId));
-const saveRecord = (rec) => idbDo('readwrite', (s) => s.put(rec));
 
 const currentUserId = () => {
   const u = store.getState().auth.user;
@@ -56,23 +29,22 @@ const currentUserId = () => {
 const devices = new Map(); // userId -> Promise<{ deviceId, privateKey }>
 
 async function setUp(userId) {
-  let rec = await loadRecord(userId);
+  let rec = await loadDeviceRecord(userId);
   if (!rec) {
-    rec = { userId, deviceId: null, ...(await generateDeviceKey()) };
-    await saveRecord(rec);
+    rec = await saveDeviceRecord({ userId, deviceId: null, ...(await generateDeviceKey()) });
   }
   // Announce the key every start: registers it, or marks the device as still in use.
   const res = await store.dispatch(api.endpoints.registerChatDevice.initiate({ publicKey: rec.publicKey, platform: 'web' }));
   if (res.error?.data?.code === 'E2E_DEVICE_REVOKED') {
     // Removed from the account: start again with a brand-new key.
-    rec = { userId, deviceId: null, ...(await generateDeviceKey()) };
-    await saveRecord(rec);
+    await saveDeviceRecord({ userId, deviceId: null, ...(await generateDeviceKey()) }, rec.publicKey);
     return setUp(userId);
   }
   if (res.error) throw new Error('could not register this device for encrypted chat');
   if (rec.deviceId !== res.data.deviceId) {
-    rec = { ...rec, deviceId: res.data.deviceId };
-    await saveRecord(rec);
+    const saved = await saveDeviceRecord({ ...rec, deviceId: res.data.deviceId }, rec.publicKey);
+    if (!saved || saved.publicKey !== rec.publicKey) return setUp(userId);
+    rec = saved;
   }
   return { deviceId: rec.deviceId, privateKey: rec.privateKey };
 }
@@ -92,11 +64,14 @@ export function ensureDevice() {
 }
 
 // ── Sending ──────────────────────────────────────────────────────────
-const plainCache = new Map(); // envelope id (epk+iv) -> text
-const envId = (env) => `${env.epk}|${env.iv}`;
-const remember = (env, text) => {
-  if (plainCache.size > 3000) plainCache.clear();
-  plainCache.set(envId(env), text);
+const plainCache = new WeakMap(); // exact delivered envelope -> reader/conversation -> text
+// History and sockets may return different key subsets for the same ciphertext.
+// Never reuse a missing-key result for an envelope that now has the key, or
+// another signed-in user's plaintext for the same conversation.
+const cacheScope = (conversationId) => `${currentUserId()}|${conversationId}`;
+const remember = (env, scope, text) => {
+  if (!plainCache.has(env)) plainCache.set(env, new Map());
+  plainCache.get(env).set(scope, text);
 };
 
 async function conversationKeys(conversationId, fresh) {
@@ -118,15 +93,17 @@ const devicesChanged = (err) => err?.status === 409 && err?.data?.code === 'E2E_
  */
 export async function sendSecure(conversationId, text, request) {
   const attempt = async (fresh) => {
-    const me = await ensureDevice().catch(() => null);
+    const me = await ensureDevice();
     let keys = me ? await conversationKeys(conversationId, fresh) : null;
     // A cached answer may predate this device's registration: confirm before sending unencrypted.
     if (keys && !fresh && (!keys.complete || !keys.devices.some((d) => d.deviceId === me.deviceId))) {
       keys = await conversationKeys(conversationId, true);
     }
+    if (keys?.complete && !keys.devices.some((d) => d.deviceId === me.deviceId)) {
+      throw new Error('This browser’s chat device is no longer registered. Reload before sending.');
+    }
     if (!keys?.complete) return request({ body: text });
     const e2e = await encryptMessage(conversationId, text, keys.devices);
-    remember(e2e, text);
     return request({ e2e });
   };
   try {
@@ -141,8 +118,8 @@ export async function sendSecure(conversationId, text, request) {
 // ── Reading ──────────────────────────────────────────────────────────
 /** Plain text of an envelope on this device (never throws). */
 export async function openEnvelope(conversationId, env) {
-  const id = envId(env);
-  if (plainCache.has(id)) return plainCache.get(id);
+  const scope = cacheScope(conversationId);
+  if (plainCache.get(env)?.has(scope)) return plainCache.get(env).get(scope);
   let me;
   try {
     me = await ensureDevice();
@@ -155,16 +132,16 @@ export async function openEnvelope(conversationId, env) {
   } catch (err) {
     text = err instanceof NoKeyForDevice ? TEXT.noKey : TEXT.failed;
   }
-  remember(env, text);
+  remember(env, scope, text);
   return text;
 }
 
-const known = (env) => plainCache.get(envId(env));
+const known = (conversationId, env) => plainCache.get(env)?.get(cacheScope(conversationId));
 
 /** A copy of `item` whose `body` is the readable text when it carries `e2e`. */
-function withText(item) {
+function withText(conversationId, item) {
   if (!item?.e2e) return { ...item };
-  return { ...item, body: known(item.e2e) ?? TEXT.pending };
+  return { ...item, body: known(conversationId, item.e2e) ?? TEXT.pending };
 }
 
 /**
@@ -181,7 +158,7 @@ export function useDecrypted(items, convIdOf) {
     for (const item of items || []) {
       const convId = convIdOf(item);
       for (const part of [item, item?.replyTo, item?.lastMessage]) {
-        if (part?.e2e && known(part.e2e) === undefined) todo.push(openEnvelope(convId, part.e2e));
+        if (part?.e2e && known(convId, part.e2e) === undefined) todo.push(openEnvelope(convId, part.e2e));
       }
     }
     if (todo.length) void Promise.all(todo).then(() => live && setVersion((v) => v + 1));
@@ -194,9 +171,10 @@ export function useDecrypted(items, convIdOf) {
     () =>
       (items || []).map((item) => {
         if (!item || !(item.e2e || item.replyTo?.e2e || item.lastMessage?.e2e)) return item;
-        const out = withText(item);
-        if (item.replyTo?.e2e) out.replyTo = withText(item.replyTo);
-        if (item.lastMessage?.e2e) out.lastMessage = withText(item.lastMessage);
+        const convId = convIdOf(item);
+        const out = withText(convId, item);
+        if (item.replyTo?.e2e) out.replyTo = withText(convId, item.replyTo);
+        if (item.lastMessage?.e2e) out.lastMessage = withText(convId, item.lastMessage);
         return out;
       }),
     [items, version] // eslint-disable-line react-hooks/exhaustive-deps

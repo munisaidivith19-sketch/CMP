@@ -18,7 +18,7 @@ export const outsideYearLabel = (year) => YEAR_LABELS[year] || UNSPECIFIED;
 export function groupOutsidePasses(passes) {
   const names = new Set(DEPARTMENTS.filter((name) => name !== FIRST_YEAR_HOD_DEPT));
   passes.forEach((pass) => names.add(outsideDepartment(pass)));
-  return [...names].sort((a, b) => a === UNSPECIFIED ? 1 : b === UNSPECIFIED ? -1 : a.localeCompare(b)).map((department) => {
+  return [...names].map((department) => {
     const students = passes.filter((pass) => outsideDepartment(pass) === department);
     const years = [1, 2, 3, 4];
     if (students.some((pass) => outsideYear(pass) === UNSPECIFIED)) years.push(UNSPECIFIED);
@@ -27,5 +27,5 @@ export function groupOutsidePasses(passes) {
       count: students.length,
       years: years.map((year) => ({ year, count: students.filter((pass) => outsideYear(pass) === year).length })),
     };
-  });
+  }).sort((a, b) => b.count - a.count || a.department.localeCompare(b.department));
 }

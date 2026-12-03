@@ -42,6 +42,8 @@ const securityView = (pass) => ({
   student: pass.student && typeof pass.student === 'object' && pass.student.name !== undefined ? pickStudent(pass.student) : pass.student,
   parentPhone: pass.parentPhone ? otpService.maskMobile(pass.parentPhone) : pass.parentPhone,
 });
+/** The pass as the person at the gate may see it: a guard gets the guard's view, an admin everything. */
+const gateView = (req, pass) => (req.user.role === 'security' ? securityView(withFlags(pass)) : withFlags(pass));
 /** The old per-code expiry is not used: the exit deadline (exitDeadlineFor) decides instead. */
 export const verificationExpiryFor = () => null;
 
@@ -207,8 +209,9 @@ export const createGatePass = asyncHandler(async (req, res) => {
   // student could enter their own phone and confirm their own "parent" OTP.
   const data = pick(req.body, ['regarding', 'description', 'fromDate', 'toDate']);
   const destination = pick(req.body.destination || {}, ['state', 'district', 'area']);
-  const from = new Date(data.fromDate);
-  const to = new Date(data.toDate);
+  // Campus days (UTC midnight), whatever form the client sent: exitOpensAt counts on it.
+  const from = toDay(data.fromDate);
+  const to = toDay(data.toDate);
 
   // Day scholars request a same-day Outing instead (createDayScholarOuting);
   // the stay type comes from their account, never from the request.
@@ -960,7 +963,7 @@ export const verifyGatePass = asyncHandler(async (req, res) => {
   // The exit code only lets a student out. Coming back needs the return
   // credential the student gets after the location check.
   const nextAction = problems.length ? null : pass.status === 'approved' ? 'out' : null;
-  const plain = withFlags(pass);
+  const plain = gateView(req, pass);
   delete plain.verificationCode;
   res.json({ valid: problems.length === 0, pass: plain, problems, nextAction, returnRequired: pass.status === 'active' });
 });
@@ -975,7 +978,7 @@ export const verifyGatePass = asyncHandler(async (req, res) => {
 export const recordOut = asyncHandler(async (req, res) => {
   const code = normalizeGateCode(req.body.code, QR_PREFIX);
   if (!code) throw new ApiError(422, 'Enter the 4-character gate pass code');
-  res.json(withFlags(await confirmExit(req, req.params.id, code)));
+  res.json(gateView(req, await confirmExit(req, req.params.id, code)));
 });
 
 /**
@@ -990,6 +993,8 @@ export async function confirmExit(req, passId, code) {
   if (pass.verificationCode !== code) throw new ApiError(422, 'This code does not belong to this gate pass');
   const problems = problemsFor(pass);
   if (problems.length) throw new ApiError(422, problems[0]);
+  // Deleted since the approval: the guard would have nobody to check the QR against.
+  if (!(await User.exists({ _id: pass.student }))) throw new ApiError(422, 'This student’s account no longer exists. Do not let them leave on this pass');
 
   // A day scholar's Outing or emergency pass has no return step: the exit completes it.
   const now = new Date();
@@ -1038,7 +1043,7 @@ export async function confirmExit(req, passId, code) {
  */
 export const recordIn = asyncHandler(async (req, res) => {
   const credential = returnSvc.parseReturnCredential(req.body.code);
-  res.json(withFlags(await confirmReturn(req, req.params.id, credential)));
+  res.json(gateView(req, await confirmReturn(req, req.params.id, credential)));
 });
 
 /**
@@ -1195,7 +1200,7 @@ export const verifyReturnCredential = asyncHandler(async (req, res) => {
     status: 'return_verification_ready',
     passRef: `GP-${String(pass._id).slice(-6).toUpperCase()}`,
     expiresAt: pass.returnCredentialExpiresAt,
-    pass: withFlags(pass),
+    pass: gateView(req, pass),
   });
 });
 
@@ -1690,17 +1695,27 @@ export async function completeDayScholarEmergencyPasses() {
 
 // ── Security dashboard: 3 cards ──────────────────────────────────────
 
+/**
+ * Active student accounts that are outside on a pass, each once. The cards, the
+ * lists behind them and the Gate Scanner all count these, so they always agree.
+ */
+async function outsideStudentIds(match = {}) {
+  const ids = await GatePass.distinct('student', { status: 'active' });
+  return ids.length ? User.find({ role: { $in: STUDENT_ROLES }, isActive: true, ...match, _id: { $in: ids } }).distinct('_id') : [];
+}
+
 export const securityDashboard = asyncHandler(async (req, res) => {
   await expireGatePasses();
   const day = toDay(new Date());
   const todayTs = timestampFilter({ from: day, to: day });
 
+  const outsideIds = await outsideStudentIds();
   const [totalStudents, outsideStudents, leftToday] = await Promise.all([
     User.countDocuments({ role: { $in: STUDENT_ROLES }, isActive: true }),
-    GatePass.find({ status: 'active' }).populate('student', STUDENT_FIELDS).sort({ actualExit: -1 }).lean(),
+    GatePass.find({ status: 'active', student: { $in: outsideIds } }).populate('student', STUDENT_FIELDS).sort({ actualExit: -1 }).lean(),
     GatePass.countDocuments({ actualExit: todayTs }),
   ]);
-  const outside = outsideStudents.length;
+  const outside = outsideIds.length;
   const guard = await parentPhoneGuard(req.user);
 
   res.json({
@@ -1764,7 +1779,8 @@ export const securityStudentList = asyncHandler(async (req, res) => {
   }
 
   const passFilter = view === 'out' ? { status: 'active' } : { actualExit: timestampFilter({ from: toDay(new Date()), to: toDay(new Date()) }) };
-  if (search) passFilter.student = { $in: await User.find(studentMatch).distinct('_id') };
+  if (view === 'out') passFilter.student = { $in: await outsideStudentIds(studentMatch) };
+  else if (search) passFilter.student = { $in: await User.find(studentMatch).distinct('_id') };
   const [total, passes] = await Promise.all([
     GatePass.countDocuments(passFilter),
     GatePass.find(passFilter)

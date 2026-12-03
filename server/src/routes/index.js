@@ -1998,15 +1998,15 @@ const GATE_SECURITY = ['security', 'admin'];
 const GATE_VIEW = [...STAFF_VIEW, 'security'];
 
 const gateDestinationRules = [
-  body('regarding').isIn(GATE_PASS_REGARDING).withMessage('Select a valid reason'),
-  body('description').trim().isLength({ min: 5, max: 500 }).withMessage('Please describe the reason (5+ characters)'),
-  body('fromDate').isISO8601().withMessage('Departure date required'),
-  body('toDate').isISO8601().withMessage('Return date required'),
+  body('regarding').custom(singleValue).bail().isIn(GATE_PASS_REGARDING).withMessage('Select a valid reason'),
+  body('description').isString().withMessage('Please describe the reason (5+ characters)').bail().trim().isLength({ min: 5, max: 500 }).withMessage('Please describe the reason (5+ characters)'),
+  body('fromDate').custom(singleValue).bail().isISO8601().withMessage('Departure date required'),
+  body('toDate').custom(singleValue).bail().isISO8601().withMessage('Return date required'),
   // Ignored if sent: the registered parent number is always used (createGatePass).
   body('parentPhone').optional().isString().isLength({ max: 20 }),
-  body('destination.state').trim().isLength({ min: 1, max: 80 }).withMessage('State is required'),
-  body('destination.district').trim().isLength({ min: 1, max: 80 }).withMessage('District is required'),
-  body('destination.area').trim().isLength({ min: 1, max: 120 }).withMessage('Village / area is required'),
+  body('destination.state').isString().withMessage('State is required').bail().trim().isLength({ min: 1, max: 80 }).withMessage('State is required'),
+  body('destination.district').isString().withMessage('District is required').bail().trim().isLength({ min: 1, max: 80 }).withMessage('District is required'),
+  body('destination.area').isString().withMessage('Village / area is required').bail().trim().isLength({ min: 1, max: 120 }).withMessage('Village / area is required'),
 ];
 const gateReviewRules = (actions) => [
   idParam('id'),

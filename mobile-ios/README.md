@@ -6,10 +6,13 @@ Node/Express + MongoDB backend (`server/`). It changes none of them: it calls
 the same `/api` endpoints and Socket.IO events the Android app uses, and every
 permission is still enforced by the server.
 
-> **Status: first phases. Not production-ready.** Nothing here has been
-> compiled yet. It was written on Windows, where there is no Xcode or Swift
-> toolchain. Building, simulator tests, signing and device testing must be done
-> on the college Mac (see [Verification status](#verification-status)).
+> **Start with [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md)** — the current guide
+> (building, changing the server, adding features, releasing updates). App Store
+> steps: [APP_STORE_RELEASE.md](APP_STORE_RELEASE.md). The app now builds and
+> its tests run on the college Mac, it always uses the server set in
+> `Config/*.xcconfig` (today `https://tech.jnn.edu.in`), and the in-app "Server"
+> option described further down was removed. The sections below are the
+> original notes and may be out of date.
 
 ## Requirements
 

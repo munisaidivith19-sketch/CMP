@@ -119,7 +119,7 @@ export async function retryFailedPushes({ limit = 200 } = {}) {
  * itself is the history). Honours the category preference, active sessions
  * and invalid-token cleanup exactly like deliverPush. Never throws.
  */
-export async function pushNow(userIds, { title, body, link, category = 'system' }) {
+export async function pushNow(userIds, { title, body, link, category = 'system', data = {} }) {
   try {
     const ids = [...new Set((userIds || []).map(String))];
     if (!ids.length || !fcmConfigured()) return;
@@ -132,7 +132,10 @@ export async function pushNow(userIds, { title, body, link, category = 'system' 
       tokens
         .filter((t) => t.session && live.has(String(t.session)))
         .map(async (t) => {
-          const r = await sendToToken(t.token, { title, body: body || '', link: link || '', category }, { priority: PRIORITY, ttlSeconds: pushTtlSeconds(category) });
+          const routing = category === 'chat' ? {
+            version: data.version, type: data.type, conversationId: data.conversationId, messageId: data.messageId,
+          } : {};
+          const r = await sendToToken(t.token, { ...routing, title, body: body || '', link: link || '', category }, { priority: PRIORITY, ttlSeconds: pushTtlSeconds(category) });
           if (r === 'invalid') invalid.push(t.token);
         })
     );

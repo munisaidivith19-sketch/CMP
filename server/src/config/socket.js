@@ -164,10 +164,10 @@ export function initSocket(httpServer) {
       });
     });
     socket.on('chat:read', async (data = {}, cb) => {
-      const { conversationId } = data;
+      const { conversationId, throughMessageId } = data;
       if (!mongoose.isValidObjectId(conversationId)) return ack(cb, { ok: false });
       if (!(await canUseConversation(userId, conversationId))) return ack(cb, { ok: false });
-      const ok = await markConversationRead(userId, conversationId).catch(() => false);
+      const ok = await markConversationRead(userId, conversationId, throughMessageId).catch(() => false);
       return ack(cb, { ok });
     });
   });

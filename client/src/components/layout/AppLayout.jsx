@@ -13,6 +13,7 @@ import { connectSocket, disconnectSocket } from '../../services/socket';
 import { loggedOut, setCredentials } from '../../features/authSlice';
 import { useIdleSession } from './useIdleSession';
 import { ensureDevice, textOf } from '../../services/e2e';
+import { acknowledgeReceived, flushChatDelivery, stopChatDelivery } from '../../services/chatDelivery';
 
 export function Backdrop() {
   return (
@@ -45,6 +46,7 @@ const LIVE_TAGS = {
   'lostfound:updated': ['LostFound'],
   'chat:conversation': ['Chat'],
   'chat:read': ['Chat'],
+  'chat:unread': ['Chat'],
   'chat:messageDeleted': ['Chat'],
   'alumni:request': ['MentorshipRequest'],
   'alumni:request_updated': ['MentorshipRequest', 'AlumniProfile'],
@@ -110,12 +112,14 @@ function useRealtime() {
     // re-read every live view once the socket is back.
     let connectedBefore = socket.connected;
     const onConnect = () => {
-      if (connectedBefore) refresh([...new Set(Object.values(LIVE_TAGS).flat()), 'Notification', 'Dashboard', 'Exam']);
+      void flushChatDelivery();
+      if (connectedBefore) refresh([...new Set(Object.values(LIVE_TAGS).flat()), 'ChatMessages', 'Notification', 'Dashboard', 'Exam']);
       connectedBefore = true;
     };
     socket.on('connect', onConnect);
 
     const onChatMessage = ({ conversationId, message }) => {
+      acknowledgeReceived(conversationId, [message]);
       dispatch(api.util.invalidateTags(['Chat']));
       const mine = String(message?.sender?._id) === String(userId);
       if (mine || pathRef.current.startsWith('/chat')) return;
@@ -172,6 +176,7 @@ function useRealtime() {
       socket.off('chat:message', onChatMessage);
       handlers.forEach(([event, fn]) => socket.off(event, fn));
       disconnectSocket();
+      stopChatDelivery();
     };
   }, [userId, dispatch, store]);
 }

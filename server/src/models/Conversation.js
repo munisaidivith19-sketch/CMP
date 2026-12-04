@@ -25,7 +25,8 @@ const conversationSchema = new Schema(
       sentAt: Date,
     },
 
-    // Per-participant unread count.
+    // Legacy counters kept for old records. APIs derive authoritative counts
+    // from Message.readBy, so concurrent sends/reads cannot erase unread state.
     unreadCounts: {
       type: Map,
       of: Number,

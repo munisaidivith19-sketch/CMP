@@ -10,6 +10,7 @@ import { logActivity } from '../utils/activity.js';
 import { notifyRoles, notifyUsers } from '../utils/notify.js';
 import { open, seal } from '../utils/cipher.js';
 import { markConversationRead } from '../services/chatService.js';
+import { acknowledgeDelivery, eligibleRecipient, receiptSummary, unreadCounts } from '../services/chatReceipts.js';
 import { pushNow, sendPushToUsers } from '../services/pushService.js';
 import {
   E2E_PLACEHOLDER,
@@ -38,12 +39,6 @@ export const isGroupAdmin = (conv, user) =>
 // How many recent messages a text search scans (bodies are encrypted, so it runs in memory).
 const SEARCH_WINDOW = 3000;
 
-const unreadFor = (conv, userId) => {
-  const counts = conv.unreadCounts;
-  if (!counts) return 0;
-  return (typeof counts.get === 'function' ? counts.get(String(userId)) : counts[String(userId)]) || 0;
-};
-
 const plainOf = (doc) => (doc && typeof doc.toObject === 'function' ? doc.toObject() : doc);
 
 /**
@@ -58,21 +53,25 @@ function openText(m, deviceIds) {
 }
 
 /** Decrypt a message (and the message it replies to) for an authorised reader. */
-function openMsg(doc, deviceIds) {
+function openMsg(doc, deviceIds, conv, viewerId) {
   const m = plainOf(doc);
   if (!m) return m;
   const out = openText(m, deviceIds);
+  delete out.receipts;
+  delete out.recipientIds;
+  out.receipt = receiptSummary(m, conv);
+  if (viewerId) out.receiptEligible = eligibleRecipient(m, viewerId);
   if (m.replyTo && typeof m.replyTo === 'object') out.replyTo = openText(m.replyTo, deviceIds);
   return out;
 }
 
-function withPresence(conv, userId, deviceIds) {
+async function withPresence(conv, userId, deviceIds, counts) {
   const plain = plainOf(conv);
   const { unreadCounts: _counts, ...rest } = plain; // per-user counters stay private
   return {
     ...rest,
     lastMessage: plain.lastMessage?.e2e || plain.lastMessage?.body ? openText(plain.lastMessage, deviceIds) : plain.lastMessage,
-    unreadCount: unreadFor(conv, userId),
+    unreadCount: (counts || await unreadCounts(userId, [conv._id])).get(String(conv._id)) || 0,
     participants: (plain.participants || []).map((p) => ({ ...p, online: isUserOnline(p._id) })),
   };
 }
@@ -183,7 +182,9 @@ export const listConversations = asyncHandler(async (req, res) => {
     .lean();
 
   const devices = await myDeviceIds(req.user);
-  let result = (await visibleConversations(req.user, conversations)).map((c) => withPresence(c, req.user._id, devices));
+  const visible = await visibleConversations(req.user, conversations);
+  const counts = await unreadCounts(req.user._id, visible.map((c) => c._id));
+  let result = await Promise.all(visible.map((c) => withPresence(c, req.user._id, devices, counts)));
   const q = String(req.query.search || '').trim().toLowerCase();
   if (q) {
     result = result.filter(
@@ -201,8 +202,8 @@ export const getUnreadTotal = asyncHandler(async (req, res) => {
     req.user,
     await Conversation.find({ participants: req.user._id, isActive: true }).select('unreadCounts type participants').lean()
   );
-  const total = convs.reduce((sum, c) => sum + unreadFor(c, req.user._id), 0);
-  res.json({ total, conversations: convs.filter((c) => unreadFor(c, req.user._id) > 0).length });
+  const counts = await unreadCounts(req.user._id, convs.map((c) => c._id));
+  res.json({ total: [...counts.values()].reduce((sum, n) => sum + n, 0), conversations: counts.size });
 });
 
 // ── Create or find a conversation ──────────────────────────────────
@@ -231,14 +232,14 @@ export const createConversation = asyncHandler(async (req, res) => {
       participants: { $all: [req.user._id, otherId], $size: 2 },
       isActive: true,
     }).populate('participants', CHAT_USER_FIELDS);
-    if (existing && (await privateChatAllowed(req.user, otherId))) return res.json(withPresence(existing, req.user._id));
+    if (existing && (await privateChatAllowed(req.user, otherId))) return res.json(await withPresence(existing, req.user._id));
     // A new chat needs the starter to be allowed to reach this person.
     if (!(await canContact(req.user, otherId))) {
       throw new ApiError(403, STUDENT_ROLES.includes(req.user.role)
         ? 'You can message your own classmates and campus staff only'
         : 'This person is outside your chat scope');
     }
-    if (existing) return res.json(withPresence(existing, req.user._id));
+    if (existing) return res.json(await withPresence(existing, req.user._id));
 
     const conv = await Conversation.create({
       type: 'private',
@@ -247,7 +248,7 @@ export const createConversation = asyncHandler(async (req, res) => {
     });
     const populated = await Conversation.findById(conv._id).populate('participants', CHAT_USER_FIELDS);
     emitToUsers(participantIds(conv), 'chat:conversation', { conversationId: String(conv._id) });
-    return res.status(201).json(withPresence(populated, req.user._id));
+    return res.status(201).json(await withPresence(populated, req.user._id));
   }
 
   if (!name?.trim()) throw new ApiError(422, 'Group conversations need a name');
@@ -286,13 +287,13 @@ export const createConversation = asyncHandler(async (req, res) => {
       link: '/admin/chat-requests',
     });
     const populated = await Conversation.findById(conv._id).populate('participants', CHAT_USER_FIELDS);
-    return res.status(202).json({ ...withPresence(populated, req.user._id), pending: true });
+    return res.status(202).json({ ...await withPresence(populated, req.user._id), pending: true });
   }
 
   logActivity(req, 'chat.group_create', { entityType: 'conversation', entityId: conv._id, summary: conv.name });
   const populated = await Conversation.findById(conv._id).populate('participants', CHAT_USER_FIELDS);
   emitToUsers(participantIds(conv), 'chat:conversation', { conversationId: String(conv._id) });
-  res.status(201).json(withPresence(populated, req.user._id));
+  res.status(201).json(await withPresence(populated, req.user._id));
 });
 
 // ── Group approval (admin) ─────────────────────────────────────────
@@ -381,7 +382,7 @@ export const reviewGroupRequest = asyncHandler(async (req, res) => {
 export const getConversation = asyncHandler(async (req, res) => {
   const conv = await loadMemberConversation(req.params.id, req.user);
   await conv.populate('participants', CHAT_USER_FIELDS);
-  res.json(withPresence(conv, req.user._id, await myDeviceIds(req.user)));
+  res.json(await withPresence(conv, req.user._id, await myDeviceIds(req.user)));
 });
 
 // ── End-to-end encryption: device keys (docs/05-technical-reference/chat-e2e.md) ──────────
@@ -398,6 +399,18 @@ export const listChatDevices = asyncHandler(async (req, res) => {
 export const revokeChatDevice = asyncHandler(async (req, res) => {
   await revokeDevice(req.user, req.params.deviceId);
   res.status(204).end();
+});
+
+export const deliverMessages = asyncHandler(async (req, res) => {
+  res.json(await acknowledgeDelivery(req.user._id, req.params.id, req.body.messageIds));
+});
+
+export const getMessage = asyncHandler(async (req, res) => {
+  const conv = await loadMemberConversation(req.params.id, req.user);
+  const message = await populateMessage(Message.findOne({ _id: req.params.msgId, conversation: conv._id }));
+  if (!message) throw new ApiError(404, 'Message not found');
+  res.set('Cache-Control', 'no-store');
+  res.json(openMsg(message, await myDeviceIds(req.user), conv, req.user._id));
 });
 
 /** Public keys of every participant's devices, to encrypt a message for this conversation. */
@@ -421,6 +434,7 @@ export const sendMessage = asyncHandler(async (req, res) => {
   // end-to-end support, plain text that is encrypted at rest here.
   const e2e = req.body.e2e ? await acceptEnvelope(req.body.e2e, participantIds(conv)) : null;
   const text = e2e ? null : String(req.body.body);
+  const recipients = participantIds(conv).filter((id) => !sameId(id, req.user));
   const msg = await Message.create({
     conversation: conv._id,
     sender: req.user._id,
@@ -428,10 +442,9 @@ export const sendMessage = asyncHandler(async (req, res) => {
     replyTo: req.body.replyTo || undefined,
     attachment: req.body.attachment?.url ? req.body.attachment : undefined,
     readBy: [req.user._id],
+    recipientIds: recipients,
   });
 
-  const recipients = participantIds(conv).filter((id) => !sameId(id, req.user));
-  const unreadInc = Object.fromEntries(recipients.map((id) => [`unreadCounts.${id}`, 1]));
   await Conversation.updateOne(
     { _id: conv._id },
     {
@@ -439,13 +452,11 @@ export const sendMessage = asyncHandler(async (req, res) => {
         lastMessage: e2e
           ? { e2e, sender: req.user._id, sentAt: msg.createdAt }
           : { body: seal(text.slice(0, 200)), sender: req.user._id, sentAt: msg.createdAt },
-        [`unreadCounts.${req.user._id}`]: 0,
       },
-      $inc: unreadInc,
     }
   );
 
-  const populated = openMsg(await populateMessage(Message.findById(msg._id)));
+  const populated = openMsg(await populateMessage(Message.findById(msg._id)), undefined, conv);
   emitToUsers(participantIds(conv), 'chat:message', { conversationId: String(conv._id), message: populated });
 
   // The server cannot read an end-to-end encrypted message, so its push has no text.
@@ -457,14 +468,17 @@ export const sendMessage = asyncHandler(async (req, res) => {
     void sendPushToUsers(offline, {
       title,
       body: preview,
-      data: { type: 'chat', conversationId: String(conv._id), link: `/chat/${conv._id}` },
+      data: { version: '1', type: 'chat', conversationId: String(conv._id), messageId: String(msg._id), link: `/chat/${conv._id}` },
     });
   }
   // Native Android app (FCM): every member of this conversation, honouring their
   // chat preference — being "online" (a web tab, or the app still connected in
   // the background) must not stop the phone from popping it up. The app itself
   // shows an in-app banner instead while it is open, and hides the text on the lock screen.
-  if (recipients.length) void pushNow(recipients, { title, body: preview.slice(0, 200), link: `/chat/${conv._id}`, category: 'chat' });
+  if (recipients.length) void pushNow(recipients, {
+    title, body: preview.slice(0, 200), link: `/chat/${conv._id}`, category: 'chat',
+    data: { version: '1', type: 'chat', conversationId: String(conv._id), messageId: String(msg._id) },
+  });
 
   res.status(201).json(populated);
 });
@@ -478,7 +492,12 @@ export const getMessages = asyncHandler(async (req, res) => {
   const filter = { conversation: conv._id };
   if (req.query.before) {
     const before = new Date(req.query.before);
-    if (!Number.isNaN(before.getTime())) filter.createdAt = { $lt: before };
+    if (!Number.isNaN(before.getTime())) {
+      if (req.query.beforeId) filter.$or = [
+        { createdAt: { $lt: before } }, { createdAt: before, _id: { $lt: req.query.beforeId } },
+      ];
+      else filter.createdAt = { $lt: before };
+    }
   }
 
   const q = String(req.query.q || '').trim().toLowerCase();
@@ -489,17 +508,17 @@ export const getMessages = asyncHandler(async (req, res) => {
       .limit(SEARCH_WINDOW)
       .lean();
     // End-to-end encrypted messages cannot be searched here (apps search what they decrypted).
-    const hits = recent.filter((m) => !m.e2e).map((m) => openMsg(m)).filter((m) => String(m.body).toLowerCase().includes(q));
+    const hits = recent.filter((m) => !m.e2e).map((m) => openMsg(m, undefined, conv, req.user._id)).filter((m) => String(m.body).toLowerCase().includes(q));
     return res.json({ messages: hits.slice(skip, skip + limit).reverse(), pagination: pageMeta(hits.length, page, limit) });
   }
 
   const [messages, total] = await Promise.all([
-    populateMessage(Message.find(filter)).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    populateMessage(Message.find(filter)).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
     Message.countDocuments(filter),
   ]);
 
   const devices = await myDeviceIds(req.user);
-  res.json({ messages: messages.map((m) => openMsg(m, devices)).reverse(), pagination: pageMeta(total, page, limit) });
+  res.json({ messages: messages.map((m) => openMsg(m, devices, conv, req.user._id)).reverse(), pagination: pageMeta(total, page, limit) });
 });
 
 /** Search messages across every conversation the user belongs to. */
@@ -569,7 +588,7 @@ export const editMessage = asyncHandler(async (req, res) => {
     );
   }
 
-  const populated = openMsg(await populateMessage(Message.findById(msg._id)));
+  const populated = openMsg(await populateMessage(Message.findById(msg._id)), undefined, conv);
   emitToUsers(participantIds(conv), 'chat:messageEdited', {
     conversationId: String(conv._id),
     message: populated,
@@ -608,7 +627,7 @@ export const togglePinMessage = asyncHandler(async (req, res) => {
 export const markRead = asyncHandler(async (req, res) => {
   // Same gate as reading the messages: an out-of-scope private chat is closed.
   await loadMemberConversation(req.params.id, req.user);
-  const ok = await markConversationRead(req.user._id, req.params.id);
+  const ok = await markConversationRead(req.user._id, req.params.id, req.body.throughMessageId);
   if (!ok) throw new ApiError(404, 'Conversation not found');
   res.json({ message: 'Marked as read' });
 });
@@ -646,7 +665,7 @@ export const addMembers = asyncHandler(async (req, res) => {
   await Conversation.updateOne({ _id: conv._id }, { $addToSet: { participants: { $each: valid } } });
   const updated = await Conversation.findById(conv._id).populate('participants', CHAT_USER_FIELDS);
   emitToUsers(participantIds(updated), 'chat:conversation', { conversationId: String(conv._id) });
-  res.json(withPresence(updated, req.user._id));
+  res.json(await withPresence(updated, req.user._id));
 });
 
 export const removeMember = asyncHandler(async (req, res) => {
@@ -714,7 +733,7 @@ export const toggleGroupAdmin = asyncHandler(async (req, res) => {
 
   const updated = await Conversation.findById(conv._id).populate('participants', CHAT_USER_FIELDS);
   emitToUsers(participantIds(updated), 'chat:conversation', { conversationId: String(conv._id) });
-  res.json(withPresence(updated, req.user._id));
+  res.json(await withPresence(updated, req.user._id));
 });
 
 export const updateGroup = asyncHandler(async (req, res) => {
@@ -730,7 +749,7 @@ export const updateGroup = asyncHandler(async (req, res) => {
   logActivity(req, 'chat.group_update', { entityType: 'conversation', entityId: conv._id, summary: conv.name });
   emitToUsers(participantIds(conv), 'chat:conversation', { conversationId: String(conv._id) });
   await conv.populate('participants', CHAT_USER_FIELDS);
-  res.json(withPresence(conv, req.user._id));
+  res.json(await withPresence(conv, req.user._id));
 });
 
 export const deleteGroup = asyncHandler(async (req, res) => {

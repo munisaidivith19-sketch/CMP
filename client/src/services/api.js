@@ -437,7 +437,12 @@ export const api = createApi({
     registerChatDevice: b.mutation({ query: (body) => ({ url: '/chat/e2e/devices', method: 'POST', body }) }),
     getChatKeys: b.query({ query: (id) => `/chat/conversations/${id}/e2e-keys`, keepUnusedDataFor: 30 }),
     deleteMessage: b.mutation({ query: ({ id, msgId }) => ({ url: `/chat/conversations/${id}/messages/${msgId}`, method: 'DELETE' }) }),
-    markConversationRead: b.mutation({ query: (id) => ({ url: `/chat/conversations/${id}/read`, method: 'PATCH' }), invalidatesTags: ['Chat'] }),
+    markConversationRead: b.mutation({ query: (arg) => ({
+      url: `/chat/conversations/${typeof arg === 'string' ? arg : arg.id}/read`, method: 'PATCH',
+      body: typeof arg === 'string' ? undefined : { throughMessageId: arg.throughMessageId },
+    }), invalidatesTags: ['Chat'] }),
+    deliverChatMessages: b.mutation({ query: ({ id, messageIds }) => ({ url: `/chat/conversations/${id}/delivered`, method: 'POST', body: { messageIds } }) }),
+    getChatMessage: b.query({ query: ({ id, messageId }) => `/chat/conversations/${id}/messages/${messageId}` }),
     searchMessages: b.query({ query: (q) => ({ url: '/chat/search', params: { q } }) }),
     addChatMembers: b.mutation({
       query: ({ id, userIds }) => ({ url: `/chat/conversations/${id}/members`, method: 'POST', body: { userIds } }),

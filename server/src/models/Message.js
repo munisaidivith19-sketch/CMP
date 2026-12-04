@@ -38,6 +38,13 @@ const messageSchema = new Schema(
     },
 
     readBy: [{ type: Schema.Types.ObjectId, ref: 'User' }],
+    // Undefined on legacy messages: never infer historical group membership.
+    recipientIds: { type: [Schema.Types.ObjectId], default: undefined },
+    receipts: {
+      type: Map,
+      of: new Schema({ deliveredAt: Date, readAt: Date }, { _id: false }),
+      default: undefined,
+    },
     pinnedBy: { type: Schema.Types.ObjectId, ref: 'User' },
     pinnedAt: Date,
 
@@ -50,5 +57,6 @@ const messageSchema = new Schema(
 );
 
 messageSchema.index({ conversation: 1, createdAt: -1 });
+messageSchema.index({ conversation: 1, createdAt: -1, _id: -1 });
 
 export default mongoose.model('Message', messageSchema);

@@ -96,6 +96,14 @@ export const writeLimiter = rateLimit({
   message: json('You are posting too fast. Please wait a moment.'),
 });
 
+// Receipts must not consume a campus-wide message-posting allowance.
+export const chatReceiptLimiter = rateLimit({
+  windowMs: 60 * 1000, limit: 240,
+  standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: (req) => `chat-receipt:${req.user?._id || ipKeyGenerator(req.ip)}`,
+  message: json('Too many receipt updates. Please wait a moment.'),
+});
+
 export const uploadLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   limit: 30,

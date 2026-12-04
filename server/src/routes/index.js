@@ -1,6 +1,7 @@
 import { withPasswordRules } from '../utils/passwordPolicy.js';
 import * as promotions from '../controllers/promotionController.js';
 import { Router } from 'express';
+import { chatReceiptLimiter } from '../middleware/rateLimit.js';
 import { body, query, param } from 'express-validator';
 import { protect, authorize, optionalUser } from '../middleware/auth.js';
 import { confinedRoleGuard } from '../middleware/coeGuard.js';
@@ -1176,6 +1177,7 @@ router.get(
   idParam('id'),
   query('q').optional().isString().isLength({ max: 64 }),
   query('before').optional().isISO8601(),
+  query('beforeId').optional().isMongoId(),
   validate,
   chat.getMessages
 );
@@ -1198,6 +1200,11 @@ router.post(
   chat.sendMessage
 );
 router.delete('/chat/conversations/:id/messages/:msgId', idParam('id', 'msgId'), chat.deleteMessage);
+router.get('/chat/conversations/:id/messages/:msgId', idParam('id', 'msgId'), chat.getMessage);
+router.post('/chat/conversations/:id/delivered',
+  chatReceiptLimiter, idParam('id'),
+  body('messageIds').isArray({ min: 1, max: 100 }),
+  body('messageIds.*').isString().bail().isMongoId(), validate, chat.deliverMessages);
 router.patch(
   '/chat/conversations/:id/messages/:msgId',
   writeLimiter,
@@ -1208,7 +1215,7 @@ router.patch(
   chat.editMessage
 );
 router.patch('/chat/conversations/:id/messages/:msgId/pin', idParam('id', 'msgId'), chat.togglePinMessage);
-router.patch('/chat/conversations/:id/read', idParam('id'), chat.markRead);
+router.patch('/chat/conversations/:id/read', chatReceiptLimiter, idParam('id'), body('throughMessageId').optional().isString().bail().isMongoId(), validate, chat.markRead);
 router.post(
   '/chat/conversations/:id/members',
   idParam('id'),

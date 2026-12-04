@@ -28,9 +28,10 @@ import {
   useGetMessagesQuery,
   useGetUsersQuery,
   useLazyGetMessagesQuery,
+  useMarkConversationReadMutation,
   useSendMessageMutation,
 } from '../../services/api';
-import { emit, emitWithAck, useSocketEvent, useSocketRoom } from '../../services/socket';
+import { emit, useSocketEvent, useSocketRoom } from '../../services/socket';
 import { selectUser } from '../../features/authSlice';
 import { Avatar, Button, Card, EmptyState, ErrorState, IconButton, Skeleton, cn } from '../../components/ui/primitives';
 import { Modal } from '../../components/ui/Modal';
@@ -41,7 +42,9 @@ import HodGroupModal from './HodGroupModal';
 import GroupInfoModal from './GroupInfoModal';
 import { useDebounced } from '../../utils/useDebounced';
 import { focusOnMount } from '../../utils/focus';
-import { ensureDevice, sendSecure, useDecrypted } from '../../services/e2e';
+import { ensureDevice, sendSecure, useDecrypted, TEXT } from '../../services/e2e';
+import { acknowledgeReceived, flushChatDelivery } from '../../services/chatDelivery';
+import { mergeMessages, mergeReceipt, messageStatus, receiptLabel } from '../../utils/chatReceipts';
 
 const convIdOf = (c) => c._id;
 
@@ -322,7 +325,11 @@ const MessageBubble = memo(function MessageBubble({ m, mine, showAuthor, readSta
           <span className={cn('mt-0.5 flex items-center justify-end gap-1 text-[10px]', mine ? 'text-white/75' : 'text-ink-muted')}>
             {m.editedAt && <span className="opacity-80">edited ·</span>}
             {fmtTime(m.createdAt)}
-            {mine && !deleted && (readState === 'read' ? <CheckCheck className="h-3.5 w-3.5" aria-label="Read" /> : <Check className="h-3.5 w-3.5" aria-label="Sent" />)}
+            {mine && !deleted && (
+              <span title={receiptLabel(m, readState)} aria-label={receiptLabel(m, readState)} className={cn('ml-1 rounded-full bg-white px-1 py-0.5', readState === 'read' ? 'text-blue-600' : 'text-slate-500')}>
+                {readState === 'sent' ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />}
+              </span>
+            )}
           </span>
         </div>
       </div>
@@ -345,10 +352,15 @@ const MessageBubble = memo(function MessageBubble({ m, mine, showAuthor, readSta
 function Thread({ id, me, presence, typingUsers }) {
   const navigate = useNavigate();
   const { data: conv, isLoading: convLoading, error: convError, refetch } = useGetConversationQuery(id);
-  const { data: first, isLoading, error } = useGetMessagesQuery({ id, limit: 40 }, { refetchOnMountOrArgChange: true });
+  const { data: first, isLoading, error, refetch: refetchMessages } = useGetMessagesQuery({ id, limit: 40 }, { refetchOnMountOrArgChange: true });
   const [loadOlder, { isFetching: loadingOlder }] = useLazyGetMessagesQuery();
   const [send, { isLoading: sending }] = useSendMessageMutation();
   const [editMsg, { isLoading: editing }] = useEditMessageMutation();
+  const [markReadRequest] = useMarkConversationReadMutation();
+  const lastRead = useRef(null);
+  const reading = useRef(false);
+  const receipts = useRef(new Map());
+  const historyLoaded = useRef(false);
   const [messages, setMessages] = useState([]);
   // Readable copy of `messages`: end-to-end encrypted ones decrypted on this device.
   const view = useDecrypted(messages, useCallback(() => id, [id]));
@@ -380,24 +392,64 @@ function Thread({ id, me, presence, typingUsers }) {
 
   useEffect(() => {
     if (first) {
-      setMessages(first.messages);
+      const el = scrollRef.current;
+      const followLatest = !historyLoaded.current || (el && el.scrollHeight - el.scrollTop - el.clientHeight < 80);
+      historyLoaded.current = true;
+      acknowledgeReceived(id, first.messages);
+      setMessages((prev) => mergeMessages(prev, first.messages.map((m) => ({ ...m, receipt: mergeReceipt(m.receipt, receipts.current.get(m._id)) }))));
       setHasMore(first.pagination.total > first.messages.length);
-      requestAnimationFrame(() => scrollToBottom());
+      if (followLatest) requestAnimationFrame(() => scrollToBottom());
     }
-  }, [first]);
+  }, [first, id]);
 
-  // Opening the thread marks it read (and tells the sender via read receipts).
-  const markRead = useCallback(() => emitWithAck('chat:read', { conversationId: id }), [id]);
+  // A received message is delivered even in a background tab. Reading requires
+  // the focused, visible thread at its latest messages, after text is rendered.
   useEffect(() => {
-    markRead();
-  }, [markRead, first]);
+    const latest = view.at(-1);
+    if (!latest) return undefined;
+    const markVisible = async () => {
+      const el = scrollRef.current;
+      if (reading.current || lastRead.current === latest._id || document.visibilityState !== 'visible' || !document.hasFocus() || q.trim() ||
+          !el || el.scrollHeight - el.scrollTop - el.clientHeight > 80 || Object.values(TEXT).includes(latest.body)) return;
+      reading.current = true;
+      try {
+        await markReadRequest({ id, throughMessageId: latest._id }).unwrap();
+        lastRead.current = latest._id;
+      } catch { /* retry when focused, scrolled, reconnected, or on the timer */ }
+      finally { reading.current = false; }
+    };
+    const frame = requestAnimationFrame(markVisible);
+    const retry = setInterval(markVisible, 5000);
+    const el = scrollRef.current;
+    el?.addEventListener('scroll', markVisible, { passive: true });
+    document.addEventListener('visibilitychange', markVisible);
+    window.addEventListener('focus', markVisible);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearInterval(retry);
+      el?.removeEventListener('scroll', markVisible);
+      document.removeEventListener('visibilitychange', markVisible);
+      window.removeEventListener('focus', markVisible);
+    };
+  }, [view, id, markReadRequest, q]);
+
+  useSocketEvent('connect', () => { lastRead.current = null; refetchMessages(); void flushChatDelivery(); });
+  useSocketEvent('chat:receipt', ({ conversationId, messageId, receipt, readBy }) => {
+    if (conversationId !== id) return;
+    receipts.current.set(messageId, mergeReceipt(receipts.current.get(messageId), receipt));
+    if (receipts.current.size > 5000) receipts.current.delete(receipts.current.keys().next().value);
+    setMessages((prev) => prev.map((m) => m._id === messageId ? {
+      ...m, receipt: mergeReceipt(m.receipt, receipt),
+      ...(readBy ? { readBy: [...new Set([...(m.readBy || []), ...readBy])] } : {}),
+    } : m));
+  });
 
   useSocketEvent('chat:message', ({ conversationId, message }) => {
     if (conversationId !== id) return;
-    setMessages((prev) => (prev.some((x) => x._id === message._id) ? prev : [...prev, message]));
+    acknowledgeReceived(id, [message]);
+    setMessages((prev) => mergeMessages(prev, [{ ...message, receipt: mergeReceipt(message.receipt, receipts.current.get(message._id)) }]));
     const nearBottom = scrollRef.current && scrollRef.current.scrollHeight - scrollRef.current.scrollTop - scrollRef.current.clientHeight < 200;
     if (nearBottom || sameId(message.sender, me)) requestAnimationFrame(() => scrollToBottom('smooth'));
-    if (!sameId(message.sender, me) && document.visibilityState === 'visible') markRead();
   });
   useSocketEvent('chat:messageEdited', ({ conversationId, message }) => {
     if (conversationId !== id) return;
@@ -447,7 +499,7 @@ function Thread({ id, me, presence, typingUsers }) {
     }
     try {
       const msg = await sendSecure(id, body, (payload) => send({ id, ...payload, replyTo: replyTo?._id }).unwrap());
-      setMessages((prev) => (prev.some((x) => x._id === msg._id) ? prev : [...prev, msg]));
+      setMessages((prev) => mergeMessages(prev, [{ ...msg, receipt: mergeReceipt(msg.receipt, receipts.current.get(msg._id)) }]));
       setText('');
       setReplyTo(null);
       requestAnimationFrame(() => scrollToBottom('smooth'));
@@ -460,9 +512,10 @@ function Thread({ id, me, presence, typingUsers }) {
     const oldest = messages[0];
     if (!oldest) return;
     const prevHeight = scrollRef.current?.scrollHeight || 0;
-    const res = await loadOlder({ id, before: oldest.createdAt, limit: 40 }).unwrap().catch(() => null);
+    const res = await loadOlder({ id, before: oldest.createdAt, beforeId: oldest._id, limit: 40 }).unwrap().catch(() => null);
     if (!res) return;
-    setMessages((prev) => [...res.messages.filter((m) => !prev.some((p) => p._id === m._id)), ...prev]);
+    acknowledgeReceived(id, res.messages);
+    setMessages((prev) => mergeMessages(prev, res.messages));
     setHasMore(res.pagination.total > res.messages.length);
     requestAnimationFrame(() => {
       if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight - prevHeight;
@@ -475,8 +528,7 @@ function Thread({ id, me, presence, typingUsers }) {
   const typingNames = (typingUsers || []).map((uid) => conv?.participants.find((p) => sameId(p, uid))?.name?.split(' ')[0]).filter(Boolean);
 
   const readStateOf = (m) => {
-    if (!others.length) return 'sent';
-    return others.every((o) => m.readBy?.some((r) => sameId(r, o))) ? 'read' : 'sent';
+    return messageStatus(m, others);
   };
 
   const shown = useMemo(() => {

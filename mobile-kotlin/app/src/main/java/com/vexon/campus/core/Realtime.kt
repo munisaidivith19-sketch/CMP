@@ -28,7 +28,7 @@ import kotlin.coroutines.resume
  * chat rooms).
  */
 object Realtime {
-    data class Event(val name: String, val args: List<JsonElement>)
+    data class Event(val name: String, val args: List<JsonElement>, val session: Long = Auth.generation)
 
     private val main = Handler(Looper.getMainLooper())
     private var socket: Socket? = null
@@ -54,6 +54,7 @@ object Realtime {
         "chat:message" to listOf("Chat"),
         "chat:conversation" to listOf("Chat"),
         "chat:read" to listOf("Chat"),
+        "chat:unread" to listOf("Chat"),
         "chat:messageDeleted" to listOf("Chat"),
         "sos:new" to listOf("SOSAlert", "Dashboard"),
         "sos:updated" to listOf("SOSAlert", "Dashboard"),
@@ -75,9 +76,9 @@ object Realtime {
         else -> payload
     }
 
-    private fun dispatch(name: String, args: Array<out Any?>) {
-        val event = Event(name, args.map(::toJson))
-        main.post { events.tryEmit(event) }
+    private fun dispatch(name: String, args: Array<out Any?>, session: Long) {
+        val event = Event(name, args.map(::toJson), session)
+        main.post { if (ChatSync.valid(session)) events.tryEmit(event) }
     }
 
     /**
@@ -97,13 +98,16 @@ object Realtime {
 
         // The token is read again before every (re)connect, like the JS `auth` callback.
         s.io().on(Manager.EVENT_RECONNECT_ATTEMPT) { auth["token"] = Auth.accessToken.orEmpty() }
+        val session = Auth.generation
         s.onAnyIncoming { args ->
+            if (!ChatSync.valid(session)) return@onAnyIncoming
             val name = args.firstOrNull()?.toString() ?: return@onAnyIncoming
-            dispatch(name, args.drop(1).toTypedArray())
+            dispatch(name, args.drop(1).toTypedArray(), session)
         }
 
         var retrying = false
         fun reauth() {
+            if (!ChatSync.valid(session) || socket !== s) return
             if (retrying) return
             retrying = true
             QueryClient.scope.launch {
@@ -119,6 +123,7 @@ object Realtime {
 
         s.on(Socket.EVENT_CONNECT) {
             main.post {
+                if (!ChatSync.valid(session) || socket !== s) return@post
                 Connection.set(true)
                 socket?.let { sock -> connectHooks.toList().forEach { it(sock) } }
                 events.tryEmit(Event("connect", emptyList()))
@@ -190,7 +195,7 @@ object Realtime {
 fun SocketEvent(event: String, handler: (List<JsonElement>) -> Unit) {
     val latest = rememberUpdatedState(handler)
     LaunchedEffect(event) {
-        Realtime.events.collect { if (it.name == event) latest.value(it.args) }
+        Realtime.events.collect { if (it.session == Auth.generation && it.name == event) latest.value(it.args) }
     }
 }
 

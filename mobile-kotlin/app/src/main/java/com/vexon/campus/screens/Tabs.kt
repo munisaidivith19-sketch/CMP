@@ -95,6 +95,7 @@ import com.vexon.campus.ui.Glass
 import com.vexon.campus.ui.Motion
 import com.vexon.campus.ui.glass
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -212,7 +213,7 @@ private val COE_TABS = setOf("index", "notifications", "profile")
 fun TabsScreen() {
     // The COE and the Office have no Chat or Campus modules (the server refuses them).
     val coe = isCoe(me().role) || me().role in setOf("office", "transport")
-    val chat = Api.chatUnread(skip = coe)
+    val chatCount by com.vexon.campus.core.ChatSync.unread.collectAsState()
     val notes = Api.notifications(mapOf("limit" to 1))
     val holder = rememberSaveableStateHolder()
     fun badge(n: Int?): String? = n?.takeIf { it > 0 }?.let { if (it > 99) "99+" else "$it" }
@@ -245,7 +246,7 @@ fun TabsScreen() {
             },
             count = { name ->
                 when (name) {
-                    "chat" -> badge(chat.data["total"].int)
+                    "chat" -> badge(chatCount)
                     "notifications" -> badge(notes.data["unread"].int)
                     else -> null
                 }

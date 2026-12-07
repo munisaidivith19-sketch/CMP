@@ -4,6 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { ChevronDown, GraduationCap, Users, X } from 'lucide-react';
 import { cn } from '../ui/primitives';
 import { useGetChatUnreadQuery } from '../../services/api';
+import { unreadConversations } from '../../utils/chatSession';
 import { selectUser } from '../../features/authSlice';
 import { setSidebar, setSidebarPeek } from '../../features/uiSlice';
 
@@ -156,8 +157,8 @@ export default function Sidebar() {
   const { main: mainItems, academics: academicItems, connect: connectItems, campus: campusItems, admin: adminItems } = sidebarSections(user, { account: isAdmin ? account : undefined, myPolicies, swRoles });
   // Badges only for modules this account can open (an unticked module's API answers 403).
   const chatOpen = connectItems.some((i) => i.to === '/chat');
-  const { data: unread } = useGetChatUnreadQuery(undefined, { skip: !user || !chatOpen });
-  const badgeOf = (i) => (i.badge === 'chat' ? unread?.total : 0);
+  const { data: unread } = useGetChatUnreadQuery(undefined, { skip: !user || !chatOpen, refetchOnMountOrArgChange: true, refetchOnFocus: true, refetchOnReconnect: true });
+  const badgeOf = (i) => (i.badge === 'chat' ? unreadConversations(unread) : 0);
   // The dropdowns follow Announcements (else the Dashboard; else they lead the menu).
   const groupAnchor = ['/announcements', '/'].find((to) => mainItems.some((i) => i.to === to));
   const groups = (

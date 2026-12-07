@@ -11,6 +11,7 @@ import { store } from '../app/store';
 import { api } from './api';
 import { NoKeyForDevice, decryptMessage, encryptMessage, generateDeviceKey } from './e2eCrypto';
 import { loadDeviceRecord, saveDeviceRecord } from './chatDeviceStore';
+import { chatSession } from '../utils/chatSession';
 
 export const TEXT = {
   pending: '🔒 Decrypting…',
@@ -28,22 +29,26 @@ const currentUserId = () => {
 // ── This device ──────────────────────────────────────────────────────
 const devices = new Map(); // userId -> Promise<{ deviceId, privateKey }>
 
-async function setUp(userId) {
+async function setUp(userId, session) {
+  const check = () => { if (chatSession(store.getState().auth) !== session) throw new Error('Chat session changed'); };
   let rec = await loadDeviceRecord(userId);
+  check();
   if (!rec) {
     rec = await saveDeviceRecord({ userId, deviceId: null, ...(await generateDeviceKey()) });
   }
+  check();
   // Announce the key every start: registers it, or marks the device as still in use.
   const res = await store.dispatch(api.endpoints.registerChatDevice.initiate({ publicKey: rec.publicKey, platform: 'web' }));
+  check();
   if (res.error?.data?.code === 'E2E_DEVICE_REVOKED') {
     // Removed from the account: start again with a brand-new key.
     await saveDeviceRecord({ userId, deviceId: null, ...(await generateDeviceKey()) }, rec.publicKey);
-    return setUp(userId);
+    return setUp(userId, session);
   }
   if (res.error) throw new Error('could not register this device for encrypted chat');
   if (rec.deviceId !== res.data.deviceId) {
     const saved = await saveDeviceRecord({ ...rec, deviceId: res.data.deviceId }, rec.publicKey);
-    if (!saved || saved.publicKey !== rec.publicKey) return setUp(userId);
+    if (!saved || saved.publicKey !== rec.publicKey) return setUp(userId, session);
     rec = saved;
   }
   return { deviceId: rec.deviceId, privateKey: rec.privateKey };
@@ -52,15 +57,17 @@ async function setUp(userId) {
 /** This browser's chat device for the signed-in user (set up once per session). */
 export function ensureDevice() {
   const userId = currentUserId();
+  const session = chatSession(store.getState().auth);
   if (!userId || !supported()) return Promise.resolve(null);
-  if (!devices.has(userId)) {
-    const p = setUp(userId).catch((err) => {
-      devices.delete(userId); // try again next time
+  if (!devices.has(session)) {
+    devices.clear();
+    const p = setUp(userId, session).catch((err) => {
+      devices.delete(session); // try again next time
       throw err;
     });
-    devices.set(userId, p);
+    devices.set(session, p);
   }
-  return devices.get(userId);
+  return devices.get(session);
 }
 
 // ── Sending ──────────────────────────────────────────────────────────
@@ -92,8 +99,11 @@ const devicesChanged = (err) => err?.status === 409 && err?.data?.code === 'E2E_
  * `{ e2e }` or `{ body }` and returns the RTK promise's unwrap().
  */
 export async function sendSecure(conversationId, text, request) {
+  const session = chatSession(store.getState().auth);
+  const check = () => { if (chatSession(store.getState().auth) !== session) throw new Error('Chat session changed'); };
   const attempt = async (fresh) => {
     const me = await ensureDevice();
+    check();
     let keys = me ? await conversationKeys(conversationId, fresh) : null;
     // A cached answer may predate this device's registration: confirm before sending unencrypted.
     if (keys && !fresh && (!keys.complete || !keys.devices.some((d) => d.deviceId === me.deviceId))) {
@@ -102,8 +112,10 @@ export async function sendSecure(conversationId, text, request) {
     if (keys?.complete && !keys.devices.some((d) => d.deviceId === me.deviceId)) {
       throw new Error('This browser’s chat device is no longer registered. Reload before sending.');
     }
+    check();
     if (!keys?.complete) return request({ body: text });
     const e2e = await encryptMessage(conversationId, text, keys.devices);
+    check();
     return request({ e2e });
   };
   try {

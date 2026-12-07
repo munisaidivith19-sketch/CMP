@@ -21,10 +21,10 @@ test('history merges retain older loaded messages and newer live receipt state',
   assert.deepEqual(merged[1].readBy, ['recipient']);
 });
 
-test('legacy groups preserve read display while labelling historical delivery unknown', () => {
+test('legacy groups do not infer historical reads from current membership', () => {
   const m = { readBy: ['sender', 'recipient'], receipt: { legacy: true, state: 'unknown', recipientCount: null } };
-  assert.equal(messageStatus(m, [{ _id: 'recipient' }]), 'read');
-  assert.match(receiptLabel(m, 'read'), /historical delivery status unavailable/);
+  assert.equal(messageStatus(m, [{ _id: 'recipient' }]), 'unknown');
+  assert.match(receiptLabel(m, 'unknown'), /historical delivery and read status unavailable/);
 });
 
 const fakeClock = () => ({ schedule: () => 1, cancel: () => {} });

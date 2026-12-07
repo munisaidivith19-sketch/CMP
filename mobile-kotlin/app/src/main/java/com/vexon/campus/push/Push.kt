@@ -221,14 +221,14 @@ object Push {
         return intent.getStringExtra(EXTRA_LINK) to intent.getStringExtra(EXTRA_NOTIFICATION_ID)?.takeIf { ApiPath.isObjectId(it) }
     }
 
-    fun show(context: Context, title: String?, text: String?, link: String?, category: String? = null, notificationId: String? = null) {
+    fun show(context: Context, title: String?, text: String?, link: String?, category: String? = null, notificationId: String? = null, chatAlert: Boolean = false) {
         ensureChannels(context)
         if (!permissionGranted(context)) return
         val urgent = category in URGENT
         // In the open app the live socket already shows it in-app; only urgent ones
         // also pop up. If the socket is down right now, nothing would show, so the
         // system notification is used instead.
-        if (foreground && !urgent && Realtime.connected) return
+        if (foreground && !urgent && Realtime.connected && !chatAlert) return
         val target = safeLink(link)
         val intent = appIntent(context, target, notificationId).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -258,7 +258,7 @@ object Push {
             .build()
         // permissionGranted() was checked above; a revoke in between throws SecurityException, caught here.
         try {
-            NotificationManagerCompat.from(context).notify((notificationId ?: "$title|$text").hashCode(), notification)
+            NotificationManagerCompat.from(context).notify(if (chatAlert) "chat" else null, (notificationId ?: "$title|$text").hashCode(), notification)
         } catch (_: SecurityException) {
         }
     }
@@ -270,7 +270,17 @@ object Push {
  */
 class VexonMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
-        val data = message.data
+        val data = message.data + ("transportId" to message.messageId.orEmpty())
+        if (data["type"] == "chat" || data["category"] == "chat") {
+            kotlinx.coroutines.runBlocking {
+                try {
+                    val handled = kotlinx.coroutines.withTimeoutOrNull(8500) { ChatAlerts.push(data); true }
+                    if (handled == null) ChatAlerts.generic(data)
+                }
+                catch (_: Exception) { runCatching { ChatAlerts.generic(data) } } // Never log private payloads.
+            }
+            return
+        }
         val title = data["title"] ?: message.notification?.title
         val text = data["body"] ?: data["message"] ?: message.notification?.body
         Push.show(this, title, text, data["link"], data["category"], data["notificationId"])

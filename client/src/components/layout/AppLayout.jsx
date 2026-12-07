@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import { cn } from '../ui/primitives';
 import { selectSidebarVisible } from '../../features/uiSlice';
@@ -12,8 +12,11 @@ import { api, refreshSession } from '../../services/api';
 import { connectSocket, disconnectSocket } from '../../services/socket';
 import { loggedOut, setCredentials } from '../../features/authSlice';
 import { useIdleSession } from './useIdleSession';
-import { ensureDevice, textOf } from '../../services/e2e';
+import { ensureDevice } from '../../services/e2e';
 import { acknowledgeReceived, flushChatDelivery, stopChatDelivery } from '../../services/chatDelivery';
+
+import { startChatAlerts } from '../../services/chatAlerts';
+import { chatSession } from '../../utils/chatSession';
 
 export function Backdrop() {
   return (
@@ -64,16 +67,35 @@ function useRealtime() {
   const dispatch = useDispatch();
   const store = useStore();
   const userId = useSelector((s) => s.auth.user?._id);
+  const session = useSelector((s) => chatSession(s.auth));
+  const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
   const { pathname } = useLocation();
   const pathRef = useRef(pathname);
   pathRef.current = pathname;
 
   useEffect(() => {
     if (!userId) return undefined;
+    let live = true;
+    const valid = () => live && chatSession(store.getState().auth) === session;
+    const alerts = startChatAlerts({
+      path: () => pathRef.current, open: (target) => navigateRef.current(target),
+      show: ({ title, body, onClick }) => {
+        const toastId = toast.custom((t) => (
+          <button onClick={() => { toast.dismiss(t.id); onClick(); }} className="glass-strong flex w-[340px] items-start gap-3 rounded-2xl p-3.5 text-left">
+            <NotificationIcon type="chat" />
+            <span className="min-w-0"><span className="block text-sm font-bold">{title}</span><span className="mt-0.5 line-clamp-2 text-xs muted">{body}</span></span>
+          </button>
+        ), { duration: 4000 });
+        return () => toast.dismiss(toastId);
+      },
+    });
     const socket = connectSocket(() => store.getState().auth.accessToken, {
       // Access token expired while the socket was down: refresh, then reconnect.
       onUnauthorized: async () => {
         const session = await refreshSession();
+        if (!valid()) return false;
         if (!session?.accessToken) {
           dispatch(loggedOut());
           return false;
@@ -92,10 +114,12 @@ function useRealtime() {
     let pending = new Set();
     let flushTimer = null;
     const refresh = (tags) => {
+      if (!valid()) return;
       tags.forEach((t) => pending.add(t));
       if (flushTimer) return;
       flushTimer = setTimeout(() => {
         flushTimer = null;
+        if (!valid()) return;
         const batch = [...pending];
         pending = new Set();
         dispatch(api.util.invalidateTags(batch));
@@ -112,6 +136,7 @@ function useRealtime() {
     // re-read every live view once the socket is back.
     let connectedBefore = socket.connected;
     const onConnect = () => {
+      if (!valid()) return;
       void flushChatDelivery();
       if (connectedBefore) refresh([...new Set(Object.values(LIVE_TAGS).flat()), 'ChatMessages', 'Notification', 'Dashboard', 'Exam']);
       connectedBefore = true;
@@ -119,30 +144,23 @@ function useRealtime() {
     socket.on('connect', onConnect);
 
     const onChatMessage = ({ conversationId, message }) => {
+      if (!valid()) return;
       acknowledgeReceived(conversationId, [message]);
-      dispatch(api.util.invalidateTags(['Chat']));
-      const mine = String(message?.sender?._id) === String(userId);
-      if (mine || pathRef.current.startsWith('/chat')) return;
-      void textOf(conversationId, message).then((body) => toast.custom(
-        (t) => (
-          <Link
-            to={`/chat/${conversationId}`}
-            onClick={() => toast.dismiss(t.id)}
-            className={`glass-strong flex w-[340px] items-start gap-3 rounded-2xl p-3.5 ${t.visible ? 'animate-scale-in' : 'opacity-0'}`}
-          >
-            <NotificationIcon type="chat" />
-            <div className="min-w-0">
-              <p className="text-sm font-bold leading-snug">{message?.sender?.name || 'New message'}</p>
-              <p className="mt-0.5 line-clamp-2 text-xs muted">{body}</p>
-            </div>
-          </Link>
-        ),
-        { duration: 4000, id: `chat-${conversationId}` }
-      ));
+      refresh(['Chat']);
+      void alerts.receive(conversationId, message).catch(() => {});
     };
     socket.on('chat:message', onChatMessage);
 
+    const foreground = () => {
+      if (valid() && document.visibilityState === 'visible') { refresh(['Chat', 'ChatMessages']); void flushChatDelivery(); }
+    };
+    document.addEventListener('visibilitychange', foreground);
+    refresh(['Chat']);
     const onNotification = (n) => {
+      if (!valid()) return;
+      // Offline message inbox records must not create a second chat alert.
+      // Membership/approval notifications still use the general notification UI.
+      if (n.type === 'chat' && n.data?.messageId) { refresh(['Notification', 'Chat']); return; }
       toast.custom(
         (t) => (
           <div className={`glass-strong flex w-[340px] items-start gap-3 rounded-2xl p-3.5 ${t.visible ? 'animate-scale-in' : 'opacity-0'}`}>
@@ -170,6 +188,9 @@ function useRealtime() {
     };
     socket.on('notification', onNotification);
     return () => {
+      live = false;
+      alerts.stop();
+      document.removeEventListener('visibilitychange', foreground);
       clearTimeout(flushTimer);
       socket.off('connect', onConnect);
       socket.off('notification', onNotification);
@@ -178,11 +199,12 @@ function useRealtime() {
       disconnectSocket();
       stopChatDelivery();
     };
-  }, [userId, dispatch, store]);
+  }, [userId, session, dispatch, store]);
 }
 
 export default function AppLayout() {
   const { pathname } = useLocation();
+  const session = useSelector((s) => chatSession(s.auth));
   const sidebarVisible = useSelector(selectSidebarVisible);
   useRealtime();
   // Web idle-session rule (server-enforced; this is the UX + cross-tab layer).
@@ -206,7 +228,7 @@ export default function AppLayout() {
           <main className="min-w-0 flex-1 pb-10">
             <Topbar />
             <div key={pathname} className="animate-fade-up">
-              <Outlet />
+              <Outlet key={session} />
             </div>
           </main>
         </div>

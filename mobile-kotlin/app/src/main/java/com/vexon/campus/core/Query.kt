@@ -50,13 +50,15 @@ object QueryClient {
         var stale = true
         var keepUnused = true
         var job: Job? = null
+        var refetchRequested = false
     }
 
     fun entry(key: String): Entry = entries.getOrPut(key) { Entry(key) }
 
     fun fetch(e: Entry) {
         val fetcher = e.fetcher ?: return
-        if (e.job?.isActive == true) return
+        if (e.job?.isActive == true) { e.refetchRequested = true; return }
+        e.refetchRequested = false
         e.state.value = e.state.value.copy(isFetching = true)
         e.job = scope.launch {
             try {
@@ -69,6 +71,11 @@ object QueryClient {
             } catch (t: Throwable) {
                 // Keep showing the last good data; surface the error only when there is none.
                 e.state.value = e.state.value.copy(error = t, isFetching = false, hasFetched = true)
+            } finally {
+                // A read/message event during a fetch must not be lost when that
+                // older response completes (notably conversation row badges).
+                e.job = null
+                if (e.refetchRequested && e.subscribers > 0 && entries[e.key] === e) fetch(e)
             }
         }
     }
@@ -108,8 +115,9 @@ object QueryClient {
 
     /** Sign-out: forget every cached response (RTK `resetApiState`). */
     fun reset() {
-        entries.values.forEach { it.job?.cancel() }
+        val old = entries.values.toList()
         entries.clear()
+        old.forEach { it.job?.cancel() }
     }
 }
 

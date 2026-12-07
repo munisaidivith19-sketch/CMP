@@ -216,6 +216,7 @@ test('encrypted FCM push uses routing metadata and generic text; provider succes
     assert.equal(pushes.length, 1);
     assert.deepEqual(pushes[0], {
       version: '1', type: 'chat', conversationId: id, messageId: message._id,
+      recipientId: String(b.user._id),
       title: 'A', body: 'New message', link: `/chat/${id}`, category: 'chat',
     });
     assert.equal((await lookup(id, a, message._id)).body.receipt.state, 'sent');

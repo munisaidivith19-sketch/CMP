@@ -148,7 +148,9 @@ fun AppRoot() {
     val blocked = userId != null && (termsPending || passwordPending || !notificationsOn)
 
     // Signed in ↔ out swaps the whole stack (the RN `(app)` group redirect).
-    LaunchedEffect(userId) {
+    LaunchedEffect(userId, auth.generation) {
+        Realtime.disconnect()
+        QueryClient.reset()
         if (userId != null) {
             Nav.resetSignedIn()
         } else {
@@ -159,8 +161,9 @@ fun AppRoot() {
     }
 
     // One socket per signed-in session.
-    LaunchedEffect(userId) {
+    LaunchedEffect(userId, auth.generation) {
         if (userId == null) return@LaunchedEffect
+        com.vexon.campus.core.ChatSync.refresh()
         // Register this phone for end-to-end encrypted chat, so others can send it encrypted messages.
         E2e.scope.launch { runCatching { E2e.ensureDevice() } }
         Realtime.connect(onUnauthorized = {
@@ -171,7 +174,9 @@ fun AppRoot() {
             }
         })
         Realtime.events.collect { event ->
+            if (event.session != Auth.generation) return@collect
             Realtime.LIVE_TAGS[event.name]?.let { QueryClient.invalidate(it) }
+            com.vexon.campus.core.ChatSync.onEvent(event)
             InAppBanner.onEvent(event)
             // Coming back online: refetch everything that may have changed meanwhile.
             if (event.name == "connect") QueryClient.invalidate(Realtime.LIVE_TAGS.values.flatten().toSet())
@@ -217,7 +222,7 @@ fun AppRoot() {
             }
             Crossfade(gate, animationSpec = tween(Motion.ENTER_MS), label = "gate") { g ->
                 when (g) {
-                    0 -> StackHost()
+                    0 -> androidx.compose.runtime.key(auth.generation) { StackHost() }
                     3 -> TermsAcceptanceRequiredScreen()
                     1 -> PasswordChangeRequiredScreen()
                     else -> notifications?.let { NotificationsRequiredScreen(it) }

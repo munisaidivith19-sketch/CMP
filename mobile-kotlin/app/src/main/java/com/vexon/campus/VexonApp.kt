@@ -29,6 +29,7 @@ class VexonApp : Application(), SingletonImageLoader.Factory {
             private var started = false
             override fun onStart(owner: LifecycleOwner) {
                 com.vexon.campus.push.Push.foreground = true
+                com.vexon.campus.core.ChatSync.foreground()
                 if (started && Auth.user != null) {
                     Realtime.onForeground()
                     QueryClient.refetchActive()

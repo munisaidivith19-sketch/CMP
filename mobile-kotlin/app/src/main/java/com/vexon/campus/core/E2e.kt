@@ -3,12 +3,8 @@ package com.vexon.campus.core
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -24,60 +20,79 @@ object E2e {
     const val FAILED = "🔒 This message could not be decrypted on this device."
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val lock = Mutex()
-    private var device: Deferred<E2eCrypto.DeviceKey>? = null
-    private var deviceUser: String? = null
+    private val deviceSetup = ChatDeviceSetup<E2eCrypto.DeviceKey>(scope)
+    private val keyStoreLock = Any()
     private val plain = object : LinkedHashMap<String, String>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 3000
     }
 
     private fun storeKey(userId: String) = "chat_e2e_device:$userId"
 
-    private fun load(userId: String): E2eCrypto.DeviceKey? = SecureStore.get(storeKey(userId))?.let { parseJson(it) }?.let {
-        val priv = it["privateKey"].str ?: return null
-        val pub = it["publicKey"].str ?: return null
+    private fun load(userId: String): E2eCrypto.DeviceKey? = SecureStore.get(storeKey(userId), preserveOnFailure = true)?.let { raw ->
+        val it = requireNotNull(parseJson(raw)) { "Saved chat identity is invalid" }
+        val priv = requireNotNull(it["privateKey"].str) { "Saved chat identity is incomplete" }
+        val pub = requireNotNull(it["publicKey"].str) { "Saved chat identity is incomplete" }
         E2eCrypto.DeviceKey(it["deviceId"].str, priv, pub)
     }
 
     private fun save(userId: String, k: E2eCrypto.DeviceKey) =
         SecureStore.set(storeKey(userId), jsonOf("deviceId" to (k.deviceId ?: Omit), "privateKey" to k.privatePkcs8, "publicKey" to k.publicSpki).toString())
 
-    private suspend fun setUp(userId: String): E2eCrypto.DeviceKey = withContext(Dispatchers.IO) {
-        var key = load(userId) ?: E2eCrypto.newDeviceKey().also { save(userId, it) }
+    private suspend fun setUp(userId: String, session: Long): E2eCrypto.DeviceKey = withContext(Dispatchers.IO) {
+        ChatSync.requireSession(session)
+        var key = synchronized(keyStoreLock) {
+            ChatSync.requireSession(session)
+            load(userId) ?: E2eCrypto.newDeviceKey().also { save(userId, it) }
+        }
         // Announce the key on every start: registers it, or marks the device as still in use.
         val res = try {
-            Http.request("POST", "/chat/e2e/devices", body = jsonOf("publicKey" to key.publicSpki, "platform" to "android"))
+            ChatSync.request(session, "POST", "/chat/e2e/devices", body = jsonOf("publicKey" to key.publicSpki, "platform" to "android"))
         } catch (e: ApiException) {
             if (e.data["code"].str != "E2E_DEVICE_REVOKED") throw e
             // Removed from the account: start again with a brand-new key.
-            key = E2eCrypto.newDeviceKey()
-            save(userId, key)
-            Http.request("POST", "/chat/e2e/devices", body = jsonOf("publicKey" to key.publicSpki, "platform" to "android"))
+            ChatSync.requireSession(session)
+            key = synchronized(keyStoreLock) {
+                ChatSync.requireSession(session)
+                val current = load(userId)
+                if (current != null && current.publicSpki != key.publicSpki) current
+                else E2eCrypto.newDeviceKey().also { save(userId, it) }
+            }
+            ChatSync.request(session, "POST", "/chat/e2e/devices", body = jsonOf("publicKey" to key.publicSpki, "platform" to "android"))
         }
+        ChatSync.requireSession(session)
         val id = res["deviceId"].str ?: error("No device id")
-        if (key.deviceId != id) key = key.copy(deviceId = id).also { save(userId, it) }
+        if (key.deviceId != id) key = synchronized(keyStoreLock) {
+            ChatSync.requireSession(session)
+            check(load(userId)?.publicSpki == key.publicSpki) { "Chat identity changed during registration" }
+            key.copy(deviceId = id).also { save(userId, it) }
+        }
         key
     }
 
     /** This phone's chat device for the signed-in user (set up once per session). */
     suspend fun ensureDevice(): E2eCrypto.DeviceKey? {
         val userId = Auth.user.id ?: return null
-        val job = lock.withLock {
-            if (deviceUser != userId || device?.isCancelled == true) {
-                deviceUser = userId
-                device = scope.async { setUp(userId) }
-            }
-            device!!
-        }
-        return try {
-            job.await()
-        } catch (e: Exception) {
-            lock.withLock { if (device === job) device = null } // try again next time
-            throw e
-        }
+        val session = Auth.generation
+        return deviceSetup.get("$userId:$session") { setUp(userId, session) }
+            .also { ChatSync.requireSession(session) }
     }
 
-    private fun envId(env: JsonElement) = "${env["epk"].str}|${env["iv"].str}"
+    fun resetSession() {
+        deviceSetup.reset()
+        synchronized(plain) { plain.clear() }
+    }
+
+    private fun envId(conversationId: String, env: JsonElement) = ChatState.cacheKey(Auth.user.id.orEmpty(), conversationId, env)
+
+    /** Notification previews ONLY load the saved identity; never register, generate or rotate. */
+    suspend fun preview(userId: String, conversationId: String, message: JsonElement): String? = withContext(Dispatchers.IO) {
+        val envelope = message["e2e"] ?: return@withContext message["body"].str
+        try {
+            val key = load(userId) ?: return@withContext null
+            E2eCrypto.decrypt(conversationId, envelope, key.deviceId.orEmpty(), key.privatePkcs8)
+        }
+        catch (_: Exception) { null }
+    }
 
     // ── Sending ─────────────────────────────────────────────────────
     private suspend fun keys(conversationId: String) = Http.request("GET", "/chat/conversations/${oid(conversationId)}/e2e-keys")
@@ -91,13 +106,19 @@ object E2e {
      * [request] performs the call; a 409 "devices changed" is retried once.
      */
     suspend fun send(conversationId: String, text: String, extra: Map<String, Any?> = emptyMap(), request: suspend (JsonObject) -> JsonElement): JsonElement {
+        val session = Auth.generation
         suspend fun attempt(): JsonElement {
-            val me = runCatching { ensureDevice() }.getOrNull()
+            ChatSync.requireSession(session)
+            val me = ensureDevice()
             val k = if (me != null) keys(conversationId) else null
-            if (k == null || !k["complete"].bool) return request(JsonObject(mapOf("body" to toJson(text)) + extra.mapValues { toJson(it.value) }))
+            if (k == null || !k["complete"].bool) {
+                ChatSync.requireSession(session)
+                return request(JsonObject(mapOf("body" to toJson(text)) + extra.mapValues { toJson(it.value) }))
+            }
+            ChatSync.requireSession(session)
             val recipients = k["devices"].list.map { E2eCrypto.Recipient(it["deviceId"].str!!, it["publicKey"].str!!) }
             val env = withContext(Dispatchers.Default) { E2eCrypto.encrypt(conversationId, text, recipients) }
-            synchronized(plain) { plain[envId(env)] = text }
+            ChatSync.requireSession(session)
             return request(JsonObject(mapOf("e2e" to env) + extra.mapValues { toJson(it.value) }))
         }
         return try {
@@ -108,11 +129,13 @@ object E2e {
     }
 
     // ── Reading ─────────────────────────────────────────────────────
-    fun cached(env: JsonElement): String? = synchronized(plain) { plain[envId(env)] }
+    fun cached(conversationId: String, env: JsonElement): String? = synchronized(plain) { plain[envId(conversationId, env)] }
 
     /** Plain text of an envelope on this phone (never throws). */
     suspend fun open(conversationId: String, env: JsonElement): String {
-        cached(env)?.let { return it }
+        val session = Auth.generation
+        val cacheKey = envId(conversationId, env)
+        cached(conversationId, env)?.let { return it }
         val me = try { ensureDevice() } catch (_: Exception) { return FAILED } ?: return FAILED
         val text = withContext(Dispatchers.Default) {
             try {
@@ -123,7 +146,8 @@ object E2e {
                 FAILED
             }
         }
-        synchronized(plain) { plain[envId(env)] = text }
+        if (!ChatSync.valid(session)) return FAILED
+        synchronized(plain) { plain[cacheKey] = text }
         return text
     }
 
@@ -143,7 +167,7 @@ object E2e {
 @Composable
 fun rememberChatText(conversationId: String?, item: JsonElement?): String? {
     val env = item["e2e"]
-    val initial = if (env == null) item["body"].str else E2e.cached(env) ?: E2e.PENDING
+    val initial = if (env == null) item["body"].str else E2e.cached(conversationId.orEmpty(), env) ?: E2e.PENDING
     return produceState(initial, conversationId, env, item["body"].str) {
         value = if (env != null && conversationId != null) E2e.open(conversationId, env) else item["body"].str
     }.value

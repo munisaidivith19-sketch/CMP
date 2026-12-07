@@ -76,25 +76,14 @@ object InAppBanner {
                 if (Nav.tab == "notifications" && Nav.stack.size == 1) return
                 Banner(nextKey++, p["title"].str ?: "New notification", p["message"].text, Push.safeLink(p["link"].str), p["category"].str == "chat")
             }
-            "chat:message" -> {
-                val conversation = p["conversationId"].str ?: return
-                val message = p["message"]
-                if (sameId(message["sender"], Auth.user.id)) return
-                // Reading that conversation right now.
-                if (Nav.stack.lastOrNull()?.route?.path == "/chat/$conversation") return
-                val title = message["sender"]["name"].str ?: "New message"
-                val env = message["e2e"]
-                if (env != null) {
-                    // End-to-end encrypted: decrypt on this phone, then show it.
-                    E2e.scope.launch { current.value = Banner(nextKey++, title, E2e.open(conversation, env), "/chat/$conversation", true) }
-                    return
-                }
-                val text = message["body"].text ?: if (message["attachments"].list.isNotEmpty()) "📎 Attachment" else null
-                Banner(nextKey++, title, text, "/chat/$conversation", true)
-            }
+            "chat:message" -> return // ChatAlerts owns decryption, preferences and deduplication.
             else -> return
         }
         current.value = banner
+    }
+
+    fun showChat(title: String, text: String, link: String) {
+        current.value = Banner(nextKey++, title, text, link, true)
     }
 
     fun dismiss() {

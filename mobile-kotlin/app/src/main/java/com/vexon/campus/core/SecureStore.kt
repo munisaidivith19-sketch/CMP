@@ -26,9 +26,10 @@ object SecureStore {
         prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     }
 
-    private fun key(): SecretKey {
+    private fun key(create: Boolean = true): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        check(create) { "Secure storage key is unavailable" }
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         gen.init(
             KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
@@ -41,14 +42,17 @@ object SecureStore {
     }
 
     @Synchronized
-    fun get(name: String): String? {
+    fun get(name: String, preserveOnFailure: Boolean = false): String? {
         val stored = prefs.getString(name, null) ?: return null
         return try {
             val bytes = Base64.decode(stored, Base64.NO_WRAP)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12))
+            cipher.init(Cipher.DECRYPT_MODE, key(create = false), GCMParameterSpec(128, bytes, 0, 12))
             String(cipher.doFinal(bytes, 12, bytes.size - 12), Charsets.UTF_8)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            // Chat setup/notification reads must never replace a saved identity
+            // merely because Keystore was temporarily unavailable.
+            if (preserveOnFailure) throw IllegalStateException("Saved chat identity is temporarily unavailable", error)
             // Key was reset (e.g. lock screen removed) — the value is unrecoverable.
             prefs.edit().remove(name).apply()
             null

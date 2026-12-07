@@ -45,6 +45,9 @@ import { focusOnMount } from '../../utils/focus';
 import { ensureDevice, sendSecure, useDecrypted, TEXT } from '../../services/e2e';
 import { acknowledgeReceived, flushChatDelivery } from '../../services/chatDelivery';
 import { mergeMessages, mergeReceipt, messageStatus, receiptLabel } from '../../utils/chatReceipts';
+import { canReadThread, chatSession } from '../../utils/chatSession';
+import { store } from '../../app/store';
+import { api } from '../../services/api';
 
 const convIdOf = (c) => c._id;
 
@@ -327,7 +330,7 @@ const MessageBubble = memo(function MessageBubble({ m, mine, showAuthor, readSta
             {fmtTime(m.createdAt)}
             {mine && !deleted && (
               <span title={receiptLabel(m, readState)} aria-label={receiptLabel(m, readState)} className={cn('ml-1 rounded-full bg-white px-1 py-0.5', readState === 'read' ? 'text-blue-600' : 'text-slate-500')}>
-                {readState === 'sent' ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />}
+                {['sent', 'unknown'].includes(readState) ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />}
               </span>
             )}
           </span>
@@ -350,6 +353,10 @@ const MessageBubble = memo(function MessageBubble({ m, mine, showAuthor, readSta
 });
 
 function Thread({ id, me, presence, typingUsers }) {
+  const session = useSelector((s) => chatSession(s.auth));
+  const live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  const valid = () => live.current && chatSession(store.getState().auth) === session;
   const navigate = useNavigate();
   const { data: conv, isLoading: convLoading, error: convError, refetch } = useGetConversationQuery(id);
   const { data: first, isLoading, error, refetch: refetchMessages } = useGetMessagesQuery({ id, limit: 40 }, { refetchOnMountOrArgChange: true });
@@ -409,12 +416,15 @@ function Thread({ id, me, presence, typingUsers }) {
     if (!latest) return undefined;
     const markVisible = async () => {
       const el = scrollRef.current;
-      if (reading.current || lastRead.current === latest._id || document.visibilityState !== 'visible' || !document.hasFocus() || q.trim() ||
-          !el || el.scrollHeight - el.scrollTop - el.clientHeight > 80 || Object.values(TEXT).includes(latest.body)) return;
+      if (reading.current || lastRead.current === latest._id || !canReadThread({
+        visible: document.visibilityState === 'visible', focused: document.hasFocus(), active: valid(),
+        atBottom: el && el.scrollHeight - el.scrollTop - el.clientHeight <= 80,
+        searching: Boolean(q.trim()), readable: !Object.values(TEXT).includes(latest.body),
+      })) return;
       reading.current = true;
       try {
         await markReadRequest({ id, throughMessageId: latest._id }).unwrap();
-        lastRead.current = latest._id;
+        if (valid()) lastRead.current = latest._id;
       } catch { /* retry when focused, scrolled, reconnected, or on the timer */ }
       finally { reading.current = false; }
     };
@@ -433,7 +443,22 @@ function Thread({ id, me, presence, typingUsers }) {
     };
   }, [view, id, markReadRequest, q]);
 
-  useSocketEvent('connect', () => { lastRead.current = null; refetchMessages(); void flushChatDelivery(); });
+  useSocketEvent('connect', () => {
+    if (!valid()) return;
+    lastRead.current = null; refetchMessages(); void flushChatDelivery();
+    // Latest history does not include older loaded outgoing messages.
+    void (async () => {
+      for (const m of messages.filter((m) => sameId(m.sender, me) && m.receipt?.state !== 'read')) {
+        if (!valid()) return;
+        const request = store.dispatch(api.endpoints.getChatMessage.initiate({ id, messageId: m._id }, { forceRefetch: true }));
+        try {
+          const record = await request.unwrap();
+          if (valid()) setMessages((prev) => mergeMessages(prev, [record]));
+        } catch { /* removed or inaccessible messages stay unchanged */ }
+        finally { request.unsubscribe(); }
+      }
+    })();
+  });
   useSocketEvent('chat:receipt', ({ conversationId, messageId, receipt, readBy }) => {
     if (conversationId !== id) return;
     receipts.current.set(messageId, mergeReceipt(receipts.current.get(messageId), receipt));

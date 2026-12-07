@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useSelector } from 'react-redux';
+import { previewEnabled, setPreviewEnabled } from '../services/chatAlerts';
 import { useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck, Trash2 } from 'lucide-react';
 import {
@@ -12,6 +14,9 @@ import { NotificationIcon } from '../components/layout/NotificationBell';
 import { timeAgo } from '../utils/format';
 
 export default function Notifications() {
+  const userId = useSelector((s) => s.auth.user?._id);
+  const [previews, setPreviews] = useState(() => previewEnabled(userId));
+  const [permission, setPermission] = useState(() => typeof Notification === 'undefined' ? 'unsupported' : Notification.permission);
   const navigate = useNavigate();
   const [filter, setFilter] = useState('all');
   const [page, setPage] = useState(1);
@@ -32,6 +37,17 @@ export default function Notifications() {
           </Button>
         }
       />
+      <Card className="mb-4 space-y-3 p-4">
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={previews} onChange={(e) => { setPreviews(e.target.checked); setPreviewEnabled(userId, e.target.checked); }} />
+          Show chat message previews on this browser
+        </label>
+        <p className="text-xs muted">Browser alerts work while CMP is open in a tab. Hidden previews show “New message”.</p>
+        {permission === 'default' && <Button variant="soft" onClick={async () => {
+          try { setPermission(await Notification.requestPermission()); } catch { setPermission('denied'); }
+        }}>Enable browser chat notifications</Button>}
+        {permission !== 'default' && <p className="text-xs muted">Browser notifications: {permission}. In-app chat alerts remain available.</p>}
+      </Card>
       <Tabs
         className="mb-4"
         value={filter}

@@ -68,6 +68,7 @@ import com.vexon.campus.core.Api
 import com.vexon.campus.core.errMsg
 import com.vexon.campus.core.get
 import com.vexon.campus.core.int
+import com.vexon.campus.core.id
 import com.vexon.campus.core.jsonOf
 import com.vexon.campus.core.rememberMutation
 import com.vexon.campus.core.strings
@@ -121,6 +122,8 @@ fun NotificationSettingsScreen() {
         batteryRestricted = Push.batteryRestricted(context)
         onPauseOrDispose {}
     }
+    val previewUser = com.vexon.campus.core.Auth.user.id.orEmpty()
+    var chatPreviews by remember(previewUser) { mutableStateOf(com.vexon.campus.push.ChatAlerts.previewsEnabled(previewUser)) }
     val role = me().role
     val teaches = role in setOf("faculty", "hod")
 
@@ -130,6 +133,13 @@ fun NotificationSettingsScreen() {
 
     Screen {
         Header("Notifications", "Choose what reaches this phone", back = true)
+        RowCard(Wide) {
+            Column(Modifier.weight(1f)) { Strong("Chat previews"); Small("Show message text on this device when unlocked") }
+            Switch(checked = chatPreviews, onCheckedChange = {
+                chatPreviews = it
+                com.vexon.campus.push.ChatAlerts.setPreviews(previewUser, it)
+            })
+        }
         RowCard(Wide, background = if (permission) C.successSoft else C.warningSoft) {
             androidx.compose.material3.Icon(if (permission) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff, null, tint = if (permission) C.emeraldText else C.amberText)
             Column(Modifier.weight(1f)) {

@@ -40,6 +40,12 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material3.Icon
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.vexon.campus.core.ChatSync
+import com.vexon.campus.core.ChatState
+import com.vexon.campus.core.Auth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -300,8 +306,8 @@ fun ThreadScreen(id: String) {
     val me = me()
     val convQ = Api.conversation(id)
     // Always fresh on open (RTK `refetchOnMountOrArgChange`).
-    val first = rememberQuery("thread:$id", keep = false) { Api.messages(id, mapOf("limit" to 40)) }
-    val messages = remember { mutableStateListOf<JsonElement>() }
+    val first = rememberQuery("thread:${Auth.generation}:$id", keep = false) { Api.messages(id, mapOf("limit" to 40)) }
+    val messages = remember(id, Auth.generation) { mutableStateListOf<JsonElement>() }
     var hasMore by remember { mutableStateOf(false) }
     var loadingOlder by remember { mutableStateOf(false) }
     var text by rememberSaveable { mutableStateOf("") }
@@ -317,7 +323,35 @@ fun ThreadScreen(id: String) {
 
     SocketRoom("chat:join", "chat:leave", id)
 
-    fun markRead() = scope.launch { Realtime.emitWithAck("chat:read", jsonOf("conversationId" to id)) }
+    val session = Auth.generation
+    val receiptStates by ChatSync.receipts.collectAsState()
+    var resumed by remember { mutableStateOf(false) }
+    val activeThread = Nav.stack.lastOrNull()?.route?.path == "/chat/$id"
+    LifecycleResumeEffect(id, session, activeThread) {
+        resumed = activeThread
+        if (activeThread) ChatSync.viewing(id)
+        onPauseOrDispose {
+            resumed = false
+            if (ChatSync.visibleConversation == id) ChatSync.viewing(null)
+        }
+    }
+    LaunchedEffect(id, resumed, messages.toList()) {
+        if (!resumed) return@LaunchedEffect
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.key.toString() } }.collect { visible ->
+            ChatState.readBoundary(messages, visible, resumed, activeThread)?.let { ChatSync.readVisible(id, it, session) }
+        }
+    }
+    SocketEvent("connect") {
+        first.refetch()
+        scope.launch {
+            for (message in messages.toList().filter { sameId(it["sender"], me) }) {
+                try {
+                    val fresh = ChatSync.request(session, "GET", "/chat/conversations/$id/messages/" + message.id)
+                    ChatSync.received(id, listOf(fresh), session)
+                } catch (_: Exception) { break }
+            }
+        }
+    }
 
     // End-to-end encrypted chat: this phone's key, and whether every participant has one.
     var e2eOn by remember { mutableStateOf<Boolean?>(null) }
@@ -325,11 +359,13 @@ fun ThreadScreen(id: String) {
 
     LaunchedEffect(first.data) {
         first.data?.let { f ->
+            ChatSync.received(id, f["messages"].list, session)
             val opened = E2e.revealAll(id, f["messages"].list)
+            ChatSync.requireSession(session)
+            val merged = (messages + opened).associateBy { it.id }.values.sortedWith(compareBy<JsonElement> { it["createdAt"].str }.thenBy { it.id })
             messages.clear()
-            messages += opened
+            messages += merged
             hasMore = (f["pagination"]["total"].int ?: 0) > messages.size
-            markRead()
         }
     }
 
@@ -338,9 +374,10 @@ fun ThreadScreen(id: String) {
         if (p["conversationId"].str != id) return@SocketEvent
         val raw = p["message"] ?: return@SocketEvent
         typingIds.removeAll { sameId(raw["sender"], it) }
-        if (!sameId(raw["sender"], me)) markRead()
+        ChatSync.received(id, listOf(raw), session)
         scope.launch {
             val message = E2e.reveal(id, raw) ?: return@launch
+            ChatSync.requireSession(session)
             if (messages.none { it.id == message.id }) messages += message
         }
     }
@@ -350,17 +387,6 @@ fun ThreadScreen(id: String) {
         val mid = p["messageId"].str
         val i = messages.indexOfFirst { it.id == mid }
         if (i >= 0) messages[i] = messages[i].with("body" to "This message was deleted", "deletedAt" to java.time.Instant.now().toString(), "replyTo" to null)
-    }
-    SocketEvent("chat:read") { a ->
-        val p = a.firstOrNull()
-        val userId = p["userId"].str
-        if (p["conversationId"].str != id || userId == null || userId == me.id) return@SocketEvent
-        messages.indices.forEach { i ->
-            val m = messages[i]
-            if (sameId(m["sender"], me) && m["readBy"].list.none { sameId(it, userId) }) {
-                messages[i] = m.with("readBy" to (m["readBy"].list + JsonPrimitive(userId)))
-            }
-        }
     }
     SocketEvent("chat:typing") { a ->
         val p = a.firstOrNull()
@@ -398,6 +424,8 @@ fun ThreadScreen(id: String) {
         send.launch(onError = { Dialogs.alert("Message not sent", errMsg(it)) }) {
             val extra = replyTo?.id?.let { mapOf("replyTo" to it) } ?: emptyMap()
             val sent = E2e.send(id, body, extra) { payload -> Api.sendMessage(id, payload) }
+            ChatSync.requireSession(session)
+            ChatSync.received(id, listOf(sent), session)
             val msg = E2e.reveal(id, sent) ?: sent
             if (messages.none { it.id == msg.id }) messages += msg
             text = ""
@@ -410,8 +438,10 @@ fun ThreadScreen(id: String) {
         if (loadingOlder) return
         loadingOlder = true
         scope.launch {
-            runCatching { Api.messages(id, mapOf("before" to oldest["createdAt"].str, "limit" to 40)) }.getOrNull()?.let { res ->
+            runCatching { Api.messages(id, mapOf("before" to oldest["createdAt"].str, "beforeId" to oldest.id, "limit" to 40)) }.getOrNull()?.let { res ->
+                ChatSync.received(id, res["messages"].list, session)
                 val older = E2e.revealAll(id, res["messages"].list.filter { m -> messages.none { it.id == m.id } })
+                ChatSync.requireSession(session)
                 messages.addAll(0, older)
                 hasMore = (res["pagination"]["total"].int ?: 0) > res["messages"].list.size
             }
@@ -482,7 +512,7 @@ fun ThreadScreen(id: String) {
                     val mine = sameId(m["sender"], me)
                     val prev = reversed.getOrNull(index + 1)
                     val newDay = prev == null || Fmt.parse(prev["createdAt"])?.toLocalDate() != Fmt.parse(m["createdAt"])?.toLocalDate()
-                    val read = mine && others.isNotEmpty() && others.all { o -> m["readBy"].list.any { sameId(it, o) } }
+                    val receipt = ChatState.state(ChatState.merge(m["receipt"], receiptStates["$id/${m.id}"]))
                     val deleted = m["deletedAt"] != null
                     Column {
                         if (newDay) Small(dayLabel(m["createdAt"]), Wide.padding(vertical = 8.dp), C.muted, TextAlign.Center)
@@ -517,8 +547,9 @@ fun ThreadScreen(id: String) {
                                     Row(Modifier.align(Alignment.End).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         T(Fmt.time(m["createdAt"]), Type.small.copy(fontSize = 10.sp), color = if (mine) Color(0xBFFFFFFF) else C.muted)
                                         if (mine && !deleted) Icon(
-                                            if (read) Icons.Rounded.DoneAll else Icons.Rounded.Check, if (read) "Read" else "Sent",
-                                            Modifier.size(13.dp), tint = if (read) Color.White else Color(0xBFFFFFFF),
+                                            if (receipt in listOf("read", "delivered")) Icons.Rounded.DoneAll else Icons.Rounded.Check,
+                                            when (receipt) { "read" -> "Read"; "delivered" -> "Delivered"; "sent" -> "Sent"; else -> "Sent; historical delivery unknown" },
+                                            Modifier.size(13.dp), tint = if (receipt == "read") Color(0xFF64B5F6) else Color(0xFFB0BEC5),
                                         )
                                     }
                                 }

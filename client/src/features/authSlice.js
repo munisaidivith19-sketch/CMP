@@ -1,6 +1,8 @@
 import { createSlice } from '@reduxjs/toolkit';
+import { sessionId } from '../utils/chatSession';
 
 const initialState = {
+  generation: 0,
   user: null,
   accessToken: null,
   // Seconds of inactivity after which the server ends this web session, or
@@ -14,6 +16,7 @@ const authSlice = createSlice({
   initialState,
   reducers: {
     setCredentials(state, { payload }) {
+      if (state.user?._id !== payload.user?._id || sessionId(state.accessToken) !== sessionId(payload.accessToken)) state.generation++;
       state.user = payload.user;
       state.accessToken = payload.accessToken;
       state.idleTimeoutSec = payload.idleTimeoutSec ?? null;
@@ -22,6 +25,7 @@ const authSlice = createSlice({
       state.user = payload;
     },
     loggedOut(state) {
+      state.generation++;
       state.user = null;
       state.accessToken = null;
       state.idleTimeoutSec = null;

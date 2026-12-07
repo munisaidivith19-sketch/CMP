@@ -134,6 +134,7 @@ export async function pushNow(userIds, { title, body, link, category = 'system',
         .map(async (t) => {
           const routing = category === 'chat' ? {
             version: data.version, type: data.type, conversationId: data.conversationId, messageId: data.messageId,
+            recipientId: String(t.user),
           } : {};
           const r = await sendToToken(t.token, { ...routing, title, body: body || '', link: link || '', category }, { priority: PRIORITY, ttlSeconds: pushTtlSeconds(category) });
           if (r === 'invalid') invalid.push(t.token);

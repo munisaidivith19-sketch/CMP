@@ -7,6 +7,7 @@ import com.vexon.campus.VexonApp
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -80,11 +81,13 @@ object Http {
         params: Map<String, Any?>? = null,
         body: Any? = null,
         timeoutMs: Long = 20_000,
+        chatSession: Long? = null,
     ): JsonElement {
         var attempt = 0
         while (true) {
             try {
-                return authed(method, path, params, body, timeoutMs)
+                if (chatSession != null) ChatSync.requireSession(chatSession)
+                return authed(method, path, params, body, timeoutMs, chatSession)
             } catch (e: ApiException) {
                 if (method != "GET" || !e.isNetwork || attempt >= 2) throw e
                 attempt++
@@ -93,19 +96,24 @@ object Http {
         }
     }
 
-    private suspend fun authed(method: String, path: String, params: Map<String, Any?>?, body: Any?, timeoutMs: Long): JsonElement {
+    private suspend fun authed(method: String, path: String, params: Map<String, Any?>?, body: Any?, timeoutMs: Long, chatSession: Long?): JsonElement {
         try {
             val res = try {
                 raw(method, path, params, body, timeoutMs, Auth.accessToken)
             } catch (e: ApiException) {
                 if (e.status != 401 || NO_RETRY.any { path.startsWith(it) }) throw e
+                if (chatSession != null) ChatSync.requireSession(chatSession)
                 when (val r = Auth.refreshSession()) {
-                    is RefreshResult.Ok -> raw(method, path, params, body, timeoutMs, Auth.accessToken)
+                    is RefreshResult.Ok -> {
+                        if (chatSession != null) ChatSync.requireSession(chatSession)
+                        raw(method, path, params, body, timeoutMs, Auth.accessToken)
+                    }
                     RefreshResult.Offline -> throw e
-                    RefreshResult.Expired -> { Auth.sessionExpired(); throw e }
+                    RefreshResult.Expired -> { withContext(Dispatchers.Main.immediate) { Auth.sessionExpired() }; throw e }
                 }
             }
             Connection.set(true)
+            if (chatSession != null) ChatSync.requireSession(chatSession)
             return res
         } catch (e: ApiException) {
             Connection.set(!e.isNetwork)
@@ -191,14 +199,24 @@ object Auth {
         val ready: Boolean = false,
         /** True when the server ended the session (revoked, expired, password changed) — not a manual sign-out. */
         val sessionEnded: Boolean = false,
+        val generation: Long = 0,
     )
 
     val state = kotlinx.coroutines.flow.MutableStateFlow(State())
     val accessToken: String? get() = state.value.accessToken
     val user: JsonElement? get() = state.value.user
+    val generation: Long get() = state.value.generation
+    val chatSessionKey: String? get() = user.id?.let { userId -> sessionId(accessToken)?.let { "$userId:$it" } }
+
+    private fun sessionId(token: String?): String? = runCatching {
+        parseJson(String(java.util.Base64.getUrlDecoder().decode(token!!.split('.')[1])))["sid"].str
+    }.getOrNull()
 
     fun setCredentials(session: JsonElement) {
-        state.value = state.value.copy(user = session["user"], accessToken = session["accessToken"].str, sessionEnded = false)
+        val changed = user.id != session["user"].id || sessionId(accessToken) != sessionId(session["accessToken"].str)
+        state.value = state.value.copy(user = session["user"], accessToken = session["accessToken"].str, sessionEnded = false, generation = generation + if (changed) 1 else 0)
+        runCatching { SecureStore.set("chat_account", user.id) }
+        if (changed) ChatSync.reset()
     }
 
     fun setUser(user: JsonElement?) {
@@ -206,12 +224,16 @@ object Auth {
     }
 
     fun loggedOut() {
-        state.value = state.value.copy(user = null, accessToken = null, sessionEnded = false)
+        SecureStore.delete("chat_account")
+        state.value = state.value.copy(user = null, accessToken = null, sessionEnded = false, generation = generation + 1)
+        ChatSync.reset()
     }
 
     /** The server rejected the session: sign out and tell the user why on the sign-in screen. */
     fun sessionExpired() {
-        state.value = state.value.copy(user = null, accessToken = null, sessionEnded = state.value.user != null)
+        SecureStore.delete("chat_account")
+        state.value = state.value.copy(user = null, accessToken = null, sessionEnded = state.value.user != null, generation = generation + 1)
+        ChatSync.reset()
     }
 
     fun sessionChecked() {
@@ -224,6 +246,7 @@ object Auth {
 
     private val refreshLock = Mutex()
     private var inflight: CompletableDeferred<RefreshResult>? = null
+    private var inflightGeneration = -1L
 
     /**
      * Exchange the stored refresh token for a new session. The server rotates the
@@ -231,30 +254,48 @@ object Auth {
      * single in-flight refresh is shared by every caller.
      */
     suspend fun refreshSession(): RefreshResult {
-        val (deferred, owner) = refreshLock.withLock {
-            inflight?.let { it to false } ?: CompletableDeferred<RefreshResult>().also { inflight = it }.let { it to true }
+        val deferred = refreshLock.withLock {
+            inflight?.takeIf { inflightGeneration == generation } ?: CompletableDeferred<RefreshResult>().also { pending ->
+                val started = generation
+                inflight = pending
+                inflightGeneration = started
+                // A notification timeout cancels its wait, not a rotating-token exchange
+                // shared with the Activity or another API request.
+                QueryClient.scope.launch {
+                    try { pending.complete(doRefresh(started)) }
+                    catch (e: Throwable) { pending.completeExceptionally(e) }
+                    finally {
+                        withContext(kotlinx.coroutines.NonCancellable) {
+                            refreshLock.withLock { if (inflight === pending) inflight = null }
+                        }
+                    }
+                }
+            }
         }
-        if (!owner) return deferred.await()
-        val result = try {
-            doRefresh()
-        } finally {
-            refreshLock.withLock { inflight = null }
-        }
-        deferred.complete(result)
-        return result
+        return deferred.await()
     }
 
-    private suspend fun doRefresh(): RefreshResult {
+    private suspend fun doRefresh(started: Long): RefreshResult {
+        if (started != generation) throw kotlinx.coroutines.CancellationException("Session changed")
         val token = withContext(Dispatchers.IO) { readRefreshToken() }
+        if (started != generation) throw kotlinx.coroutines.CancellationException("Session changed")
         if (token == null || ServerConfig.apiUrl.isEmpty()) return RefreshResult.Expired
         return try {
             val session = Http.postPublic("/auth/refresh", jsonOf("refreshToken" to token))
-            withContext(Dispatchers.IO) { saveRefreshToken(session["refreshToken"].str) }
-            setCredentials(session)
+            if (started != generation) throw kotlinx.coroutines.CancellationException("Session changed")
+            withContext(Dispatchers.Main.immediate) {
+                if (started != generation) throw kotlinx.coroutines.CancellationException("Session changed")
+                saveRefreshToken(session["refreshToken"].str)
+                setCredentials(session)
+            }
             RefreshResult.Ok(session)
         } catch (e: ApiException) {
             if (e.status == 401) {
-                withContext(Dispatchers.IO) { clearRefreshToken() }
+                if (started != generation) throw kotlinx.coroutines.CancellationException("Session changed")
+                withContext(Dispatchers.Main.immediate) {
+                    if (started != generation) throw kotlinx.coroutines.CancellationException("Session changed")
+                    clearRefreshToken()
+                }
                 RefreshResult.Expired
             } else RefreshResult.Offline // network down / server error — keep the stored token
         }

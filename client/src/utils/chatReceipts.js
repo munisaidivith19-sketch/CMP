@@ -23,13 +23,14 @@ export function mergeMessages(previous, incoming) {
 }
 
 export function messageStatus(message, others = []) {
-  if (message.receipt && message.receipt.state !== 'unknown') return message.receipt.state;
+  if (message.receipt) return message.receipt.state;
   // Legacy groups retain their old display, without inventing recipient snapshots.
   return others.length && others.every((o) => message.readBy?.some((id) => String(id?._id || id) === String(o?._id || o))) ? 'read' : 'sent';
 }
 
 export function receiptLabel(message, state) {
   const r = message.receipt;
+  if (state === 'unknown') return 'Sent; historical delivery and read status unavailable';
   if (r?.legacy && r.recipientCount == null) return state === 'read' ? 'Read by current members; historical delivery status unavailable' : 'Sent; historical delivery status unavailable';
   if (state === 'read') return r?.recipientCount > 1 ? 'Read by all recipients' : 'Read';
   if (state === 'delivered') return r?.recipientCount > 1 ? 'Delivered to all recipients' : 'Delivered';
@@ -63,7 +64,18 @@ export function createDeliveryQueue(send, { schedule = setTimeout, cancel = clea
           if (stopped) return;
           batch.forEach((id) => { ids.delete(id); remember(`${conversationId}:${id}`); });
         } catch (err) {
-          if ([400, 403, 404, 422].includes(err?.status)) batch.forEach((id) => ids.delete(id));
+          if ([400, 403, 404, 422].includes(err?.status)) {
+            // A deleted/ineligible record rejects the whole batch. Salvage the others.
+            if (batch.length > 1) for (const id of batch) {
+              if (stopped) return;
+              try { await send(conversationId, [id]); ids.delete(id); remember(`${conversationId}:${id}`); }
+              catch (single) {
+                if ([400, 403, 404, 422].includes(single?.status)) ids.delete(id);
+                else failed = true;
+              }
+            }
+            else batch.forEach((id) => ids.delete(id));
+          }
           else { failed = true; break; }
         }
         if (!ids.size) pending.delete(conversationId);

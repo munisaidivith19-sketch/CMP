@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
+import { store } from '../app/store';
+import { chatSession } from '../utils/chatSession';
 
 let socket = null;
 
@@ -27,28 +29,34 @@ export function connectSocket(getToken, { onUnauthorized } = {}) {
     transports: ['websocket', 'polling'],
     auth: (cb) => cb({ token: getToken() }),
   });
+  const source = socket;
+  const owner = chatSession(store.getState().auth);
+  const valid = () => socket === source && chatSession(store.getState().auth) === owner;
 
-  socket.onAny((event, ...args) => dispatch(event, args));
+  socket.onAny((event, ...args) => { if (valid()) dispatch(event, args); });
   socket.on('connect', () => {
+    if (!valid()) return;
     connectHooks.forEach((fn) => fn(socket));
     dispatch('connect', []);
   });
 
   let retrying = false;
   const reauth = async () => {
-    if (retrying || !onUnauthorized) return;
+    if (!valid() || retrying || !onUnauthorized) return;
     retrying = true;
     const ok = await onUnauthorized().catch(() => false);
     retrying = false;
     // Socket.io does not auto-retry after a middleware rejection.
-    if (ok && socket && !socket.connected) socket.connect();
+    if (ok && valid() && !source.connected) source.connect();
   };
   socket.on('connect_error', (err) => {
+    if (!valid()) return;
     dispatch('disconnect', []);
     if (err?.message === 'unauthorized') void reauth();
   });
   // The server drops sockets of revoked sessions ("io server disconnect").
   socket.on('disconnect', (reason) => {
+    if (!valid()) return;
     dispatch('disconnect', [reason]);
     if (reason === 'io server disconnect') void reauth();
   });

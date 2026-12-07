@@ -5,6 +5,7 @@ import { broadcastSession, markIdleLogout } from './sessionSync';
 import { isCsrfRejection, readCsrfToken } from './csrfCookie';
 import { apiErrorKind, reportClientError } from './errorReporter';
 import { sanitizeApiError } from './safeError.js';
+import { chatSession } from '../utils/chatSession';
 
 /** The double-submit CSRF token; every cookie-carrying write must echo it in X-CSRF-Token. */
 export function getCsrfCookie() {
@@ -56,8 +57,12 @@ const NO_RETRY = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logou
 
 /** Access tokens are short-lived: on a 401, refresh once and replay the request. */
 const baseQueryWithReauth = async (args, api, extra) => {
+  const origin = chatSession(api.getState().auth);
+  const stale = () => origin !== chatSession(api.getState().auth);
+  const cancelled = () => ({ error: { status: 'CUSTOM_ERROR', error: 'Session changed' } });
   let result = await rawBaseQuery(args, api, extra);
   const url = typeof args === 'string' ? args : args.url;
+  if (stale()) return cancelled();
   if (result.error?.status === 401 && !NO_RETRY.some((p) => url.startsWith(p))) {
     // Idle expiry is final — the session is revoked server-side, so there is
     // nothing to refresh. Sign out here and in every other tab.
@@ -68,8 +73,10 @@ const baseQueryWithReauth = async (args, api, extra) => {
       return result;
     }
     const session = await refreshSession();
+    if (stale()) return cancelled();
     if (session?.accessToken) {
       api.dispatch(setCredentials(session));
+      if (stale()) return cancelled();
       result = await rawBaseQuery(args, api, extra);
     } else {
       api.dispatch(loggedOut());
@@ -79,11 +86,14 @@ const baseQueryWithReauth = async (args, api, extra) => {
   // fresh token pair, then the write is replayed once with the new header.
   if (isCsrfRejection(result.error) && !NO_RETRY.some((p) => url.startsWith(p))) {
     const session = await refreshSession();
+    if (stale()) return cancelled();
     if (session?.accessToken) {
       api.dispatch(setCredentials(session));
+      if (stale()) return cancelled();
       result = await rawBaseQuery(args, api, extra);
     }
   }
+  if (stale()) return cancelled();
   // An Admin's module was unticked meanwhile: refetch the live module list so
   // the sidebar drops it and the route guard leaves its page (with a message).
   if (result.error?.status === 403 && result.error.data?.code === 'POLICY_DENIED' && apiRef && Date.now() - lastPolicyRefresh > 3000) {
@@ -425,6 +435,7 @@ export const api = createApi({
     getConversations: b.query({ query: (params) => ({ url: '/chat/conversations', params }), providesTags: ['Chat'] }),
     getConversation: b.query({ query: (id) => `/chat/conversations/${id}`, providesTags: (_r, _e, id) => [{ type: 'Chat', id }] }),
     getChatUnread: b.query({ query: () => '/chat/unread', providesTags: ['Chat'] }),
+    getChatNotificationPreferences: b.query({ query: () => '/notifications/preferences', providesTags: ['Notification'] }),
     createConversation: b.mutation({ query: (body) => ({ url: '/chat/conversations', method: 'POST', body }), invalidatesTags: ['Chat'] }),
     getMessages: b.query({
       query: ({ id, ...params }) => ({ url: `/chat/conversations/${id}/messages`, params }),

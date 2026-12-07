@@ -25,7 +25,12 @@ private fun get(
     skip: Boolean = false,
     pollMs: Long = 0,
     keep: Boolean = true,
-): Query = rememberQuery(keyOf(path, params), tags.toSet(), skip, pollMs, keep) { Http.request("GET", path, params) }
+): Query {
+    val chatSession = if (path.startsWith("/chat/")) Auth.generation else null
+    return rememberQuery((chatSession?.let { "$it:" } ?: "") + keyOf(path, params), tags.toSet(), skip, pollMs, keep) {
+        Http.request("GET", path, params, chatSession = chatSession)
+    }
+}
 
 private suspend fun send(method: String, path: String, body: Any? = null, vararg invalidates: String, timeoutMs: Long = 20_000): JsonElement {
     val res = Http.request(method, path, body = body, timeoutMs = timeoutMs)
@@ -127,7 +132,11 @@ object Api {
     // FCM device registration (bound by the server to this account and session) and notification preferences.
     suspend fun registerDevice(token: String) = post("/devices", jsonOf("token" to token, "deviceName" to "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".take(80), "appVersion" to com.vexon.campus.BuildConfig.VERSION_NAME))
     @Composable fun notificationPrefs(skip: Boolean = false) = get("/notifications/preferences", "NotificationPrefs", skip = skip)
-    suspend fun updateNotificationPrefs(body: JsonElement) = put("/notifications/preferences", body, "NotificationPrefs")
+    suspend fun updateNotificationPrefs(body: JsonElement): JsonElement {
+        val result = put("/notifications/preferences", body, "NotificationPrefs")
+        Auth.user.id?.let { com.vexon.campus.push.ChatAlerts.savePrefs(it, result) }
+        return result
+    }
     suspend fun markAllNotificationsRead() = patch("/notifications/read-all", null, "Notification")
 
     // ── Chat ──────────────────────────────────────────
@@ -135,8 +144,8 @@ object Api {
     @Composable fun conversation(id: String) = get("/chat/conversations/${oid(id)}", "Chat")
     @Composable fun chatUnread(skip: Boolean = false) = get("/chat/unread", "Chat", skip = skip)
     suspend fun createConversation(body: JsonElement) = post("/chat/conversations", body, "Chat")
-    suspend fun messages(id: String, params: Params? = null) = Http.request("GET", "/chat/conversations/${oid(id)}/messages", params)
-    suspend fun sendMessage(id: String, body: JsonElement) = post("/chat/conversations/${oid(id)}/messages", body)
+    suspend fun messages(id: String, params: Params? = null) = Http.request("GET", "/chat/conversations/${oid(id)}/messages", params, chatSession = Auth.generation)
+    suspend fun sendMessage(id: String, body: JsonElement) = ChatSync.request(Auth.generation, "POST", "/chat/conversations/${oid(id)}/messages", body)
     suspend fun deleteMessage(id: String, msgId: String) = delete("/chat/conversations/${oid(id)}/messages/${oid(msgId)}")
     // HOD group builder: own-department years/sections, and every student of one class.
     @Composable fun peopleFilters(skip: Boolean = false) = get("/users/people-filters", "User", skip = skip)

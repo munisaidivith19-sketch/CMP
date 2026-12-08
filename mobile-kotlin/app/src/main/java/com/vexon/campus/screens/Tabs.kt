@@ -212,7 +212,8 @@ private val COE_TABS = setOf("index", "notifications", "profile")
 @Composable
 fun TabsScreen() {
     // The COE and the Office have no Chat or Campus modules (the server refuses them).
-    val coe = isCoe(me().role) || me().role in setOf("office", "transport")
+    val user = me()
+    val coe = isCoe(user.role) || user.role in setOf("office", "transport")
     val chatCount by com.vexon.campus.core.ChatSync.unread.collectAsState()
     val notes = Api.notifications(mapOf("limit" to 1))
     val holder = rememberSaveableStateHolder()
@@ -237,7 +238,7 @@ fun TabsScreen() {
         // A floating liquid-glass bar in its own row: it never covers the screen above it.
         val tabs = TAB_SPECS.filter { !coe || it.name in COE_TABS }
         LiquidTabBar(
-            tabs, Nav.tab,
+            tabs, Nav.tab, user,
             onSelect = { name ->
                 if (Nav.tab != name) {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -262,7 +263,7 @@ fun TabsScreen() {
  * so switching tabs never re-lays out the bar.
  */
 @Composable
-private fun LiquidTabBar(tabs: List<TabSpec>, current: String, onSelect: (String) -> Unit, count: (String) -> String?) {
+private fun LiquidTabBar(tabs: List<TabSpec>, current: String, user: JsonElement, onSelect: (String) -> Unit, count: (String) -> String?) {
     val shape = RoundedCornerShape(30.dp)
     val gap = 4.dp
     BoxWithConstraints(
@@ -282,13 +283,13 @@ private fun LiquidTabBar(tabs: List<TabSpec>, current: String, onSelect: (String
                 .border(1.dp, Glass.shine, RoundedCornerShape(24.dp)),
         )
         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            tabs.forEach { t -> TabItem(t, current == t.name, count(t.name), Modifier.weight(1f)) { onSelect(t.name) } }
+            tabs.forEach { t -> TabItem(t, current == t.name, count(t.name), user, Modifier.weight(1f)) { onSelect(t.name) } }
         }
     }
 }
 
 @Composable
-private fun TabItem(tab: TabSpec, selected: Boolean, count: String?, modifier: Modifier, onClick: () -> Unit) {
+private fun TabItem(tab: TabSpec, selected: Boolean, count: String?, user: JsonElement, modifier: Modifier, onClick: () -> Unit) {
     val tint by animateColorAsState(if (selected) Color.White else C.soft, tween(Motion.QUICK_MS), label = "tabTint")
     val lift by animateFloatAsState(if (selected) 1.1f else 1f, Motion.press(), label = "tabIcon")
     Column(
@@ -302,7 +303,13 @@ private fun TabItem(tab: TabSpec, selected: Boolean, count: String?, modifier: M
             if (count != null) androidx.compose.material3.Badge(containerColor = C.danger) {
                 Text(count, fontFamily = Jakarta, fontWeight = FontWeight.Bold, fontSize = 10.sp)
             }
-        }) { Icon(tab.icon, null, Modifier.size(22.dp).scale(lift), tint = tint) }
+        }) {
+            if (tab.name == "profile" && !user["avatar"].str.isNullOrBlank()) {
+                Box(Modifier.scale(lift)) { Avatar(user, size = 22.dp) }
+            } else {
+                Icon(tab.icon, null, Modifier.size(22.dp).scale(lift), tint = tint)
+            }
+        }
         Text(
             tab.title, color = tint, fontFamily = Jakarta, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
             fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -343,7 +350,12 @@ private fun Tiles(tiles: List<TileSpec>) {
 @Composable
 private fun Greeting(user: JsonElement, emoji: String, actions: @Composable () -> Unit = {}) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Avatar(user, size = 46.dp)
+        Box(
+            Modifier.clip(RoundedCornerShape(46.dp * 0.36f))
+                .clickable(role = Role.Button, onClickLabel = "Open profile") { Nav.push("/profile") },
+        ) {
+            Avatar(user, size = 46.dp)
+        }
         Column(Modifier.weight(1f)) {
             Small("${greeting()},")
             // Students see their full name (wrapping to a second line if it is long); staff keep the first name.

@@ -10,11 +10,12 @@ import assert from 'node:assert/strict';
 const profile = await mkdtemp(join(tmpdir(), 'cmp-chat-web-check-'));
 const chrome = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const require = createRequire(import.meta.url);
-const vite = spawn(process.execPath, [join(dirname(require.resolve('vite/package.json')), 'bin/vite.js'), '--host', '127.0.0.1', '--port', '5187', '--strictPort'], { windowsHide: true, stdio: 'ignore' });
+const vite = spawn(process.execPath, [join(dirname(require.resolve('vite/package.json')), 'bin/vite.js'), '--host', '127.0.0.1', '--port', '5187', '--strictPort', '--bypass-lock'], { windowsHide: true, stdio: 'ignore' });
 const browser = spawn(chrome, ['--headless=new', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=9337', `--user-data-dir=${profile}`, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
 const sockets = [];
+const keepAlive = setInterval(() => {}, 1000);
 const waitFor = async (url) => {
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 300; i++) {
     try { const r = await fetch(url); if (r.ok) return r; } catch { /* starting */ }
     await new Promise((r) => setTimeout(r, 100));
   }
@@ -33,7 +34,8 @@ async function tab() {
     if (value.error) p.reject(Error(value.error.message)); else p.resolve(value.result);
   });
   const send = (method, params = {}) => new Promise((resolve, reject) => {
-    const id = ++seq; pending.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params }));
+    const timer = setTimeout(() => reject(Error(`CDP timeout: ${method}`)), 15000);
+    const id = ++seq; pending.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } }); ws.send(JSON.stringify({ id, method, params }));
   });
   const evaluate = async (expression) => {
     const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
@@ -81,8 +83,20 @@ try {
   const empty = await b.evaluate(`policy.savedPreview({ allowed: true, message: { e2e: ${JSON.stringify(saved.envelope)} }, conversationId: '6650a1b2c3d4e5f601234567', userId: 'new-account', load: keys.loadDeviceRecord, decrypt: cryptoModule.decryptMessage })`);
   assert.equal(empty, 'New message');
   assert.equal(await b.evaluate('(async () => (await keys.loadDeviceRecord("new-account")) == null)()'), true);
-  console.log('PASS: real Chromium atomic cross-tab claims, IndexedDB non-extractable key across reload, local preview decryption, missing-key fallback without registration.');
+  const newDevice = await b.evaluate(`(async () => {
+    const device = { userId: 'new-account', deviceId: 'new-browser-device', ...await cryptoModule.generateDeviceKey() };
+    await keys.saveDeviceRecord(device);
+    const options = { allowed: true, conversationId: '6650a1b2c3d4e5f601234567', userId: 'new-account', load: keys.loadDeviceRecord, decrypt: cryptoModule.decryptMessage };
+    const old = await policy.savedPreview({ ...options, message: { e2e: ${JSON.stringify(saved.envelope)} } });
+    const e2e = await cryptoModule.encryptMessage(options.conversationId, 'Subsequent message', [device]);
+    const next = await policy.savedPreview({ ...options, message: { e2e } });
+    const hidden = await policy.savedPreview({ ...options, allowed: false, message: { e2e } });
+    return { old, next, hidden };
+  })()`);
+  assert.deepEqual(newDevice, { old: 'New message', next: 'Subsequent message', hidden: 'New message' });
+  console.log('PASS: real Chromium atomic cross-tab claims, IndexedDB non-extractable key across reload, local preview decryption, missing-key fallback without registration, new-device old-history exclusion and subsequent-message decryption, hidden previews.');
 } finally {
+  clearInterval(keepAlive);
   sockets.forEach((s) => s.close()); browser.kill(); vite.kill();
   await new Promise((r) => setTimeout(r, 1000));
   // Only the exact temporary profile created above is removed.

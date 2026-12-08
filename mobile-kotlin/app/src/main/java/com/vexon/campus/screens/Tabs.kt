@@ -304,7 +304,7 @@ private fun TabItem(tab: TabSpec, selected: Boolean, count: String?, user: JsonE
                 Text(count, fontFamily = Jakarta, fontWeight = FontWeight.Bold, fontSize = 10.sp)
             }
         }) {
-            if (tab.name == "profile" && !user["avatar"].str.isNullOrBlank()) {
+            if (tab.name == "profile" && com.vexon.campus.core.ServerConfig.assetUrl(user["avatar"].str) != null) {
                 Box(Modifier.scale(lift)) { Avatar(user, size = 22.dp) }
             } else {
                 Icon(tab.icon, null, Modifier.size(22.dp).scale(lift), tint = tint)

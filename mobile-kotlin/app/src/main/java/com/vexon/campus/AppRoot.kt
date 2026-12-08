@@ -194,6 +194,14 @@ fun AppRoot() {
         if (userId != null && notificationsOn) Push.register(context.applicationContext)
     }
 
+    // Re-run chat sync and device setup once any initial Terms / Password / Notifications gate clears.
+    LaunchedEffect(userId, auth.generation, blocked) {
+        if (userId != null && !blocked) {
+            com.vexon.campus.core.ChatSync.refresh()
+            E2e.scope.launch { runCatching { E2e.ensureDevice() } }
+        }
+    }
+
     // Tapping a push (or a vexon:// link) opens the matching screen once signed in.
     val pending by AppState.pendingLink.collectAsState()
     LaunchedEffect(pending, userId, blocked, Nav.stack.firstOrNull()?.route?.path) {

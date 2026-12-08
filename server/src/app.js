@@ -49,16 +49,20 @@ function mapCspOrigins() {
 }
 
 /**
- * WebSocket origins the page may open: the app's own addresses (CLIENT_URL and
- * APP_URL) as ws:// / wss://. 'self' already covers same-origin sockets in
+ * WebSocket origins the page may open: only the canonical HTTPS APP_URL in
+ * production; CLIENT_URL and APP_URL in development. Do not publish campus
+ * addresses from the CORS allowlist in the public production policy.
+ * 'self' already covers same-origin sockets in
  * current browsers; listing them explicitly keeps older Safari working without
  * allowing a socket to any host (which would let injected script exfiltrate data).
  */
 function socketCspOrigins() {
   const out = new Set();
-  for (const raw of [...env.clientUrls, env.appUrl]) {
+  for (const raw of env.isProd ? [env.appUrl] : [...env.clientUrls, env.appUrl]) {
     try {
       const u = new URL(raw);
+      if (!['http:', 'https:'].includes(u.protocol)) continue;
+      if (env.isProd && u.protocol !== 'https:') continue;
       out.add(`${u.protocol === 'https:' ? 'wss:' : 'ws:'}//${u.host}`);
     } catch {
       // Ignore an unparsable entry.
@@ -114,6 +118,10 @@ export function createApp({ forceHttps = forceHttpsEnabled() } = {}) {
         directives: {
           'img-src': ["'self'", 'data:', 'blob:', 'https://res.cloudinary.com', ...mapOrigins],
           'script-src': ["'self'", ...captchaOrigins],
+          // Stylesheets/fonts ship in the web build. Inline CSS remains needed
+          // by react-hot-toast's runtime styles and dynamic map/chart styling.
+          // Do not allow stylesheets from arbitrary HTTPS hosts.
+          'style-src': ["'self'", "'unsafe-inline'"],
           'frame-src': ["'self'", ...captchaOrigins],
           // The bus map's style, tiles, glyphs and sprites come from the
           // configured map provider only (MAP_STYLE_URL / MAP_CSP_ORIGINS).

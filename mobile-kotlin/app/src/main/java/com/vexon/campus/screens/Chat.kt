@@ -338,15 +338,19 @@ fun ThreadScreen(id: String) {
     LaunchedEffect(id, resumed, messages.toList()) {
         if (!resumed) return@LaunchedEffect
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.key.toString() } }.collect { visible ->
-            ChatState.readBoundary(messages, visible, resumed, activeThread)?.let { ChatSync.readVisible(id, it, session) }
+            ChatState.readBoundaryMessage(messages, visible, resumed, activeThread)?.let { boundary ->
+                boundary.id?.let { ChatSync.readVisible(id, it, session, boundary["createdAt"].str) }
+            }
         }
     }
     SocketEvent("connect") {
         first.refetch()
         scope.launch {
             for (message in messages.toList().filter { sameId(it["sender"], me) }) {
+                val mid = message.id ?: continue
+                if (ChatState.state(ChatState.merge(message["receipt"], receiptStates["$id/$mid"])) == "read") continue
                 try {
-                    val fresh = ChatSync.request(session, "GET", "/chat/conversations/$id/messages/" + message.id)
+                    val fresh = ChatSync.request(session, "GET", "/chat/conversations/${com.vexon.campus.core.oid(id)}/messages/${com.vexon.campus.core.oid(mid)}")
                     ChatSync.received(id, listOf(fresh), session)
                 } catch (_: Exception) { break }
             }

@@ -13,8 +13,11 @@ object ChatSync {
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val unread = MutableStateFlow<Int?>(null)
     val receipts = MutableStateFlow<Map<String, JsonElement>>(emptyMap())
+    private data class ReadTarget(val id: String, val createdAt: String?)
+
     private val pending = linkedMapOf<String, MutableSet<String>>()
-    private val reads = linkedMapOf<String, String>()
+    private val reads = linkedMapOf<String, ReadTarget>()
+    private val ackedReads = mutableMapOf<String, ReadTarget>()
     private var flushJob: Job? = null
     private var summaryJob: Job? = null
     private val summary = ChatUnreadTracker()
@@ -30,7 +33,7 @@ object ChatSync {
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         unread.value = null
         receipts.value = emptyMap()
-        pending.clear(); reads.clear(); visibleConversation = null
+        pending.clear(); reads.clear(); ackedReads.clear(); visibleConversation = null
         val nextKey = Auth.chatSessionKey?.let { "chat_pending:$it" }
         if (deliveryStoreKey != nextKey) deliveryStoreKey?.let { SecureStore.delete(it) }
         deliveryStoreKey = nextKey
@@ -48,6 +51,7 @@ object ChatSync {
         InAppBanner.dismiss()
         E2e.resetSession()
         ChatAlerts.clear()
+        if (Auth.user.id != null && pending.isNotEmpty()) flush()
     }
 
     private fun savePending() {
@@ -100,9 +104,13 @@ object ChatSync {
         if (conversation == null) reads.clear()
     }
 
-    fun readVisible(conversation: String, throughMessageId: String, session: Long) {
+    fun readVisible(conversation: String, throughMessageId: String, session: Long, createdAt: String? = null) {
         if (!valid(session) || !Push.foreground || visibleConversation != conversation || Nav.stack.lastOrNull()?.route?.path != "/chat/$conversation") return
-        reads[conversation] = throughMessageId
+        val acked = ackedReads[conversation]
+        if (acked != null && !ChatState.isNewerBoundary(acked.createdAt, acked.id, createdAt, throughMessageId)) return
+        val queued = reads[conversation]
+        if (queued != null && !ChatState.isNewerBoundary(queued.createdAt, queued.id, createdAt, throughMessageId)) return
+        reads[conversation] = ReadTarget(throughMessageId, createdAt)
         flush()
     }
 
@@ -143,13 +151,23 @@ object ChatSync {
                         if (ids.isEmpty()) pending.remove(conversation)
                         savePending()
                     }
-                    reads.entries.firstOrNull()?.let { (conversation, boundary) ->
+                    reads.entries.firstOrNull()?.let { (conversation, target) ->
                         if (Push.foreground && visibleConversation == conversation && Nav.stack.lastOrNull()?.route?.path == "/chat/$conversation") {
-                            request(session, "PATCH", "/chat/conversations/${oid(conversation)}/read", jsonOf("throughMessageId" to boundary))
-                            refresh()
-                            QueryClient.invalidate("Chat")
+                            try {
+                                request(session, "PATCH", "/chat/conversations/${oid(conversation)}/read", jsonOf("throughMessageId" to target.id))
+                                requireSession(session)
+                                val prev = ackedReads[conversation]
+                                if (prev == null || ChatState.isNewerBoundary(prev.createdAt, prev.id, target.createdAt, target.id)) {
+                                    ackedReads[conversation] = target
+                                }
+                                refresh()
+                                QueryClient.invalidate("Chat")
+                            } catch (e: ApiException) {
+                                requireSession(session)
+                                if (e.status !in listOf(403, 404, 422)) throw e
+                            }
                         }
-                        if (reads[conversation] == boundary) reads.remove(conversation)
+                        if (reads[conversation] == target) reads.remove(conversation)
                     }
                     failures = 0
                 } catch (e: CancellationException) { throw e } catch (_: Exception) {
@@ -169,8 +187,8 @@ object ChatSync {
             "chat:message" -> {
                 refresh()
                 if (conversation != null) p["message"]?.let {
-                    received(conversation, listOf(it))
-                    ChatAlerts.socket(conversation, it)
+                    received(conversation, listOf(it), event.session)
+                    ChatAlerts.socket(conversation, it, event.session)
                 }
             }
             "chat:receipt" -> if (conversation != null) p["messageId"].str?.let { mergeReceipt(conversation, it, p["receipt"]) }

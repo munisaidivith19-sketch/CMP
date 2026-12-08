@@ -39,10 +39,12 @@ object ChatAlerts {
         if (Push.foreground && ChatSync.visibleConversation == conversation) return@withContext
         val id = data["messageId"] ?: data["notificationId"] ?: data["transportId"] ?: "legacy"
         if (!claim(user, conversation ?: "legacy", id)) return@withContext
-        if (Push.foreground) InAppBanner.showChat("New message", "New message", "/chat")
-        else Push.show(VexonApp.instance, "New message", "New message", "/chat", "chat", id, chatAlert = true)
+        val target = if (data["recipientId"] == user && ApiPath.isObjectId(conversation.orEmpty())) "/chat/$conversation" else "/chat"
+        if (Push.foreground) InAppBanner.showChat("New message", "New message", target)
+        else Push.show(VexonApp.instance, "New message", "New message", target, "chat", id, chatAlert = true)
     }
 
+    @Synchronized
     private fun claim(user: String, conversation: String, id: String): Boolean {
         val storedKey = "chat_alerts:$user"
         val seen = SecureStore.get(storedKey)?.split('\n').orEmpty()
@@ -67,10 +69,9 @@ object ChatAlerts {
         return notificationsEnabled() && "chat" !in prefs["disabled"].strings
     }
 
-    fun socket(conversation: String, message: JsonElement) {
-        val session = Auth.generation
+    fun socket(conversation: String, message: JsonElement, session: Long = Auth.generation) {
         val user = Auth.user.id ?: return
-        if (!ChatState.canDeliver(message, user)) return
+        if (!ChatSync.valid(session) || !ChatState.canDeliver(message, user)) return
         scope.launch {
             try { present(session, user, conversation, message.id.orEmpty(), message) }
             catch (e: CancellationException) { throw e }
@@ -108,16 +109,15 @@ object ChatAlerts {
         }
         if (!ChatSync.valid(session) || denied) return
         // IDs alone are not delivery evidence. Only the actual authorized record is acknowledged.
-        record?.let { actual ->
+        val hasDeliverable = record?.let { actual ->
             if (!ChatState.canDeliver(actual, user)) return
-            withContext(Dispatchers.Main.immediate) {
-                ChatSync.received(conversation!!, listOf(actual), session)
-                withTimeoutOrNull(500) { ChatSync.awaitReceipts() }
-            }
-        }
+            withContext(Dispatchers.Main.immediate) { ChatSync.received(conversation!!, listOf(actual), session) }
+            true
+        } ?: false
         withContext(Dispatchers.Main.immediate) { ChatSync.refresh() }
         // A legacy payload with no account binding must not expose a delayed sender/title.
         present(session, user, conversation!!, id!!, record, trustedPayload = data["recipientId"] == user)
+        if (hasDeliverable) withTimeoutOrNull(2000) { ChatSync.awaitReceipts() }
     }
 
     private suspend fun present(session: Long, user: String, conversation: String, id: String, record: JsonElement?, trustedPayload: Boolean = true) {

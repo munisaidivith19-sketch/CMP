@@ -145,4 +145,22 @@ class ChatPhase2Test {
         val next = E2eCrypto.encrypt("chat", "next", listOf(original, newcomer).map { E2eCrypto.Recipient(it.deviceId!!, it.publicSpki) })
         assertEquals("next", E2eCrypto.decrypt("chat", next, newcomer.deviceId!!, newcomer.privatePkcs8))
     }
+
+    @Test fun monotonicReadBoundaryAndRankMergeAndAvatarFallback() {
+        val olderDelivered = jsonOf("state" to "delivered", "deliveredCount" to 3, "readCount" to 2)
+        val read = jsonOf("state" to "read", "deliveredCount" to 1, "readCount" to 1)
+        assertEquals("read", ChatState.state(ChatState.merge(olderDelivered, read)))
+
+        assertTrue(ChatState.isNewerBoundary(null, null, "2026-12-04T10:00:00Z", message(1).id!!))
+        assertFalse(ChatState.isNewerBoundary("2026-12-04T10:00:00Z", message(2).id!!, "2026-12-04T10:00:00Z", message(1).id!!))
+        assertFalse(ChatState.isNewerBoundary("2026-12-04T10:00:00Z", message(2).id!!, "2026-12-04T10:00:00Z", message(2).id!!))
+        assertTrue(ChatState.isNewerBoundary("2026-12-04T10:00:00Z", message(2).id!!, "2026-12-04T10:00:00Z", message(3).id!!))
+        assertTrue(ChatState.isNewerBoundary("2026-12-04T10:00:00Z", message(3).id!!, "2026-12-04T10:01:00Z", message(1).id!!))
+
+        assertNotNull(ServerConfig.assetUrl("/uploads/avatar.png"))
+        assertNotNull(ServerConfig.assetUrl("https://cdn.example.com/avatar.png"))
+        assertNull(ServerConfig.assetUrl(null))
+        assertNull(ServerConfig.assetUrl("   "))
+        assertNull(ServerConfig.assetUrl("//evil.example/avatar.png"))
+    }
 }

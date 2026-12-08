@@ -11,14 +11,28 @@ object ChatState {
         incoming == null -> old
         old == null -> incoming
         ranks.getValue(state(old)) > ranks.getValue(state(incoming)) -> old
+        ranks.getValue(state(incoming)) > ranks.getValue(state(old)) -> incoming
         (old["readCount"].int ?: 0) > (incoming["readCount"].int ?: 0) -> old
         (old["deliveredCount"].int ?: 0) > (incoming["deliveredCount"].int ?: 0) -> old
         else -> incoming
     }
     fun unreadConversations(summary: JsonElement?): Int? = summary["conversations"].int?.coerceAtLeast(0)
-    fun readBoundary(messages: List<JsonElement>, visibleIds: List<String>, foreground: Boolean, correctThread: Boolean): String? =
+    fun readBoundaryMessage(messages: List<JsonElement>, visibleIds: List<String>, foreground: Boolean, correctThread: Boolean): JsonElement? =
         if (!foreground || !correctThread) null else messages.filter { it.id in visibleIds }
-            .maxWithOrNull(compareBy<JsonElement> { it["createdAt"].str }.thenBy { it.id })?.id
+            .maxWithOrNull(compareBy<JsonElement> { it["createdAt"].str }.thenBy { it.id })
+    fun readBoundary(messages: List<JsonElement>, visibleIds: List<String>, foreground: Boolean, correctThread: Boolean): String? =
+        readBoundaryMessage(messages, visibleIds, foreground, correctThread)?.id
+    fun isNewerBoundary(ackedCreatedAt: String?, ackedId: String?, candidateCreatedAt: String?, candidateId: String): Boolean {
+        if (ackedId == null) return true
+        if (ackedId == candidateId) return false
+        val cmp = compareValuesBy(
+            candidateCreatedAt to candidateId,
+            ackedCreatedAt to ackedId,
+            { it.first },
+            { it.second },
+        )
+        return cmp > 0
+    }
     fun canDeliver(message: JsonElement?, userId: String): Boolean =
         ApiPath.isObjectId(message.id.orEmpty()) && message["sender"].id != null && message["sender"].id != userId &&
             message["deletedAt"] == null && message["receiptEligible"].boolOrNull != false

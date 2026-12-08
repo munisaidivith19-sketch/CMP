@@ -227,3 +227,29 @@ test('encrypted FCM push uses routing metadata and generic text; provider succes
     await ctx.models.DeviceToken.deleteMany({ token: 'test-chat-receipt-device' });
   }
 });
+
+test('unread summary counts distinct unread conversations alongside total unread messages', async () => {
+  const freshUser = await ctx.createUser({ name: 'UnreadReader', department: 'CSE', section: 'A' });
+  const reader = { user: freshUser, ...(await ctx.loginWeb(freshUser)) };
+  const unreadOf = async (who) => (await request(who, 'GET', '/unread')).body;
+  const dm = await conversation(a, [reader], 'private');
+  const dmMsgs = [];
+  for (let i = 0; i < 5; i += 1) dmMsgs.push(await send(dm, a, { body: `dm-${i}` }));
+  assert.deepEqual(await unreadOf(reader), { total: 5, conversations: 1 });
+
+  const grp = await conversation(admin, [a, reader], 'group');
+  const grpMsg1 = await send(grp, admin, { body: 'grp-admin' });
+  await send(grp, a, { body: 'grp-a' });
+  assert.deepEqual(await unreadOf(reader), { total: 7, conversations: 2 });
+
+  // Partial read in both chats keeps each conversation counted until its last message is read.
+  await read(dm, reader, dmMsgs[2]._id);
+  await read(grp, reader, grpMsg1._id);
+  assert.deepEqual(await unreadOf(reader), { total: 3, conversations: 2 });
+
+  await read(dm, reader);
+  assert.deepEqual(await unreadOf(reader), { total: 1, conversations: 1 });
+
+  await read(grp, reader);
+  assert.deepEqual(await unreadOf(reader), { total: 0, conversations: 0 });
+});

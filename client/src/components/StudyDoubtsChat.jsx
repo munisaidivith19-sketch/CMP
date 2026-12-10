@@ -20,7 +20,7 @@ import {
   RotateCcw,
   Search,
   Send,
-  Sparkles,
+  MessageCircleQuestion,
   Trash2,
   Users,
   X,
@@ -152,7 +152,7 @@ function Message({ msg, s, isLast, onRetry }) {
   return (
     <div className="flex items-start gap-2.5">
       <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white">
-        <Sparkles className="h-4 w-4" />
+        <MessageCircleQuestion className="h-4 w-4" />
       </span>
       <div
         className={cn(
@@ -553,7 +553,7 @@ export default function StudyDoubtsChat({ className }) {
       <section className="card flex h-[calc(100dvh-14rem)] min-h-[480px] flex-col !p-0 lg:h-auto" aria-label="AI Doubts">
         <header className="flex items-start gap-3 border-b border-white/70 px-4 py-3.5 dark:border-white/10 sm:px-5">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white shadow-glow" aria-hidden>
-            <Sparkles className="h-5 w-5" />
+            <MessageCircleQuestion className="h-5 w-5" />
           </span>
           <div className="min-w-0 flex-1">
             {active && renaming ? (

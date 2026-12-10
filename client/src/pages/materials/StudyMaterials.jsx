@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { BookOpen, ClipboardList, Download, FileText, Pencil, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
+import { BookOpen, ClipboardList, Download, FileText, MessageCircleQuestion, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useDeleteStudyMaterialMutation, useGetMyTeachingAssignmentsQuery, useGetStudyMaterialsQuery } from '../../services/api';
 import { selectUser } from '../../features/authSlice';
 import { Avatar, Badge, Button, Card, EmptyState, ErrorState, PageHeader, Pagination, Skeleton, Tabs } from '../../components/ui/primitives';
@@ -140,7 +140,7 @@ export default function StudyMaterials() {
       <Tabs
         tabs={[
           { value: 'materials', label: <><BookOpen className="h-4 w-4" /> Study Materials</> },
-          { value: 'ai', label: <><Sparkles className="h-4 w-4" /> AI Doubts</> },
+          { value: 'ai', label: <><MessageCircleQuestion className="h-4 w-4" /> AI Doubts</> },
         ]}
         value={tab}
         onChange={setTab}

@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
+import { X } from 'lucide-react';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/primitives';
 import { Field, Input, Select, TagInput, Textarea } from '../../components/ui/form';
-import { useCreateSwProjectMutation, useGetSwConfigQuery, useUpdateSwProjectMutation } from '../../services/skillWallet';
+import { useCreateSwProjectMutation, useGetSwConfigQuery, useInviteSwMemberMutation, useUpdateSwProjectMutation } from '../../services/skillWallet';
 import { errMsg } from '../../utils/format';
 import { DRIVE_HOSTS, STAGES, checkGithubRepo, checkHttpsUrl, checkProjectDates, checkSkills, normaliseSkills, toDayInput, todayDay } from '../../utils/skillWallet';
 import { ProjectImagePicker, SectionNote } from './components';
@@ -31,10 +32,35 @@ export default function ProjectForm({ open, onClose, project, onSaved }) {
   const { data: config } = useGetSwConfigQuery();
   const [create, { isLoading: creating }] = useCreateSwProjectMutation();
   const [update, { isLoading: updating }] = useUpdateSwProjectMutation();
+  const [inviteMember, { isLoading: inviting }] = useInviteSwMemberMutation();
   const [v, setV] = useState(() => initial(project));
+  const [inviteRolls, setInviteRolls] = useState([]);
+  const [rollDraft, setRollDraft] = useState('');
   const [image, setImage] = useState(undefined); // undefined = unchanged, null = remove, id = new upload
   const [errors, setErrors] = useState({});
   const today = todayDay();
+
+  const maxInvites = Math.max(1, (config?.maxTeamSize || 8) - 1);
+  const addRoll = (raw) => {
+    const clean = String(raw ?? rollDraft).trim().toUpperCase();
+    if (!clean) return { ok: true, added: null };
+    if (!/^[A-Z0-9/-]{2,30}$/.test(clean)) {
+      setErrors((s) => ({ ...s, inviteRolls: 'Enter a valid register / roll number (2–30 letters, digits, / or -)' }));
+      return { ok: false };
+    }
+    if (inviteRolls.includes(clean)) {
+      setRollDraft('');
+      return { ok: true, added: null };
+    }
+    if (inviteRolls.length >= maxInvites) {
+      setErrors((s) => ({ ...s, inviteRolls: `You can invite up to ${maxInvites} teammates` }));
+      return { ok: false };
+    }
+    setInviteRolls((list) => [...list, clean]);
+    setRollDraft('');
+    setErrors((s) => ({ ...s, inviteRolls: undefined }));
+    return { ok: true, added: clean };
+  };
 
   const domains = useMemo(() => {
     const list = (config?.domains || []).filter((d) => d.active !== false || d.key === v.domain);
@@ -69,11 +95,34 @@ export default function ProjectForm({ open, onClose, project, onSaved }) {
     const { errs, body } = validate();
     setErrors(errs);
     if (Object.values(errs).some(Boolean)) return toast.error('Please fix the highlighted fields');
+    const canInvite = v.mode === 'team' && (!editing || project.canManage);
+    let rollsToInvite = inviteRolls;
+    if (canInvite && rollDraft.trim()) {
+      const res = addRoll(rollDraft);
+      if (!res.ok) return toast.error('Please fix the highlighted fields');
+      if (res.added) rollsToInvite = [...inviteRolls, res.added];
+    }
     if (image !== undefined) body.imageAssetId = image;
     if (editing && !project.canManage) delete body.mode;
     try {
       const saved = editing ? await update({ id: project._id, ...body }).unwrap() : await create(body).unwrap();
-      toast.success(editing ? (saved.revision > project.revision ? 'Saved as a new revision' : 'Project saved') : 'Project created (private)');
+      if (canInvite && rollsToInvite.length > 0) {
+        const results = await Promise.allSettled(rollsToInvite.map((rollNo) => inviteMember({ id: saved._id, rollNo }).unwrap()));
+        const failed = [];
+        let sent = 0;
+        results.forEach((r, idx) => {
+          if (r.status === 'fulfilled') sent += 1;
+          else failed.push(`${rollsToInvite[idx]} (${errMsg(r.reason, 'could not invite')})`);
+        });
+        if (failed.length === 0) {
+          toast.success(editing ? `Project saved · ${sent} invitation(s) sent` : `Project created · ${sent} invitation(s) sent`);
+        } else {
+          toast.success(editing ? 'Project saved' : 'Project created (private)');
+          toast.error(`Some invites failed: ${failed.join('; ')}`, { duration: 6000 });
+        }
+      } else {
+        toast.success(editing ? (saved.revision > project.revision ? 'Saved as a new revision' : 'Project saved') : 'Project created (private)');
+      }
       onSaved?.(saved);
       onClose();
     } catch (err) {
@@ -91,7 +140,7 @@ export default function ProjectForm({ open, onClose, project, onSaved }) {
       footer={
         <>
           <Button variant="ghost" type="button" onClick={onClose}>Cancel</Button>
-          <Button type="submit" form="sw-project-form" loading={creating || updating}>{editing ? 'Save changes' : 'Create project'}</Button>
+          <Button type="submit" form="sw-project-form" loading={creating || updating || inviting}>{editing ? 'Save changes' : 'Create project'}</Button>
         </>
       }
     >
@@ -111,6 +160,60 @@ export default function ProjectForm({ open, onClose, project, onSaved }) {
             ))}
           </div>
         </Field>
+        {v.mode === 'team' && (!editing || project.canManage) && (
+          <Field
+            className="sm:col-span-2"
+            label="Invite teammates by register number"
+            error={errors.inviteRolls}
+            hint="Optional — type a register number and press Enter or Add. They join after accepting."
+          >
+            <div className="space-y-2">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={rollDraft}
+                  onChange={(e) => {
+                    setRollDraft(e.target.value.toUpperCase());
+                    if (errors.inviteRolls) setErrors((s) => ({ ...s, inviteRolls: undefined }));
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ',') {
+                      e.preventDefault();
+                      addRoll();
+                    }
+                  }}
+                  placeholder="e.g. 23CS042 — press Enter"
+                  maxLength={30}
+                  autoComplete="off"
+                  className="input flex-1 uppercase"
+                />
+                <Button type="button" variant="soft" onClick={() => addRoll()} disabled={!rollDraft.trim()}>
+                  Add
+                </Button>
+              </div>
+              {inviteRolls.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {inviteRolls.map((r) => (
+                    <span
+                      key={r}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-primary-500/15 px-3 py-1 text-xs font-bold text-primary-700 dark:text-primary-200"
+                    >
+                      {r}
+                      <button
+                        type="button"
+                        onClick={() => setInviteRolls((list) => list.filter((x) => x !== r))}
+                        className="rounded-full p-0.5 hover:bg-primary-500/20"
+                        aria-label={`Remove ${r}`}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </Field>
+        )}
         <Textarea className="sm:col-span-2" label="Project description *" rows={5} maxLength={5000} value={v.description} onChange={set('description')} error={errors.description} required />
         <div className="sm:col-span-2">
           <TagInput label="Skills learned" value={v.skills} onChange={set('skills')} max={20} placeholder="e.g. react, esp32 — press Enter" error={errors.skills} hint="Up to 20 skills" />

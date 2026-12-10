@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FolderKanban, Plus, Sparkles, Wallet } from 'lucide-react';
+import { FolderKanban, Lightbulb, Plus, Wallet } from 'lucide-react';
 import { Button, Card, EmptyState, ErrorState, PageHeader, Pagination, Skeleton, Tabs } from '../../components/ui/primitives';
 import { useGetMyProjectsQuery, useGetSwInvitationsQuery } from '../../services/skillWallet';
 import ProjectForm from './ProjectForm';
@@ -51,7 +51,7 @@ export default function SkillWallet() {
         title="My Skill Wallet"
         subtitle="Projects, NPTEL certifications, profiles and your portfolio in one place"
         icon={Wallet}
-        actions={<Button variant="soft" icon={Sparkles} to="/skill-wallet/gallery">Innovation Gallery</Button>}
+        actions={<Button variant="soft" icon={Lightbulb} to="/skill-wallet/gallery">Innovation Gallery</Button>}
       />
       <Tabs
         className="mb-5 max-w-full"

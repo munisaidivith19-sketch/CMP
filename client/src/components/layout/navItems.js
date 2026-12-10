@@ -26,7 +26,6 @@ import {
   Shapes,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Trophy,
   UserCog,
   Users,
@@ -67,7 +66,7 @@ export const ACADEMICS = [
   // Skill Wallet: students' own wallet; the gallery for college roles; the review
   // workspace for staff (it shows what each one may do). The server enforces all of it.
   { to: '/skill-wallet', label: 'Skill Wallet', icon: Wallet, end: true, excludeRoles: ROLES.filter((r) => !SW_STUDENT_ROLES.includes(r)) },
-  { to: '/skill-wallet/gallery', label: 'Innovation Gallery', icon: Sparkles, excludeRoles: ROLES.filter((r) => !SW_COLLEGE_ROLES.includes(r)) },
+  { to: '/skill-wallet/gallery', label: 'Innovation Gallery', icon: Lightbulb, excludeRoles: ROLES.filter((r) => !SW_COLLEGE_ROLES.includes(r)) },
   { to: '/skill-wallet/review', label: 'Skill Wallet Review', icon: ClipboardList, excludeRoles: ROLES.filter((r) => !SW_STAFF_ROLES.includes(r)) },
 ];
 

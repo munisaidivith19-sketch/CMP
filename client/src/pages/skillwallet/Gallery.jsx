@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { Search, Sparkles, Trophy } from 'lucide-react';
+import { Lightbulb, Search, Trophy } from 'lucide-react';
 import { Backdrop } from '../../components/layout/AppLayout';
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Pagination, Skeleton, Tabs } from '../../components/ui/primitives';
 import { Input, Select } from '../../components/ui/form';
@@ -118,7 +118,7 @@ export function GalleryBrowser({ publicMode = false }) {
 export default function Gallery() {
   return (
     <div>
-      <PageHeader title="Innovation Gallery" subtitle="Student projects their teams chose to publish" icon={Sparkles} />
+      <PageHeader title="Innovation Gallery" subtitle="Student projects their teams chose to publish" icon={Lightbulb} />
       <GalleryBrowser />
     </div>
   );

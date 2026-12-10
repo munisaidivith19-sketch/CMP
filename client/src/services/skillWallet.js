@@ -37,6 +37,7 @@ export const skillWalletApi = api
       addSwMilestone: b.mutation({ query: ({ id, ...body }) => ({ url: `/skill-wallet/projects/${id}/milestones`, method: 'POST', body }), invalidatesTags: (r, e, { id }) => [tag('SWProject', id)] }),
 
       // ── Team & invitations ──
+      searchSwStudents: b.query({ query: (q) => ({ url: '/skill-wallet/students/search', params: { q } }), ...fresh }),
       getSwTeam: b.query({ query: (id) => `/skill-wallet/projects/${id}/team`, providesTags: (r, e, id) => [tag('SWProject', id), tag('SWInvite')], ...fresh }),
       inviteSwMember: b.mutation({ query: ({ id, ...body }) => ({ url: `/skill-wallet/projects/${id}/invitations`, method: 'POST', body }), invalidatesTags: (r, e, { id }) => [tag('SWProject', id), tag('SWInvite')] }),
       getSwInvitations: b.query({ query: (params) => ({ url: '/skill-wallet/invitations', params }), providesTags: [tag('SWInvite')], ...fresh }),
@@ -120,6 +121,7 @@ export const {
   useSubmitSwProjectMutation,
   useWithdrawSwProjectMutation,
   useAddSwMilestoneMutation,
+  useSearchSwStudentsQuery,
   useGetSwTeamQuery,
   useInviteSwMemberMutation,
   useGetSwInvitationsQuery,

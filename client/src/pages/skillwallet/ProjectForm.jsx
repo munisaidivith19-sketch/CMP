@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { X } from 'lucide-react';
+import { Check, Loader2, Search, UserPlus, X } from 'lucide-react';
 import { Modal } from '../../components/ui/Modal';
-import { Button } from '../../components/ui/primitives';
+import { Avatar, Button, cn } from '../../components/ui/primitives';
 import { Field, Input, Select, TagInput, Textarea } from '../../components/ui/form';
-import { useCreateSwProjectMutation, useGetSwConfigQuery, useInviteSwMemberMutation, useUpdateSwProjectMutation } from '../../services/skillWallet';
-import { errMsg } from '../../utils/format';
+import { useCreateSwProjectMutation, useGetSwConfigQuery, useInviteSwMemberMutation, useSearchSwStudentsQuery, useUpdateSwProjectMutation } from '../../services/skillWallet';
+import { displayName, errMsg } from '../../utils/format';
+import { useDebounced } from '../../utils/useDebounced';
 import { DRIVE_HOSTS, STAGES, checkGithubRepo, checkHttpsUrl, checkProjectDates, checkSkills, normaliseSkills, toDayInput, todayDay } from '../../utils/skillWallet';
 import { ProjectImagePicker, SectionNote } from './components';
 
@@ -40,15 +41,21 @@ export default function ProjectForm({ open, onClose, project, onSaved }) {
   const [errors, setErrors] = useState({});
   const today = todayDay();
 
+  const canInvite = v.mode === 'team' && (!editing || project.canManage);
+  const debouncedRoll = useDebounced(rollDraft.trim(), 250);
+  const { data: candidates = [], isFetching: searchingStudents } = useSearchSwStudentsQuery(debouncedRoll, {
+    skip: !canInvite || debouncedRoll.length < 1,
+  });
+
   const maxInvites = Math.max(1, (config?.maxTeamSize || 8) - 1);
-  const addRoll = (raw) => {
+  const addRoll = (raw, student = null) => {
     const clean = String(raw ?? rollDraft).trim().toUpperCase();
     if (!clean) return { ok: true, added: null };
     if (!/^[A-Z0-9/-]{2,30}$/.test(clean)) {
       setErrors((s) => ({ ...s, inviteRolls: 'Enter a valid register / roll number (2–30 letters, digits, / or -)' }));
       return { ok: false };
     }
-    if (inviteRolls.includes(clean)) {
+    if (inviteRolls.some((r) => r.rollNo === clean)) {
       setRollDraft('');
       return { ok: true, added: null };
     }
@@ -56,10 +63,13 @@ export default function ProjectForm({ open, onClose, project, onSaved }) {
       setErrors((s) => ({ ...s, inviteRolls: `You can invite up to ${maxInvites} teammates` }));
       return { ok: false };
     }
-    setInviteRolls((list) => [...list, clean]);
+    const item = student
+      ? { rollNo: clean, name: student.name, title: student.title, avatar: student.avatar }
+      : { rollNo: clean, name: '' };
+    setInviteRolls((list) => [...list, item]);
     setRollDraft('');
     setErrors((s) => ({ ...s, inviteRolls: undefined }));
-    return { ok: true, added: clean };
+    return { ok: true, added: item };
   };
 
   const domains = useMemo(() => {
@@ -95,12 +105,11 @@ export default function ProjectForm({ open, onClose, project, onSaved }) {
     const { errs, body } = validate();
     setErrors(errs);
     if (Object.values(errs).some(Boolean)) return toast.error('Please fix the highlighted fields');
-    const canInvite = v.mode === 'team' && (!editing || project.canManage);
-    let rollsToInvite = inviteRolls;
+    let rollsToInvite = inviteRolls.map((r) => r.rollNo);
     if (canInvite && rollDraft.trim()) {
       const res = addRoll(rollDraft);
       if (!res.ok) return toast.error('Please fix the highlighted fields');
-      if (res.added) rollsToInvite = [...inviteRolls, res.added];
+      if (res.added) rollsToInvite = [...rollsToInvite, res.added.rollNo];
     }
     if (image !== undefined) body.imageAssetId = image;
     if (editing && !project.canManage) delete body.mode;
@@ -160,20 +169,46 @@ export default function ProjectForm({ open, onClose, project, onSaved }) {
             ))}
           </div>
         </Field>
-        {v.mode === 'team' && (!editing || project.canManage) && (
+        {canInvite && (
           <Field
             className="sm:col-span-2"
-            label="Invite teammates by register number"
+            label="Invite teammates"
             error={errors.inviteRolls}
-            hint="Optional — type a register number and press Enter or Add. They join after accepting."
+            hint="Optional — search by student name or register number and click Invite (or press Enter / Add for a register number)."
           >
-            <div className="space-y-2">
-              <div className="flex gap-2">
+            {/* Selected teammate chips */}
+            {inviteRolls.length > 0 && (
+              <div className="mb-2 flex flex-wrap gap-2">
+                {inviteRolls.map((r) => (
+                  <span
+                    key={r.rollNo}
+                    className="chip inline-flex items-center gap-1.5 border-primary-500/20 bg-primary-500/10 text-primary-900 dark:text-primary-100"
+                  >
+                    {r.name && <Avatar user={r} size="xs" />}
+                    <span className="max-w-[140px] truncate text-xs font-bold">{r.name ? displayName(r) : r.rollNo}</span>
+                    {r.name && <span className="text-[10px] text-ink-muted">({r.rollNo})</span>}
+                    <button
+                      type="button"
+                      onClick={() => setInviteRolls((list) => list.filter((x) => x.rollNo !== r.rollNo))}
+                      className="rounded-full p-0.5 hover:bg-rose-500/20 hover:text-rose-600"
+                      aria-label={`Remove ${r.rollNo}`}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Search box for students */}
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
                 <input
                   type="text"
                   value={rollDraft}
                   onChange={(e) => {
-                    setRollDraft(e.target.value.toUpperCase());
+                    setRollDraft(e.target.value);
                     if (errors.inviteRolls) setErrors((s) => ({ ...s, inviteRolls: undefined }));
                   }}
                   onKeyDown={(e) => {
@@ -182,36 +217,65 @@ export default function ProjectForm({ open, onClose, project, onSaved }) {
                       addRoll();
                     }
                   }}
-                  placeholder="e.g. 23CS042 — press Enter"
-                  maxLength={30}
+                  placeholder="Search student by name or register number..."
+                  maxLength={64}
                   autoComplete="off"
-                  className="input flex-1 uppercase"
+                  className="input pl-10 pr-9"
                 />
-                <Button type="button" variant="soft" onClick={() => addRoll()} disabled={!rollDraft.trim()}>
-                  Add
-                </Button>
+                {searchingStudents && (
+                  <Loader2 className="absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-ink-muted" />
+                )}
               </div>
-              {inviteRolls.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {inviteRolls.map((r) => (
-                    <span
-                      key={r}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-primary-500/15 px-3 py-1 text-xs font-bold text-primary-700 dark:text-primary-200"
-                    >
-                      {r}
-                      <button
-                        type="button"
-                        onClick={() => setInviteRolls((list) => list.filter((x) => x !== r))}
-                        className="rounded-full p-0.5 hover:bg-primary-500/20"
-                        aria-label={`Remove ${r}`}
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
+              <Button type="button" variant="soft" onClick={() => addRoll()} disabled={!rollDraft.trim()}>
+                Add
+              </Button>
             </div>
+
+            {/* In-flow matching students list (matches AchievementForm tagging) */}
+            {rollDraft.trim().length > 0 && (
+              <div className="mt-1.5 max-h-48 divide-y divide-white/20 overflow-y-auto rounded-2xl border border-slate-200/80 bg-white/95 p-1 shadow-lg backdrop-blur-sm dark:border-white/10 dark:bg-ink/95">
+                {searchingStudents && candidates.length === 0 ? (
+                  <p className="p-3 text-center text-xs text-ink-muted">Searching students…</p>
+                ) : candidates.length === 0 ? (
+                  <p className="p-3 text-center text-xs text-ink-muted">No matching students found.</p>
+                ) : (
+                  candidates.map((s) => {
+                    const already = inviteRolls.some((r) => r.rollNo === s.rollNo);
+                    return (
+                      <button
+                        key={s._id}
+                        type="button"
+                        disabled={already}
+                        onClick={() => addRoll(s.rollNo, s)}
+                        className={cn(
+                          'flex w-full items-center justify-between gap-3 rounded-xl p-2 text-left text-xs transition-colors',
+                          already ? 'cursor-not-allowed bg-slate-50 opacity-50 dark:bg-white/5' : 'hover:bg-primary-500/10'
+                        )}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <Avatar user={s} size="sm" />
+                          <div className="min-w-0 truncate">
+                            <p className="truncate font-bold text-ink dark:text-primary-100">{displayName(s)}</p>
+                            <p className="truncate text-[11px] text-ink-muted">
+                              {[s.rollNo, s.department, s.year ? `Year ${s.year}` : ''].filter(Boolean).join(' • ')}
+                            </p>
+                          </div>
+                        </div>
+                        {already ? (
+                          <span className="flex shrink-0 items-center gap-1 text-[11px] font-bold text-emerald-600">
+                            <Check className="h-3.5 w-3.5" /> Added
+                          </span>
+                        ) : (
+                          <span className="flex shrink-0 items-center gap-1 text-[11px] font-bold text-primary-600">
+                            <UserPlus className="h-3.5 w-3.5" /> Invite
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
           </Field>
         )}
         <Textarea className="sm:col-span-2" label="Project description *" rows={5} maxLength={5000} value={v.description} onChange={set('description')} error={errors.description} required />

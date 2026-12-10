@@ -28,7 +28,7 @@ export default class ErrorBoundary extends Component {
     if (!this.state.error) return this.props.children;
     return (
       <div role="alert" className="card mx-auto my-10 max-w-md text-center">
-        <p className="text-lg font-extrabold">This part of VEXON hit a problem</p>
+        <p className="text-lg font-extrabold">This part of CampusConnect hit a problem</p>
         <p className="mt-2 text-sm muted">The error was reported automatically. You can try again, or go to another page.</p>
         <button type="button" className="btn btn-primary mt-4" onClick={() => this.setState({ error: null })}>
           Try again

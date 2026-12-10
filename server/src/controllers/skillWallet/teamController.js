@@ -3,7 +3,7 @@ import TeamMembership from '../../models/TeamMembership.js';
 import TeamInvitation from '../../models/TeamInvitation.js';
 import User from '../../models/User.js';
 import { env } from '../../config/env.js';
-import { ApiError, asyncHandler, pageMeta, paginate } from '../../utils/http.js';
+import { ApiError, asyncHandler, escapeRegex, pageMeta, paginate } from '../../utils/http.js';
 import { withTransaction } from '../../utils/transaction.js';
 import { logActivity } from '../../utils/activity.js';
 import { notifySkillWallet } from '../../services/skillWallet/notify.js';
@@ -32,6 +32,36 @@ import { saveOrConflict } from './projectController.js';
 
 const INVITE_LINK = '/skill-wallet?tab=invitations';
 const normaliseRoll = (v) => String(v || '').trim().toUpperCase().replace(/\s+/g, '');
+
+/**
+ * GET /skill-wallet/students/search?q=... — live autocomplete for inviting
+ * teammates by register/roll number prefix or name. Returns only non-sensitive
+ * campus identity fields for active eligible students (excluding self).
+ */
+export const searchInviteCandidates = asyncHandler(async (req, res) => {
+  const raw = String(req.query.q || '').trim().slice(0, 64);
+  if (raw.length < 1) return res.json([]);
+
+  const rollPrefix = normaliseRoll(raw);
+  const or = [{ name: new RegExp(escapeRegex(raw), 'i') }];
+  if (rollPrefix.length >= 1) {
+    or.unshift({ rollNo: new RegExp(`^${escapeRegex(rollPrefix)}`, 'i') });
+  }
+
+  const users = await User.find({
+    _id: { $ne: req.user._id },
+    isActive: true,
+    role: { $in: SKILL_WALLET_STUDENT_ROLES },
+    rollNo: { $exists: true, $ne: '' },
+    $or: or,
+  })
+    .select('name title rollNo department year avatar')
+    .sort({ rollNo: 1 })
+    .limit(8)
+    .lean();
+
+  res.json(users);
+});
 
 const invitationView = (inv, { box }) => ({
   _id: inv._id,

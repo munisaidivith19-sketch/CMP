@@ -58,6 +58,7 @@ router.post('/projects/:id/withdraw', students, skillWalletWriteLimiter, project
 router.post('/projects/:id/milestones', students, skillWalletWriteLimiter, projects.addMilestone);
 
 // ── Team & invitations ──────────────────────────────────────────────
+router.get('/students/search', students, team.searchInviteCandidates);
 router.get('/projects/:id/team', team.getTeam);
 router.post('/projects/:id/invitations', students, skillWalletInviteLimiter, team.inviteByRollNo);
 router.post('/projects/:id/team/leave', students, skillWalletWriteLimiter, team.leaveTeam);

@@ -26,7 +26,37 @@ const STUDY_MATERIAL_ROLES = ROLES.filter((r) => !['warden', 'security', 'ao'].i
 import Login from './pages/auth/Login';
 import Dashboard from './pages/Dashboard';
 
-const Events = lazy(() => import('./pages/events/Events'));
+const CHUNK_RELOAD_KEY = 'cmp_chunk_reload';
+const lazyRetry = (importer) =>
+  lazy(() =>
+    importer()
+      .then((mod) => {
+        try {
+          sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+        } catch {}
+        return mod;
+      })
+      .catch((err) => {
+        const msg = String(err?.message || err || '');
+        const isChunkErr =
+          err?.name === 'ChunkLoadError' ||
+          /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(msg);
+        if (isChunkErr && typeof window !== 'undefined') {
+          let reloaded = false;
+          try {
+            reloaded = sessionStorage.getItem(CHUNK_RELOAD_KEY) === '1';
+            if (!reloaded) sessionStorage.setItem(CHUNK_RELOAD_KEY, '1');
+          } catch {}
+          if (!reloaded) {
+            window.location.reload();
+            return new Promise(() => {});
+          }
+        }
+        throw err;
+      })
+  );
+
+const Events = lazyRetry(() => import('./pages/events/Events'));
 const EventDetail = lazy(() => import('./pages/events/EventDetail'));
 const Clubs = lazy(() => import('./pages/clubs/Clubs'));
 const ClubDetail = lazy(() => import('./pages/clubs/ClubDetail'));
@@ -38,7 +68,7 @@ const DiscussionDetail = lazy(() => import('./pages/discussions/DiscussionDetail
 const People = lazy(() => import('./pages/people/People'));
 const Profile = lazy(() => import('./pages/people/Profile'));
 const Notifications = lazy(() => import('./pages/Notifications'));
-const Search = lazy(() => import('./pages/Search'));
+const Search = lazyRetry(() => import('./pages/Search'));
 const DevOtpPortal = lazy(() => import('./pages/dev/DevOtpPortal'));
 const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'));
 const AdminReports = lazy(() => import('./pages/admin/AdminReports'));

@@ -37,11 +37,11 @@ export default function Search() {
     { skip: tooShort }
   );
   const total = data
-    ? data.users.length +
-      data.clubs.length +
-      data.events.length +
-      data.announcements.length +
-      data.discussions.length +
+    ? (data.users?.length || 0) +
+      (data.clubs?.length || 0) +
+      (data.events?.length || 0) +
+      (data.announcements?.length || 0) +
+      (data.discussions?.length || 0) +
       (data.achievements?.length || 0)
     : 0;
 
@@ -145,7 +145,7 @@ export default function Search() {
                 <Avatar name={c.name} src={c.logo} size="sm" />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold">{c.name}</p>
-                  <p className="text-[11px] muted">{c.memberCount} members</p>
+                  <p className="text-[11px] muted">{c.memberCount ?? 0} members</p>
                 </div>
               </Link>
             )}
@@ -190,7 +190,7 @@ export default function Search() {
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold">{d.title}</p>
                   <p className="text-[11px] muted">
-                    {d.replyCount} replies · {timeAgo(d.createdAt)}
+                    {d.replyCount ?? 0} replies · {timeAgo(d.createdAt)}
                   </p>
                 </div>
               </Link>

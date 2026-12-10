@@ -1,14 +1,33 @@
 import { format, formatDistanceToNowStrict, isSameDay, isToday, isTomorrow } from 'date-fns';
 import { safeMessage } from '../services/safeError.js';
 
-export const fmtDate = (d, pattern = 'dd MMM yyyy') => (d ? format(new Date(d), pattern) : '');
-export const fmtTime = (d) => (d ? format(new Date(d), 'h:mm a') : '');
-export const fmtDateTime = (d) => (d ? format(new Date(d), 'dd MMM yyyy · h:mm a') : '');
+const toDate = (d) => {
+  if (!d) return null;
+  const dt = new Date(d);
+  return Number.isNaN(dt.getTime()) ? null : dt;
+};
 
-export const timeAgo = (d) => (d ? `${formatDistanceToNowStrict(new Date(d))} ago` : '');
+export const fmtDate = (d, pattern = 'dd MMM yyyy') => {
+  const dt = toDate(d);
+  return dt ? format(dt, pattern) : '';
+};
+export const fmtTime = (d) => {
+  const dt = toDate(d);
+  return dt ? format(dt, 'h:mm a') : '';
+};
+export const fmtDateTime = (d) => {
+  const dt = toDate(d);
+  return dt ? format(dt, 'dd MMM yyyy · h:mm a') : '';
+};
+
+export const timeAgo = (d) => {
+  const dt = toDate(d);
+  return dt ? `${formatDistanceToNowStrict(dt)} ago` : '';
+};
 
 export function friendlyDay(d) {
-  const date = new Date(d);
+  const date = toDate(d);
+  if (!date) return '';
   if (isToday(date)) return 'Today';
   if (isTomorrow(date)) return 'Tomorrow';
   return format(date, 'EEE, dd MMM');

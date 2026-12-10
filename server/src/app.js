@@ -231,7 +231,11 @@ export function createApp({ forceHttps = forceHttpsEnabled() } = {}) {
     app.use('/.well-known', express.static(path.join(CLIENT_DIST, '.well-known'), { index: false, dotfiles: 'deny', fallthrough: true }));
     app.use((req, res, next) => (/\.map$/i.test(req.path) ? notFound(req, res) : next()));
     app.use(express.static(CLIENT_DIST, { index: false, maxAge: '1h', dotfiles: 'ignore' }));
-    app.get('/{*splat}', (req, res, next) => (looksLikeFile(req.path) ? next() : res.sendFile(path.join(CLIENT_DIST, 'index.html'))));
+    app.get('/{*splat}', (req, res, next) => {
+      if (looksLikeFile(req.path)) return next();
+      res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+      return res.sendFile(path.join(CLIENT_DIST, 'index.html'));
+    });
   }
 
   app.use(notFound);

@@ -4,6 +4,7 @@ import { useDispatch, useSelector, useStore } from 'react-redux';
 import { cn } from '../ui/primitives';
 import { selectSidebarVisible } from '../../features/uiSlice';
 import toast from 'react-hot-toast';
+import ErrorBoundary from '../ErrorBoundary';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import { NotificationIcon } from './NotificationBell';
@@ -227,9 +228,11 @@ export default function AppLayout() {
         <div className="mx-auto flex max-w-[1600px] gap-6 p-3">
           <main className="min-w-0 flex-1 pb-10">
             <Topbar />
-            <div key={pathname} className="animate-fade-up">
-              <Outlet key={session} />
-            </div>
+            <ErrorBoundary resetKey={pathname}>
+              <div key={pathname} className="animate-fade-up">
+                <Outlet key={session} />
+              </div>
+            </ErrorBoundary>
           </main>
         </div>
       </div>

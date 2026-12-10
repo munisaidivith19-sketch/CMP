@@ -37,7 +37,7 @@ import { AnnouncementDetail, AnnouncementItem } from '../components/domain';
 // login page and the first paint of the Dashboard do not wait for it.
 const CategoryDonut = lazy(() => import('../components/charts').then((m) => ({ default: m.CategoryDonut })));
 import DashboardHero from '../components/DashboardHero';
-import { ACHIEVEMENT_BLOCKED_ROLES, STAFF_VIEW, STUDENT_ROLES, SUMMARY_VIEW, TIMETABLE_ROLES, catStyle } from '../utils/constants';
+import { ACHIEVEMENT_BLOCKED_ROLES, DEPARTMENTS, STAFF_VIEW, STUDENT_ROLES, SUMMARY_VIEW, TIMETABLE_ROLES, YEAR_LABELS, catStyle } from '../utils/constants';
 import { displayName, fmtClassDay, friendlyDay, titleCase, todayKey } from '../utils/format';
 import { to12h, todayName } from './timetable/TimetableGrid';
 import AlumniDashboard from './alumni/AlumniDashboard';
@@ -380,7 +380,11 @@ export default function Dashboard() {
   if (isSecurity) return <SecurityDashboard />;
   if (isAlumni) return <AlumniDashboard />;
 
-  const { data, isLoading, error, refetch } = useGetDashboardQuery(undefined, { skip: isSecurity || isAlumni });
+  const [participationDept, setParticipationDept] = useState('');
+  const { data, isLoading, error, refetch } = useGetDashboardQuery(
+    participationDept ? { department: participationDept } : undefined,
+    { skip: isSecurity || isAlumni }
+  );
   // A policy-managed Admin: widgets only for its ticked modules (the others' API answers 403).
   const { data: account } = useGetAccountModulesQuery(undefined, { skip: user?.role !== 'admin', pollingInterval: 60000 });
   const hasModule = (key) => user?.role !== 'admin' || !isModuleRestricted(account) || account.modules.includes(key);
@@ -400,6 +404,23 @@ export default function Dashboard() {
   // The warden has no gate pass or timetable access; an Admin needs the module.
   const seesGatePass = user.role !== 'warden' && hasModule('gatePass');
   const seesTimetable = TIMETABLE_ROLES.includes(user.role) && hasModule('timetable');
+  const participationScope = data.participationScope;
+  const participationSubtitle = (() => {
+    if (!participationScope || participationScope.mode === 'personal') return 'Your all-time registrations';
+    if (participationScope.mode === 'campus') {
+      return participationScope.department ? `${participationScope.department} registrations` : 'All-time campus registrations';
+    }
+    if (participationScope.mode === 'hod') {
+      return participationScope.isFirstYearHod
+        ? '1st Year registrations'
+        : `${participationScope.department || 'Department'} registrations`;
+    }
+    if (participationScope.mode === 'class') {
+      const yr = YEAR_LABELS[participationScope.year] || `Year ${participationScope.year}`;
+      return `${participationScope.department} · ${yr} Sec ${participationScope.section}`;
+    }
+    return 'All-time registrations';
+  })();
 
   return (
     <div className="space-y-6">
@@ -567,7 +588,29 @@ export default function Dashboard() {
         </Card>
 
         <Card>
-          <CardHeader title="Participation by category" subtitle="All-time registrations" />
+          <CardHeader
+            title="Participation by category"
+            subtitle={participationSubtitle}
+            action={
+              participationScope?.canFilterDepartment ? (
+                <select
+                  aria-label="Filter participation by department"
+                  value={participationDept}
+                  onChange={(e) => setParticipationDept(e.target.value)}
+                  className="input text-xs !py-1.5 !px-3 w-auto max-w-[170px] cursor-pointer border border-slate-200/90 dark:border-white/10 bg-white/85 dark:bg-[#131427]/85 text-ink dark:text-primary-50 rounded-2xl shadow-xs focus:outline-hidden focus:ring-2 focus:ring-primary-500/20"
+                >
+                  <option value="" className="bg-white text-ink dark:bg-[#131427] dark:text-primary-50">
+                    All departments
+                  </option>
+                  {DEPARTMENTS.map((d) => (
+                    <option key={d} value={d} className="bg-white text-ink dark:bg-[#131427] dark:text-primary-50">
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              ) : null
+            }
+          />
           <Suspense fallback={<Skeleton className="h-[180px] w-full" />}>
             <CategoryDonut data={data.participationByCategory} height={180} />
           </Suspense>

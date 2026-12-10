@@ -2,7 +2,22 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-const API = process.env.VITE_API_PROXY || 'http://localhost:5000';
+const API = process.env.VITE_API_PROXY || 'http://127.0.0.1:5000';
+
+// While the API server is still connecting to MongoDB on dev startup, return a
+// clean 503 instead of spamming AggregateError [ECONNREFUSED] stack traces.
+const handleProxyError = (proxy) => {
+  proxy.on('error', (err, _req, res) => {
+    if (err?.code === 'ECONNREFUSED' && res && typeof res.writeHead === 'function') {
+      if (!res.headersSent) {
+        res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': '2' });
+        res.end(JSON.stringify({ message: 'API server is starting up, please retry in a moment.' }));
+      }
+      return;
+    }
+    if (res && typeof res.destroy === 'function') res.destroy();
+  });
+};
 
 // Vendor libraries split into their own long-cached chunks.
 const vendorChunk = (pkgs) => new RegExp(`[\\\\/]node_modules[\\\\/](${pkgs.join('|')})[\\\\/]`);
@@ -21,9 +36,9 @@ export default defineConfig(({ mode }) => ({
   server: {
     port: 5173,
     proxy: {
-      '/api': { target: API, changeOrigin: true },
-      '/uploads': { target: API, changeOrigin: true },
-      '/socket.io': { target: API, changeOrigin: true, ws: true },
+      '/api': { target: API, changeOrigin: true, configure: handleProxyError },
+      '/uploads': { target: API, changeOrigin: true, configure: handleProxyError },
+      '/socket.io': { target: API, changeOrigin: true, ws: true, configure: handleProxyError },
     },
   },
   // The bus map's MapLibre worker is bundled into one same-origin file

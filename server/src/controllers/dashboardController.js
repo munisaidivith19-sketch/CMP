@@ -4,9 +4,90 @@ import Announcement from '../models/Announcement.js';
 import Discussion from '../models/Discussion.js';
 import Notification from '../models/Notification.js';
 import User from '../models/User.js';
+import {
+  COLLEGE_WIDE_ROLES,
+  DEPARTMENTS,
+  FIRST_YEAR_HOD_DEPT,
+  SUPER_ADMIN_ROLE,
+  isFirstYearHod,
+} from '../constants.js';
+import { STUDENT_ROLES } from '../utils/academicScope.js';
 import { asyncHandler } from '../utils/http.js';
 import { announcementVisibility } from '../utils/visibility.js';
-import { participationByCategory, registrationTrend } from './adminController.js';
+import { exactClassInCharge } from './accountController.js';
+import { registrationTrend } from './adminController.js';
+
+const ACTIVE_REG_STATUSES = ['registered', 'attended'];
+const CAMPUS_PARTICIPATION_ROLES = [...COLLEGE_WIDE_ROLES, SUPER_ADMIN_ROLE];
+
+async function aggregateStudentParticipation(studentFilter) {
+  const studentIds = await User.find(studentFilter).distinct('_id');
+  if (!studentIds.length) return [];
+  return Event.aggregate([
+    { $match: { 'registrations.user': { $in: studentIds } } },
+    { $unwind: '$registrations' },
+    { $match: { 'registrations.user': { $in: studentIds }, 'registrations.status': { $in: ACTIVE_REG_STATUSES } } },
+    { $group: { _id: '$category', registrations: { $sum: 1 } } },
+    { $sort: { registrations: -1 } },
+    { $project: { _id: 0, category: '$_id', registrations: 1 } },
+  ]);
+}
+
+async function scopedParticipationByCategory(user, requestedDept) {
+  if (CAMPUS_PARTICIPATION_ROLES.includes(user.role)) {
+    const dept = DEPARTMENTS.includes(requestedDept) ? requestedDept : '';
+    const studentFilter = { role: { $in: STUDENT_ROLES }, isActive: true };
+    if (dept === FIRST_YEAR_HOD_DEPT) studentFilter.year = 1;
+    else if (dept) studentFilter.department = dept;
+    return {
+      data: await aggregateStudentParticipation(studentFilter),
+      scope: { mode: 'campus', department: dept, canFilterDepartment: true },
+    };
+  }
+
+  if (user.role === 'hod') {
+    const studentFilter = { role: { $in: STUDENT_ROLES }, isActive: true };
+    if (isFirstYearHod(user)) {
+      studentFilter.year = 1;
+    } else {
+      studentFilter.department = user.department;
+      studentFilter.year = { $ne: 1 };
+    }
+    return {
+      data: await aggregateStudentParticipation(studentFilter),
+      scope: { mode: 'hod', department: user.department || '', isFirstYearHod: isFirstYearHod(user), canFilterDepartment: false },
+    };
+  }
+
+  const classScope = exactClassInCharge(user);
+  if (classScope) {
+    const studentFilter = {
+      role: { $in: STUDENT_ROLES },
+      isActive: true,
+      department: classScope.department,
+      year: classScope.year,
+      section: classScope.section,
+      semester: classScope.semester,
+    };
+    return {
+      data: await aggregateStudentParticipation(studentFilter),
+      scope: { mode: 'class', ...classScope, canFilterDepartment: false },
+    };
+  }
+
+  const data = await Event.aggregate([
+    { $match: { 'registrations.user': user._id } },
+    { $unwind: '$registrations' },
+    { $match: { 'registrations.user': user._id, 'registrations.status': { $in: ACTIVE_REG_STATUSES } } },
+    { $group: { _id: '$category', registrations: { $sum: 1 } } },
+    { $sort: { registrations: -1 } },
+    { $project: { _id: 0, category: '$_id', registrations: 1 } },
+  ]);
+  return {
+    data,
+    scope: { mode: 'personal', canFilterDepartment: false },
+  };
+}
 
 /** Everything the home dashboard needs in a single round-trip. */
 export const getDashboard = asyncHandler(async (req, res) => {
@@ -70,7 +151,7 @@ export const getDashboard = asyncHandler(async (req, res) => {
     ]),
     Event.find({ startDate: { $gte: monthStart, $lte: nextMonthEnd } }).select('title startDate category').lean(),
     registrationTrend(6),
-    participationByCategory(),
+    scopedParticipationByCategory(user, String(req.query.department || '').trim()),
     Promise.all([
       User.countDocuments({ isActive: true, role: 'student' }),
       Club.countDocuments({ status: 'approved' }),
@@ -95,6 +176,7 @@ export const getDashboard = asyncHandler(async (req, res) => {
     trending,
     calendar,
     registrationTrend: trend,
-    participationByCategory: byCategory,
+    participationByCategory: byCategory.data,
+    participationScope: byCategory.scope,
   });
 });

@@ -156,7 +156,7 @@ export const api = createApi({
     getLoginHistory: b.query({ query: (params) => ({ url: '/auth/login-history', params }), providesTags: ['Session'] }),
 
     // ── Dashboard / search / uploads ──────────────────
-    getDashboard: b.query({ query: () => '/dashboard', providesTags: ['Dashboard'] }),
+    getDashboard: b.query({ query: (params) => (params?.department ? { url: '/dashboard', params } : '/dashboard'), providesTags: ['Dashboard'] }),
     search: b.query({ query: (params) => ({ url: '/search', params }) }),
     uploadFile: b.mutation({
       query: (arg) => {

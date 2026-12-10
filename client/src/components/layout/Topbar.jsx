@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { AlertOctagon, CalendarDays, Menu, Moon, Search, Sun, X } from 'lucide-react';
 import { selectUser } from '../../features/authSlice';
@@ -35,14 +35,20 @@ function LiveStatus({ className = '' }) {
 export default function Topbar() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const location = useLocation();
   const user = useSelector(selectUser);
   const theme = useSelector((s) => s.ui.theme);
   const sidebarOpen = useSelector((s) => s.ui.sidebarOpen);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(() => (location.pathname === '/search' ? new URLSearchParams(location.search).get('q') || '' : ''));
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [sosOpen, setSosOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchInput = useRef(null);
+  useEffect(() => {
+    if (location.pathname === '/search') {
+      setQ(new URLSearchParams(location.search).get('q') || '');
+    }
+  }, [location.pathname, location.search]);
   // Opening search on a phone puts the cursor in the box.
   useEffect(() => {
     if (searchOpen) searchInput.current?.focus();

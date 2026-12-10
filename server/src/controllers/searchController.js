@@ -8,45 +8,65 @@ import { asyncHandler, escapeRegex } from '../utils/http.js';
 import { announcementVisibility } from '../utils/visibility.js';
 import { isModerator } from '../utils/permissions.js';
 import { peopleScopeFilter } from '../utils/peopleScope.js';
+import { STUDENT_ROLES } from '../utils/academicScope.js';
 import { ACHIEVEMENT_VIEW_ROLES, PEOPLE_DIRECTORY_ROLES } from '../constants.js';
 
 /** People results are scoped the same as the directory — never abusable to
  * enumerate students/faculty outside the viewer's authorization.
  *
- * A viewer with no directory access (students, Security, Warden) gets an empty
- * people list rather than an error, so global search keeps working for them
- * across clubs, events and the rest. */
+ * A viewer with no directory access (students, Security, Warden, or a
+ * policy-managed admin without directory permission) gets an empty people list
+ * rather than an error, so global search keeps working for them across clubs,
+ * events and the rest. */
 async function searchUsersScoped(viewer, q, limit) {
   if (!PEOPLE_DIRECTORY_ROLES.includes(viewer.role)) return [];
-  const scope = await peopleScopeFilter(viewer);
+  let scope;
+  try {
+    scope = await peopleScopeFilter(viewer);
+  } catch {
+    return [];
+  }
+  const regexFields = STUDENT_ROLES.includes(viewer.role)
+    ? ['name', 'department', 'skills', 'rollNo', 'employeeId']
+    : ['name', 'department', 'skills', 'rollNo', 'employeeId', 'email'];
   return searchCollection(User, q, {
     filter: { isActive: true, ...scope },
-    select: 'name avatar role department year skills',
-    regexFields: ['name', 'department', 'skills'],
+    select: 'name avatar role department year section rollNo employeeId skills',
+    regexFields,
     limit,
   });
 }
 
 /**
- * Search one collection using its MongoDB text index (ranked by relevance).
- * Falls back to a case-insensitive prefix/partial match when the text index
- * finds nothing (e.g. partial words like "hack").
+ * Search one collection using its MongoDB text index (ranked by relevance),
+ * then top up with case-insensitive partial regex matches up to `limit` so
+ * both exact words and partial names / roll numbers / titles always appear.
+ * If the text index query fails (e.g. index not built yet), falls back to regex.
  */
 async function searchCollection(Model, q, { filter = {}, select, regexFields, limit, populate }) {
-  let query = Model.find({ ...filter, $text: { $search: q } }, { score: { $meta: 'textScore' } })
-    .select(select)
-    .sort({ score: { $meta: 'textScore' } })
-    .limit(limit);
-  if (populate) query = query.populate(populate);
-  let results = await query.lean();
-
-  if (!results.length) {
-    const rx = new RegExp(escapeRegex(q), 'i');
-    let fallback = Model.find({ $and: [filter, { $or: regexFields.map((f) => ({ [f]: rx })) }] })
+  let results = [];
+  try {
+    let query = Model.find({ ...filter, $text: { $search: q } }, { score: { $meta: 'textScore' } })
       .select(select)
+      .sort({ score: { $meta: 'textScore' } })
       .limit(limit);
+    if (populate) query = query.populate(populate);
+    results = await query.lean();
+  } catch {
+    results = [];
+  }
+
+  if (results.length < limit && regexFields?.length) {
+    const rx = new RegExp(escapeRegex(q), 'i');
+    const seenIds = results.map((r) => r._id);
+    const clauses = [filter, { $or: regexFields.map((f) => ({ [f]: rx })) }];
+    if (seenIds.length) clauses.push({ _id: { $nin: seenIds } });
+    let fallback = Model.find({ $and: clauses })
+      .select(select)
+      .limit(limit - results.length);
     if (populate) fallback = fallback.populate(populate);
-    results = await fallback.lean();
+    const extra = await fallback.lean();
+    results = [...results, ...extra];
   }
   return results;
 }
@@ -54,7 +74,7 @@ async function searchCollection(Model, q, { filter = {}, select, regexFields, li
 export const globalSearch = asyncHandler(async (req, res) => {
   const q = String(req.query.q || '').trim().slice(0, 64);
   const type = req.query.type;
-  const limit = type ? 20 : 5;
+  const limit = type ? 20 : 8;
   if (q.length < 2) return res.json({ users: [], clubs: [], events: [], announcements: [], discussions: [], achievements: [] });
 
   const want = (t) => !type || type === t;

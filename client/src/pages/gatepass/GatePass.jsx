@@ -290,9 +290,9 @@ function OutingForm({ formId, onSubmitted, onBusy }) {
 
 function RequestModal({ open, onClose }) {
   const me = useSelector(selectUser);
-  // Day scholars see Outing instead of the multi-day pass; hostelers are unchanged.
+  // Day scholars only request an Emergency gate pass; hostelers keep Normal + Emergency.
   const isDayScholar = me?.stayType === 'day_scholar';
-  const defaultType = isDayScholar ? 'outing' : 'normal';
+  const defaultType = isDayScholar ? 'emergency' : 'normal';
   const [type, setType] = useState(defaultType);
   const [emergencyBusy, setEmergencyBusy] = useState(false);
   const [outingBusy, setOutingBusy] = useState(false);
@@ -331,7 +331,7 @@ function RequestModal({ open, onClose }) {
     <Modal
       open={open}
       onClose={onClose}
-      title={isDayScholar ? 'Request an outing' : 'Request a gate pass'}
+      title={isDayScholar ? 'Request an emergency gate pass' : 'Request a gate pass'}
       subtitle={
         type === 'emergency'
           ? 'Goes straight to the authority you choose — no faculty, HOD or parent OTP step.'
@@ -360,23 +360,25 @@ function RequestModal({ open, onClose }) {
         </>
       }
     >
-      <div role="radiogroup" aria-label="Gate pass type" className="mb-4 grid grid-cols-2 gap-2">
-        {[
-          isDayScholar ? ['outing', 'Outing'] : ['normal', 'Normal gate pass'],
-          ['emergency', 'Emergency gate pass'],
-        ].map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={type === value}
-            onClick={() => setType(value)}
-            className={cn('chip min-h-11 justify-center text-center', type === value && (value === 'emergency' ? 'bg-rose-500 text-white' : 'chip-active'))}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {!isDayScholar && (
+        <div role="radiogroup" aria-label="Gate pass type" className="mb-4 grid grid-cols-2 gap-2">
+          {[
+            ['normal', 'Normal gate pass'],
+            ['emergency', 'Emergency gate pass'],
+          ].map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={type === value}
+              onClick={() => setType(value)}
+              className={cn('chip min-h-11 justify-center text-center', type === value && (value === 'emergency' ? 'bg-rose-500 text-white' : 'chip-active'))}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       {type === 'emergency' ? (
         <EmergencyRequestForm formId="emergency-gate-pass" onSubmitted={onClose} onBusy={setEmergencyBusy} />
       ) : type === 'outing' ? (
@@ -429,7 +431,7 @@ function RequestModal({ open, onClose }) {
 function StudentGatePass() {
   const me = useSelector(selectUser);
   const isDayScholar = me?.stayType === 'day_scholar';
-  const requestLabel = isDayScholar ? 'Request outing' : 'Request gate pass';
+  const requestLabel = isDayScholar ? 'Request emergency gate pass' : 'Request gate pass';
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [confirmCancel, setConfirmCancel] = useState(null);
@@ -444,7 +446,7 @@ function StudentGatePass() {
         title="Gate pass"
         subtitle={
           isDayScholar
-            ? 'Request a same-day outing (Faculty → HOD → Principal) or, in an emergency, go straight to one authority.'
+            ? 'Request an emergency gate pass straight to one authority.'
             : 'Request permission to leave campus — a normal pass (Faculty → HOD → Principal) or, in an emergency, straight to one authority.'
         }
         actions={!current && <Button icon={Plus} onClick={() => setOpen(true)}>{requestLabel}</Button>}

@@ -279,7 +279,10 @@ export const createGatePass = asyncHandler(async (req, res) => {
  * the pass completes when security records the exit.
  */
 export const createDayScholarOuting = asyncHandler(async (req, res) => {
-  if (req.user.stayType !== 'day_scholar') throw new ApiError(403, 'Outing passes are for day scholars only');
+  if (req.user.stayType === 'day_scholar') {
+    throw new ApiError(403, 'Day scholars can only request an emergency gate pass');
+  }
+  throw new ApiError(403, 'Outing passes are for day scholars only');
   if (!req.user.department || !req.user.section) {
     throw new ApiError(422, 'Your account has no department/section on file — ask an admin to set it');
   }

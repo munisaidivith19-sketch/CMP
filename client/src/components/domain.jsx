@@ -24,26 +24,32 @@ export function RegisterButton({ event, size = 'md', className }) {
 
   if (isPast) return <Badge color="neutral">Ended</Badge>;
 
+  if (event.myStatus === 'rejected') {
+    return <Badge color="neutral">Not shortlisted</Badge>;
+  }
+
   if (event.myStatus) {
+    const isPending = event.myStatus === 'pending';
+    const isWaitlisted = event.myStatus === 'waitlisted';
     return (
       <Button
         size={size}
-        variant={event.myStatus === 'waitlisted' ? 'soft' : 'success'}
+        variant={isWaitlisted || isPending ? 'soft' : 'success'}
         loading={cancelling}
         className={className}
-        icon={event.myStatus === 'waitlisted' ? Clock : CheckCircle2}
+        icon={isWaitlisted || isPending ? Clock : CheckCircle2}
         onClick={async (e) => {
           e.preventDefault();
           try {
             await cancel(event._id).unwrap();
-            toast.success('Registration cancelled');
+            toast.success(isPending ? 'Request withdrawn' : 'Registration cancelled');
           } catch (err) {
             toast.error(errMsg(err));
           }
         }}
         title="Click to cancel"
       >
-        {event.myStatus === 'waitlisted' ? 'Waitlisted' : event.myStatus === 'attended' ? 'Attended' : 'Registered'}
+        {isPending ? 'Pending approval' : isWaitlisted ? 'Waitlisted' : event.myStatus === 'attended' ? 'Attended' : 'Registered'}
       </Button>
     );
   }

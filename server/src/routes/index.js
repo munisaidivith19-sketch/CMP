@@ -528,6 +528,7 @@ const eventRules = (optional = false) => {
     body('capacity').optional().isInt({ min: 0, max: 100000 }).toInt(),
     body('club').optional({ values: 'falsy' }).custom(singleValue).bail().isMongoId(),
     body('isFeatured').optional().isBoolean().toBoolean(),
+    body('requireApproval').optional().isBoolean().toBoolean(),
     body('facultyCoordinators').optional().isArray(),
     body('facultyCoordinators.*').optional().isMongoId().withMessage('Invalid faculty coordinator ID'),
     tagArray('tags'),
@@ -552,6 +553,14 @@ router.post('/events/:id/register', idParam('id'), authorize(...STUDENT_ROLES), 
 router.delete('/events/:id/register', idParam('id'), events.cancelRegistration);
 router.get('/events/:id/participants', idParam('id'), events.getParticipants);
 router.get('/events/:id/participants-pdf', idParam('id'), events.getEventParticipantsPdf);
+router.patch(
+  '/events/:id/participants/:userId/decision',
+  authorize('admin', 'principal', 'hod'),
+  idParam('id', 'userId'),
+  body('decision').isIn(['approve', 'reject']).withMessage('Decision must be approve or reject'),
+  validate,
+  events.reviewRegistration
+);
 router.patch(
   '/events/:id/attendance/:userId',
   idParam('id', 'userId'),

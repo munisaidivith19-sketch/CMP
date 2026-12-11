@@ -24,6 +24,7 @@ const blank = {
   tags: [],
   poster: '',
   facultyCoordinators: [],
+  requireApproval: false,
   isFeatured: false,
 };
 
@@ -63,6 +64,7 @@ export default function EventForm({ open, onClose, event, defaultClub, onSaved }
             tags: event.tags || [],
             poster: event.poster || '',
             facultyCoordinators: (event.facultyCoordinators || []).map((fc) => fc._id || fc),
+            requireApproval: Boolean(event.requireApproval),
           }
         : { ...blank, club: defaultClub || '', facultyCoordinators: [] }
     );
@@ -81,6 +83,7 @@ export default function EventForm({ open, onClose, event, defaultClub, onSaved }
       endDate: new Date(v.endDate).toISOString(),
       registrationDeadline: v.registrationDeadline ? new Date(v.registrationDeadline).toISOString() : undefined,
       facultyCoordinators: v.facultyCoordinators || [],
+      requireApproval: Boolean(v.requireApproval),
       ...(isStaff && user.role === 'admin' ? { isFeatured: Boolean(v.isFeatured) } : {}),
     };
     try {
@@ -246,6 +249,15 @@ export default function EventForm({ open, onClose, event, defaultClub, onSaved }
           <div className="sm:col-span-2">
             <Controller name="poster" control={control} render={({ field }) => <ImageUpload label="Poster" value={field.value} onChange={field.onChange} />} />
           </div>
+          <label className="flex items-start gap-2.5 rounded-2xl border border-slate-200/80 bg-white/40 px-3.5 py-2.5 text-sm dark:border-white/10 dark:bg-white/[0.03] sm:col-span-2">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary-500" {...register('requireApproval')} />
+            <span>
+              <span className="block font-semibold">Require organizer approval to participate (shortlist)</span>
+              <span className="block text-[11px] text-ink-muted">
+                Students submit a participation request and only occupy a seat once approved by the event creator.
+              </span>
+            </span>
+          </label>
           {user.role === 'admin' && (
             <label className="flex items-center gap-2 text-sm font-semibold sm:col-span-2">
               <input type="checkbox" className="h-4 w-4 accent-primary-500" {...register('isFeatured')} /> Feature this event on the dashboard

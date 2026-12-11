@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import {
-  Sparkles,
+  Handshake,
   Calendar,
   Clock,
   Video,
@@ -339,7 +339,7 @@ export default function AlumniMentorshipTab() {
             </div>
           ) : requests.length === 0 ? (
             <EmptyState
-              icon={Sparkles}
+              icon={Handshake}
               title="No Mentorship Requests"
               text={
                 isStudent

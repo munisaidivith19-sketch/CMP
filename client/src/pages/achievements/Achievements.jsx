@@ -12,9 +12,9 @@ import {
   Filter,
   GraduationCap,
   Layers,
+  Medal,
   Plus,
   Search,
-  Sparkles,
   Star,
   Trash2,
   Trophy,
@@ -184,7 +184,7 @@ export default function Achievements() {
           </Card>
           <Card className="flex items-center gap-4">
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-primary-600 to-indigo-700 text-white shadow-soft">
-              <Sparkles className="h-6 w-6" />
+              <Medal className="h-6 w-6" />
             </div>
             <div>
               <p className="text-2xl font-extrabold text-ink dark:text-primary-50">{statsData.total}</p>

@@ -6,7 +6,7 @@ import {
   Briefcase,
   Calendar,
   Compass,
-  Sparkles,
+  Handshake,
   User,
   ShieldCheck,
   FileSpreadsheet,
@@ -41,7 +41,7 @@ export default function Alumni() {
       { id: 'jobs', label: 'Opportunities', icon: Briefcase },
       { id: 'events', label: 'Events & Reunions', icon: Calendar },
       { id: 'chapters', label: 'Chapters & Hubs', icon: Compass },
-      { id: 'mentorship', label: '1-on-1 Mentorship', icon: Sparkles },
+      { id: 'mentorship', label: '1-on-1 Mentorship', icon: Handshake },
     ];
 
     if (isAlumni) {

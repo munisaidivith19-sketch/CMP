@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useSelector } from 'react-redux';
-import { CalendarDays, Plus, Search, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { CalendarDays, Plus, Search, SlidersHorizontal, Star } from 'lucide-react';
 import { useGetClubsQuery, useGetEventsQuery } from '../../services/api';
 import { Button, Card, EmptyState, ErrorState, PageHeader, Pagination, Skeleton, Tabs, cn } from '../../components/ui/primitives';
 import { EventCard } from '../../components/domain';
@@ -74,7 +74,7 @@ export default function Events() {
           </div>
           <div className="flex gap-2">
             <button onClick={() => set(setForYou)(!forYou)} className={cn('chip py-2.5', forYou && 'chip-active')}>
-              <Sparkles className="h-3.5 w-3.5" /> For you
+              <Star className="h-3.5 w-3.5" /> For you
             </button>
             <button onClick={() => setShowFilters((s) => !s)} className={cn('chip py-2.5', showFilters && 'chip-active')}>
               <SlidersHorizontal className="h-3.5 w-3.5" /> Filters

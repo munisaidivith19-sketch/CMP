@@ -25,6 +25,7 @@ const EDITABLE = [
   'tags',
   'capacity',
   'facultyCoordinators',
+  'requireApproval',
 ];
 
 const PARTICIPANT_VIEW_ROLES = ['faculty', 'hod', 'principal', 'ao', 'dean', 'chairman', 'admin'];
@@ -181,6 +182,7 @@ export const createEvent = asyncHandler(async (req, res) => {
 
   const event = await Event.create({
     ...data,
+    requireApproval: Boolean(req.body.requireApproval),
     facultyCoordinators,
     club: club?._id,
     organizer: req.user._id,
@@ -267,13 +269,31 @@ export const deleteEvent = asyncHandler(async (req, res) => {
  */
 export const registerForEvent = asyncHandler(async (req, res) => {
   const uid = req.user._id;
-  const event = await Event.findById(req.params.id).select('title endDate registrationDeadline registrations.user');
+  const event = await Event.findById(req.params.id).select('title endDate registrationDeadline requireApproval registrations.user');
   if (!event) throw new ApiError(404, 'Event not found');
 
   const now = new Date();
   if (event.endDate < now) throw new ApiError(400, 'This event has already ended');
   if (event.registrationDeadline && event.registrationDeadline < now) throw new ApiError(400, 'Registration has closed');
   if (event.registrations.some((r) => sameId(r.user, uid))) throw new ApiError(409, 'You are already registered');
+
+  if (event.requireApproval) {
+    const queued = await Event.findOneAndUpdate(
+      { _id: event._id, 'registrations.user': { $ne: uid } },
+      { $push: { registrations: { user: uid, status: 'pending' } } },
+      { returnDocument: 'after' }
+    );
+    if (!queued) throw new ApiError(409, 'You are already registered');
+
+    void notifyUsers([uid], {
+      type: 'event',
+      title: `Registration submitted: ${event.title}`,
+      message: 'Your request is pending organizer approval.',
+      link: `/events/${event._id}`,
+    });
+    logActivity(req, 'event.register_pending', { entityType: 'event', entityId: event._id, summary: event.title });
+    return res.json({ status: 'pending' });
+  }
 
   let status = 'registered';
   const seated = await Event.findOneAndUpdate(
@@ -319,8 +339,9 @@ export const cancelRegistration = asyncHandler(async (req, res) => {
   if (!event) throw new ApiError(404, 'Event not found');
   const reg = event.registrations.find((r) => sameId(r.user, uid));
   if (!reg) throw new ApiError(400, 'You are not registered for this event');
+  if (reg.status === 'rejected') throw new ApiError(400, 'Your registration was not shortlisted');
 
-  const seatReleased = reg.status !== 'waitlisted';
+  const seatReleased = reg.status === 'registered' || reg.status === 'attended';
   await Event.updateOne(
     { _id: event._id },
     { $pull: { registrations: { user: uid } }, ...(seatReleased ? { $inc: { registeredCount: -1 } } : {}) }
@@ -390,6 +411,61 @@ export const getEventParticipantsPdf = asyncHandler(async (req, res) => {
   res.send(pdfBuffer);
 });
 
+export const reviewRegistration = asyncHandler(async (req, res) => {
+  const { event, club } = await loadEvent(req.params.id);
+  if (!canEditEvent(req.user, event, club)) {
+    throw new ApiError(403, 'Only the event creator, Admin, or Principal can review participants');
+  }
+
+  const targetId = req.params.userId;
+  const decision = req.body.decision;
+  const existing = event.registrations.find((r) => sameId(r.user, targetId));
+  if (!existing) throw new ApiError(404, 'Registration not found');
+  if (existing.status !== 'pending') {
+    throw new ApiError(409, `Registration is already ${existing.status}`);
+  }
+
+  if (decision === 'approve') {
+    const approved = await Event.findOneAndUpdate(
+      {
+        _id: event._id,
+        registrations: { $elemMatch: { user: targetId, status: 'pending' } },
+        $or: [{ capacity: 0 }, { $expr: { $lt: ['$registeredCount', '$capacity'] } }],
+      },
+      {
+        $set: { 'registrations.$.status': 'registered' },
+        $inc: { registeredCount: 1 },
+      },
+      { returnDocument: 'after' }
+    );
+    if (!approved) {
+      throw new ApiError(409, 'Event is at full capacity — cannot approve more participants');
+    }
+
+    void notifyUsers([targetId], {
+      type: 'event',
+      title: `You're shortlisted! ${event.title}`,
+      message: 'Your participation request has been approved.',
+      link: `/events/${event._id}`,
+    });
+    logActivity(req, 'event.approve_participant', { entityType: 'event', entityId: event._id, summary: event.title });
+    return res.json({ status: 'registered' });
+  }
+
+  await Event.updateOne(
+    { _id: event._id, registrations: { $elemMatch: { user: targetId, status: 'pending' } } },
+    { $set: { 'registrations.$.status': 'rejected' } }
+  );
+  void notifyUsers([targetId], {
+    type: 'event',
+    title: `Registration update: ${event.title}`,
+    message: 'Your participation request was not shortlisted for this event.',
+    link: `/events/${event._id}`,
+  });
+  logActivity(req, 'event.reject_participant', { entityType: 'event', entityId: event._id, summary: event.title });
+  res.json({ status: 'rejected' });
+});
+
 export const markAttendance = asyncHandler(async (req, res) => {
   const { event } = await loadEvent(req.params.id);
   if (!canMarkEventAttendance(req.user, event)) {
@@ -397,7 +473,7 @@ export const markAttendance = asyncHandler(async (req, res) => {
   }
 
   const reg = event.registrations.find((r) => sameId(r.user, req.params.userId));
-  if (!reg || reg.status === 'waitlisted') {
+  if (!reg || !['registered', 'attended'].includes(reg.status)) {
     throw new ApiError(400, 'User is not a confirmed participant');
   }
 

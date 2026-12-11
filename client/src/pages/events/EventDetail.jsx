@@ -26,7 +26,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { useDeleteEventMutation, useGetEventQuery, useGetParticipantsQuery, useMarkAttendanceMutation } from '../../services/api';
+import { useDeleteEventMutation, useGetEventQuery, useGetParticipantsQuery, useMarkAttendanceMutation, useReviewEventRegistrationMutation } from '../../services/api';
 import { Avatar, Badge, Button, Card, CardHeader, CategoryBadge, ErrorState, PageLoader, ProgressBar, cn } from '../../components/ui/primitives';
 import { ConfirmDialog, Modal } from '../../components/ui/Modal';
 import { RegisterButton, ReportButton } from '../../components/domain';
@@ -40,12 +40,15 @@ function Participants({ event, canMarkAttendance, isPast }) {
   const eventId = event?._id;
   const { data = [], isLoading, error } = useGetParticipantsQuery(eventId);
   const [mark] = useMarkAttendanceMutation();
+  const [review] = useReviewEventRegistrationMutation();
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('');
   const [yearFilter, setYearFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [markingId, setMarkingId] = useState(null);
+  const [reviewingId, setReviewingId] = useState(null);
+  const canReview = Boolean(event?.canEdit);
 
   // Generate multi-day date sequence using local calendar format (avoiding UTC shift)
   const eventDates = useMemo(() => eventDateKeys(event?.startDate, event?.endDate), [event?.startDate, event?.endDate]);
@@ -64,6 +67,8 @@ function Participants({ event, canMarkAttendance, isPast }) {
   }, [eventDates, selectedDate]);
 
   const getStatusOnDate = (r, date) => {
+    if (r.status === 'pending') return 'approval_pending';
+    if (r.status === 'rejected') return 'rejected';
     if (r.status === 'waitlisted') return 'waitlisted';
     const dayRec = (r.attendanceDays || []).find((d) => d.date === date);
     if (dayRec) {
@@ -71,6 +76,18 @@ function Participants({ event, canMarkAttendance, isPast }) {
     }
     if (r.status === 'attended') return 'attended';
     return 'pending';
+  };
+
+  const handleReview = async (userId, decision) => {
+    try {
+      setReviewingId(userId);
+      await review({ id: eventId, userId, decision }).unwrap();
+      toast.success(decision === 'approve' ? 'Participant shortlisted & approved' : 'Participation request declined');
+    } catch (e) {
+      toast.error(errMsg(e) || 'Failed to update registration');
+    } finally {
+      setReviewingId(null);
+    }
   };
 
   const handleDownloadPdf = async () => {
@@ -121,6 +138,8 @@ function Participants({ event, canMarkAttendance, isPast }) {
     data.forEach((r) => {
       if (r.status === 'waitlisted') {
         waitlist += 1;
+      } else if (r.status === 'pending' || r.status === 'rejected') {
+        // Not occupying a confirmed seat yet.
       } else {
         confirmed += 1;
         const s = getStatusOnDate(r, selectedDate);
@@ -167,6 +186,8 @@ function Participants({ event, canMarkAttendance, isPast }) {
         if (statusFilter === 'attended' && s !== 'attended') return false;
         if (statusFilter === 'absent' && s !== 'absent') return false;
         if (statusFilter === 'pending' && s !== 'pending') return false;
+        if (statusFilter === 'approval_pending' && r.status !== 'pending') return false;
+        if (statusFilter === 'rejected' && r.status !== 'rejected') return false;
         if (statusFilter === 'waitlisted' && r.status !== 'waitlisted') return false;
       }
       return true;
@@ -339,7 +360,9 @@ function Participants({ event, canMarkAttendance, isPast }) {
             <option value="">All Statuses</option>
             <option value="attended">Attended (Present)</option>
             <option value="absent">Absent</option>
-            <option value="pending">Pending</option>
+            <option value="pending">Pending attendance</option>
+            <option value="approval_pending">Pending approval</option>
+            <option value="rejected">Not shortlisted</option>
             <option value="waitlisted">Waitlisted</option>
           </select>
 
@@ -384,14 +407,17 @@ function Participants({ event, canMarkAttendance, isPast }) {
                 <th className="px-4 py-3.5">Academic Class</th>
                 <th className="px-4 py-3.5">Registration Time</th>
                 <th className="px-4 py-3.5 text-center">Attendance ({selectedDateLabel})</th>
-                <th className="px-5 py-3.5 text-right">{canMarkAttendance ? 'Mark Attendance' : 'Status'}</th>
+                <th className="px-5 py-3.5 text-right">{canReview || canMarkAttendance ? 'Actions' : 'Status'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
               {filteredParticipants.map((r, index) => {
                 const dayStatus = getStatusOnDate(r, selectedDate);
                 const isWaitlist = r.status === 'waitlisted';
+                const isApprovalPending = r.status === 'pending';
+                const isRejected = r.status === 'rejected';
                 const isMutating = markingId === r.user?._id;
+                const isReviewing = reviewingId === r.user?._id;
 
                 return (
                   <tr key={r.user?._id || index} className="hover:bg-white/[0.03] transition-colors">
@@ -430,7 +456,15 @@ function Participants({ event, canMarkAttendance, isPast }) {
                     </td>
 
                     <td className="px-4 py-3.5 text-center">
-                      {isWaitlist ? (
+                      {isApprovalPending ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/25 px-2.5 py-0.5 text-xs font-bold text-amber-700 dark:text-amber-300">
+                          <Clock className="h-3 w-3" /> Pending approval
+                        </span>
+                      ) : isRejected ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 border border-rose-500/25 px-2.5 py-0.5 text-xs font-bold text-rose-700 dark:text-rose-400">
+                          <XCircle className="h-3.5 w-3.5" /> Not shortlisted
+                        </span>
+                      ) : isWaitlist ? (
                         <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 border border-violet-500/25 px-2.5 py-0.5 text-xs font-bold text-violet-700 dark:text-violet-300">
                           <Sparkles className="h-3 w-3" /> Waitlisted
                         </span>
@@ -450,7 +484,34 @@ function Participants({ event, canMarkAttendance, isPast }) {
                     </td>
 
                     <td className="px-5 py-3.5 text-right">
-                      {isWaitlist ? (
+                      {isApprovalPending ? (
+                        canReview ? (
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              disabled={isReviewing}
+                              onClick={() => handleReview(r.user._id, 'approve')}
+                              className="inline-flex items-center gap-1 rounded-xl bg-emerald-500/15 px-2.5 py-1 text-xs font-bold text-emerald-700 transition-all hover:bg-emerald-500/25 dark:text-emerald-300"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              <span>Approve</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isReviewing}
+                              onClick={() => handleReview(r.user._id, 'reject')}
+                              className="inline-flex items-center gap-1 rounded-xl bg-rose-500/15 px-2.5 py-1 text-xs font-bold text-rose-700 transition-all hover:bg-rose-500/25 dark:text-rose-300"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                              <span>Reject</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-ink-muted italic">Awaiting approval</span>
+                        )
+                      ) : isRejected ? (
+                        <span className="text-xs text-ink-muted italic">Not shortlisted</span>
+                      ) : isWaitlist ? (
                         <span className="text-xs text-ink-muted italic">In queue</span>
                       ) : canMarkAttendance ? (
                         <div className="flex items-center justify-end gap-1.5">

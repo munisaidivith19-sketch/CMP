@@ -6,7 +6,7 @@ const { Schema } = mongoose;
 const registrationSchema = new Schema(
   {
     user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    status: { type: String, enum: ['registered', 'waitlisted', 'attended'], default: 'registered' },
+    status: { type: String, enum: ['registered', 'waitlisted', 'attended', 'pending', 'rejected'], default: 'registered' },
     registeredAt: { type: Date, default: Date.now },
     attendanceDays: [
       {
@@ -43,6 +43,7 @@ const eventSchema = new Schema(
     registeredCount: { type: Number, default: 0, min: 0 },
     registrations: { type: [registrationSchema], default: [] },
 
+    requireApproval: { type: Boolean, default: false },
     isFeatured: { type: Boolean, default: false },
   },
   { timestamps: true, toJSON: { versionKey: false } }

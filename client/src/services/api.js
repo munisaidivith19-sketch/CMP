@@ -250,6 +250,14 @@ export const api = createApi({
       }),
       invalidatesTags: ['Event', 'Attendance'],
     }),
+    reviewEventRegistration: b.mutation({
+      query: ({ id, userId, decision }) => ({
+        url: `/events/${id}/participants/${userId}/decision`,
+        method: 'PATCH',
+        body: { decision },
+      }),
+      invalidatesTags: ['Event', 'Dashboard'],
+    }),
 
     // ── Announcements ─────────────────────────────────
     getAnnouncements: b.query({ query: (params) => ({ url: '/announcements', params }), providesTags: ['Announcement'] }),
@@ -1083,6 +1091,7 @@ export const {
   useCancelRegistrationMutation,
   useGetParticipantsQuery,
   useMarkAttendanceMutation,
+  useReviewEventRegistrationMutation,
   useGetAnnouncementsQuery,
   useCreateAnnouncementMutation,
   useUpdateAnnouncementMutation,

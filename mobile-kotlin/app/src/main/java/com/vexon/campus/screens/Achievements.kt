@@ -26,7 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -334,7 +334,7 @@ fun AchievementsScreen(route: Route) {
         stats.data?.let { s ->
             Grid2(listOf(
                 Triple(Icons.Rounded.EmojiEvents, Grad.amber, num(s["thisYear"]) to "Honors this year"),
-                Triple(Icons.Rounded.AutoAwesome, Grad.primary, num(s["total"]) to "All-time recognitions"),
+                Triple(Icons.Rounded.WorkspacePremium, Grad.primary, num(s["total"]) to "All-time recognitions"),
                 Triple(Icons.Rounded.MilitaryTech, Grad.emerald, Fmt.titleCase(s["byLevel"][0]["key"].text ?: "national") to "Top level (${s["byLevel"][0]["count"].int ?: 0} awards)"),
                 Triple(Icons.Rounded.School, Grad.rose, (s["byDepartment"][0]["key"].text ?: "Active") to "Leading department"),
             )) { (icon, grad, pair), mod ->

@@ -73,7 +73,8 @@ object Api {
     suspend fun deleteAssistantConversation(id: String) = delete("/ai/study-assistant/conversations/${oid(id)}")
 
     // ── Dashboard / uploads ──────────────────
-    @Composable fun dashboard() = get("/dashboard", "Dashboard")
+    @Composable fun dashboard(department: String? = null) =
+        get("/dashboard", "Dashboard", params = department?.takeIf { it.isNotEmpty() }?.let { mapOf("department" to it) })
     suspend fun uploadImage(uri: Uri) = Http.request("POST", "/uploads", params = mapOf("kind" to "image"), body = Http.imagePart(uri), timeoutMs = 60_000)
     // A document: image, PDF, DOC/DOCX or TXT — the server checks the real type from the file's bytes.
     suspend fun uploadDocument(uri: Uri) = Http.request("POST", "/uploads", params = mapOf("kind" to "document"), body = Http.imagePart(uri), timeoutMs = 90_000)
@@ -95,6 +96,8 @@ object Api {
     @Composable fun eventParticipants(id: String, skip: Boolean = false) = get("/events/${oid(id)}/participants", "Event", skip = skip)
     suspend fun markEventAttendance(id: String, userId: String, attended: Boolean, date: String) =
         patch("/events/${oid(id)}/attendance/${oid(userId)}", jsonOf("attended" to attended, "date" to date), "Event", "Attendance")
+    suspend fun reviewEventRegistration(id: String, userId: String, decision: String) =
+        patch("/events/${oid(id)}/participants/${oid(userId)}/decision", jsonOf("decision" to decision), "Event", "Dashboard")
     @Composable fun clubs(params: Params? = null) = get("/clubs", "Club", params = params)
     @Composable fun club(id: String) = get("/clubs/${oid(id)}", "Club")
     suspend fun joinClub(id: String, message: String?) = post("/clubs/${oid(id)}/join", jsonOf("message" to (message ?: Omit)), "Club")
@@ -316,7 +319,11 @@ object Api {
     @Composable fun swProjects(params: Params? = null) = get("/skill-wallet/projects", "SWProject", params = params, keep = false)
     @Composable fun swProject(id: String) = get("/skill-wallet/projects/${oid(id)}", "SWProject", keep = false)
     @Composable fun swInvitations(params: Params? = null) = get("/skill-wallet/invitations", "SWInvite", params = params, keep = false)
+    @Composable fun searchSwStudents(q: String, skip: Boolean = false) =
+        get("/skill-wallet/students/search", "SWStudents", params = mapOf("q" to q), skip = skip, keep = false)
     suspend fun createSwProject(body: JsonElement) = post("/skill-wallet/projects", body, "SWProject")
+    suspend fun inviteSwMember(projectId: String, rollNo: String) =
+        post("/skill-wallet/projects/${oid(projectId)}/invitations", jsonOf("rollNo" to rollNo), "SWProject", "SWInvite")
     suspend fun acceptSwInvitation(id: String) = post("/skill-wallet/invitations/${oid(id)}/accept", null, "SWInvite", "SWProject", "Notification")
     suspend fun declineSwInvitation(id: String) = post("/skill-wallet/invitations/${oid(id)}/decline", null, "SWInvite", "Notification")
 

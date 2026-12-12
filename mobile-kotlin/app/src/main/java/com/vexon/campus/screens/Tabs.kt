@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Bed
 import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Campaign
@@ -155,7 +156,9 @@ import com.vexon.campus.ui.Button
 import com.vexon.campus.ui.C
 import com.vexon.campus.ui.COLLEGE_WIDE
 import com.vexon.campus.ui.Card
+import com.vexon.campus.ui.Chip
 import com.vexon.campus.ui.CountBubble
+import com.vexon.campus.ui.DEPARTMENTS
 import com.vexon.campus.ui.DialogButton
 import com.vexon.campus.ui.Dialogs
 import com.vexon.campus.ui.EmptyState
@@ -483,8 +486,9 @@ private fun GeneralHome(user: JsonElement) {
     val isHod = role == "hod"
     val noTimetable = role in setOf("warden", "security")
     var sheet by remember { mutableStateOf<String?>(null) }
+    var participationDept by rememberSaveable { mutableStateOf("") }
 
-    val dash = Api.dashboard()
+    val dash = Api.dashboard(participationDept.ifEmpty { null })
     val now = Api.currentClass(skip = noTimetable, pollMs = 120_000)
     // The current semester, as the Attendance screen opens on.
     val att = Api.myAttendance(mapOf("range" to "all", "semester" to user["semester"].int), skip = !isStudent)
@@ -641,10 +645,53 @@ private fun GeneralHome(user: JsonElement) {
                     rec.take(3).forEach { e ->
                         RowCard(Wide, onClick = { Nav.push("/events/${e.id}") }) {
                             if (e["poster"].text != null) RemoteImage(e["poster"].str, Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)))
-                            else IconTile(Icons.Rounded.AutoAwesome, Grad.hero, 42.dp)
+                            else IconTile(Icons.Rounded.Star, Grad.hero, 42.dp)
                             Column(Modifier.weight(1f)) {
                                 Strong(e["title"].str, maxLines = 1)
                                 Small("${Fmt.date(e["startDate"], "EEE, dd MMM · h:mm a")} · ${e["venue"].str ?: ""}", maxLines = 1)
+                            }
+                        }
+                    }
+                }
+
+                val pScope = d["participationScope"]
+                val pRows = d["participationByCategory"].list.filter { (it["registrations"].int ?: 0) > 0 }
+                val pTotal = pRows.sumOf { it["registrations"].int ?: 0 }
+                val pSubtitle = when (pScope["mode"].str) {
+                    "campus" -> pScope["department"].text?.let { "$it registrations" } ?: "All-time campus registrations"
+                    "hod" -> if (pScope["isFirstYearHod"].bool) "1st Year registrations" else "${pScope["department"].text ?: "Department"} registrations"
+                    "class" -> {
+                        val yr = pScope["year"].int?.let { YEAR_LABELS[it] ?: "Year $it" } ?: ""
+                        "${pScope["department"].str ?: ""} · $yr Sec ${pScope["section"].str ?: ""}"
+                    }
+                    else -> "Your all-time registrations"
+                }
+                SectionTitle("Participation by category")
+                Card(Wide, gap = 10.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Small(pSubtitle, Modifier.weight(1f), color = C.muted)
+                        Badge("$pTotal reg", Tone.Info)
+                    }
+                    if (pScope["canFilterDepartment"].bool) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Chip("All", participationDept.isEmpty()) { participationDept = "" }
+                            DEPARTMENTS.forEach { dept ->
+                                Chip(dept, participationDept == dept) { participationDept = dept }
+                            }
+                        }
+                    }
+                    if (pRows.isEmpty()) {
+                        Small("No registrations yet.", color = C.muted)
+                    } else {
+                        pRows.take(6).forEach { row ->
+                            val cnt = row["registrations"].int ?: 0
+                            val pct = if (pTotal > 0) (cnt * 100.0 / pTotal) else 0.0
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Strong(Fmt.titleCase(row["category"].str), Modifier.weight(1f))
+                                    Small("$cnt (${pct.toInt()}%)", color = C.muted)
+                                }
+                                com.vexon.campus.ui.ProgressBar(pct, threshold = 0.0)
                             }
                         }
                     }
@@ -789,9 +836,10 @@ private fun AlumniHome(user: JsonElement) {
 fun ChatListScreen() {
     val me = me()
     var search by rememberSaveable { mutableStateOf("") }
+    val debouncedSearch = com.vexon.campus.ui.rememberDebounced(search.trim())
     val presence = remember { mutableStateMapOf<String, Boolean>() }
     val typing = remember { mutableStateMapOf<String, Boolean>() }
-    val q = Api.conversations(if (search.isNotEmpty()) mapOf("search" to search) else null)
+    val q = Api.conversations(if (debouncedSearch.isNotEmpty()) mapOf("search" to debouncedSearch) else null)
 
     SocketEvent("presence:update") { a -> a.firstOrNull()?.let { p -> p["userId"].str?.let { presence[it] = p["online"].bool } } }
     SocketEvent("chat:typing") { a -> a.firstOrNull()?.let { p -> p["conversationId"].str?.let { typing[it] = p["isTyping"].bool } } }

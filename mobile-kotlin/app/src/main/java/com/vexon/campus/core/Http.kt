@@ -45,6 +45,7 @@ class ApiException(
 /** User-facing message for a failed request (port of `errMsg`). */
 fun errMsg(e: Throwable?, fallback: String = "Something went wrong"): String = when {
     e is ApiException && e.data["message"].text != null -> e.data["message"].str!!
+    e is ApiException && e.status in 502..504 -> "Server is waking up — please try again in a moment"
     e is ApiException && e.kind == ApiException.Kind.NETWORK -> "Cannot reach the JNN server — check your internet connection"
     e is ApiException && e.kind == ApiException.Kind.TIMEOUT -> "The server is taking too long — please try again"
     else -> fallback
@@ -89,7 +90,8 @@ object Http {
                 if (chatSession != null) ChatSync.requireSession(chatSession)
                 return authed(method, path, params, body, timeoutMs, chatSession)
             } catch (e: ApiException) {
-                if (method != "GET" || !e.isNetwork || attempt >= 2) throw e
+                val retryable = e.isNetwork || e.status in 502..504
+                if (method != "GET" || !retryable || attempt >= 2) throw e
                 attempt++
                 delay(500L * (1 shl attempt))
             }

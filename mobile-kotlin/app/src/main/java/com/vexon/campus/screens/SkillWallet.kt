@@ -1,10 +1,12 @@
 package com.vexon.campus.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -13,9 +15,12 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.MailOutline
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -257,11 +262,39 @@ fun NewSwProjectScreen() {
     var skills by rememberSaveable { mutableStateOf("") }
     var stage by rememberSaveable { mutableStateOf("developing") }
     var mode by rememberSaveable { mutableStateOf("solo") }
+    var inviteRolls by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var inviteLabels by remember { mutableStateOf(mapOf<String, String>()) }
+    var rollDraft by rememberSaveable { mutableStateOf("") }
+    val debouncedRoll = com.vexon.campus.ui.rememberDebounced(rollDraft.trim(), 250L)
+    val studentsQ = Api.searchSwStudents(debouncedRoll, skip = mode != "team" || debouncedRoll.isEmpty())
+    val rollRegex = remember { Regex("^[A-Z0-9/-]{2,30}$") }
+    var errors by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
+    fun addRoll(raw: String, label: String = ""): Boolean {
+        val clean = raw.trim().uppercase()
+        if (clean.isEmpty()) return true
+        if (!rollRegex.matches(clean)) {
+            errors = errors + ("inviteRolls" to "Enter a valid register number (2–30 letters, digits, / or -)")
+            return false
+        }
+        if (clean in inviteRolls) {
+            rollDraft = ""
+            return true
+        }
+        val maxInvites = ((config.data?.get("maxTeamSize")?.int ?: 8) - 1).coerceAtLeast(1)
+        if (inviteRolls.size >= maxInvites) {
+            errors = errors + ("inviteRolls" to "You can invite up to $maxInvites teammates")
+            return false
+        }
+        inviteRolls = inviteRolls + clean
+        if (label.isNotBlank()) inviteLabels = inviteLabels + (clean to label)
+        rollDraft = ""
+        errors = errors - "inviteRolls"
+        return true
+    }
     var startedAt by rememberSaveable { mutableStateOf<String?>(null) }
     var endedAt by rememberSaveable { mutableStateOf<String?>(null) }
     var github by rememberSaveable { mutableStateOf("") }
     var drive by rememberSaveable { mutableStateOf("") }
-    var errors by rememberSaveable { mutableStateOf(mapOf<String, String>()) }
     val today = LocalDate.now()
 
     fun validate(): Map<String, String> {
@@ -303,6 +336,53 @@ fun NewSwProjectScreen() {
             Chip("Solo", mode == "solo") { mode = "solo" }
             Chip("Team", mode == "team") { mode = "team" }
         }
+        if (mode == "team") {
+            Label("Invite teammates (optional)")
+            if (inviteRolls.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    inviteRolls.forEach { r ->
+                        val lbl = inviteLabels[r]?.let { "$it ($r)" } ?: r
+                        Chip(lbl, true) { inviteRolls = inviteRolls - r }
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Input(
+                    rollDraft,
+                    { rollDraft = it; if (errors.containsKey("inviteRolls")) errors = errors - "inviteRolls" },
+                    Modifier.weight(1f),
+                    placeholder = "Search student by name or register number...",
+                )
+                Button("Add", { addRoll(rollDraft) }, small = true, enabled = rollDraft.isNotBlank())
+            }
+            errors["inviteRolls"]?.let { Small(it, color = com.vexon.campus.ui.C.roseText) }
+            if (rollDraft.trim().isNotEmpty()) {
+                val matches = studentsQ.data.list
+                Card(Wide, gap = 6.dp) {
+                    when {
+                        studentsQ.isFetching && matches.isEmpty() -> Small("Searching students…")
+                        matches.isEmpty() -> Small("No matching students found.")
+                        else -> matches.forEach { s ->
+                            val rNo = s["rollNo"].str.orEmpty()
+                            val already = rNo in inviteRolls
+                            Row(
+                                Wide.clickable(enabled = !already) { addRoll(rNo, s["name"].str.orEmpty()) },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Avatar(s, size = 32.dp)
+                                Column(Modifier.weight(1f)) {
+                                    Strong(s["name"].str, maxLines = 1)
+                                    Small(listOfNotNull(rNo.takeIf { it.isNotBlank() }, s["department"].str, s["year"].text?.let { "Year $it" }).joinToString(" • "), maxLines = 1)
+                                }
+                                if (already) Badge("Added", Tone.Success)
+                                else Icon(Icons.Rounded.PersonAdd, "Invite", Modifier.size(18.dp), tint = com.vexon.campus.ui.C.primary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Label("Development stage *")
         ChipRow {
             Chip("Developing", stage == "developing") { stage = "developing"; endedAt = null }
@@ -321,6 +401,7 @@ fun NewSwProjectScreen() {
             val e = validate()
             errors = e
             if (e.isNotEmpty()) return@Button
+            if (mode == "team" && rollDraft.isNotBlank() && !addRoll(rollDraft)) return@Button
             create.launch(onError = { Dialogs.alert("Could not create the project", errMsg(it)) }) {
                 val saved = Api.createSwProject(jsonOf(
                     "title" to title.trim(),
@@ -335,7 +416,17 @@ fun NewSwProjectScreen() {
                     "githubUrl" to github.trim(),
                     "driveUrl" to drive.trim(),
                 ))
-                Nav.replace(saved.id?.let { "/skill-wallet/projects/$it" } ?: "/skill-wallet")
+                val pid = saved.id
+                if (mode == "team" && pid != null && inviteRolls.isNotEmpty()) {
+                    val failed = mutableListOf<String>()
+                    inviteRolls.forEach { r ->
+                        runCatching { Api.inviteSwMember(pid, r) }.onFailure { failed += "$r (${errMsg(it)})" }
+                    }
+                    if (failed.isNotEmpty()) {
+                        Dialogs.alert("Project created", "Some invitations failed: ${failed.joinToString("; ")}")
+                    }
+                }
+                Nav.replace(pid?.let { "/skill-wallet/projects/$it" } ?: "/skill-wallet")
             }
         }, Wide, loading = create.isLoading)
     }

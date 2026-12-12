@@ -313,7 +313,7 @@ fun GatePassScreen() {
 
 @Composable
 private fun StudentGatePasses() {
-    val requestLabel = if (me()["stayType"].str == "day_scholar") "Request outing" else "Request gate pass"
+    val requestLabel = if (me()["stayType"].str == "day_scholar") "Request emergency pass" else "Request gate pass"
     val q = Api.gatePasses(mapOf("limit" to 20))
     // The open pass is fetched by status: the list is sorted by status name, so with a
     // long history it can fall outside the first page.
@@ -837,7 +837,7 @@ fun NewGatePassScreen() {
     val me = fresh.data?.takeIf { it["_id"].str != null } ?: me()
     val parentPhone = me["parentPhone"].text?.takeIf { it.isNotBlank() }
     val isDayScholar = me["stayType"].str == "day_scholar"
-    var type by rememberSaveable { mutableStateOf(if (isDayScholar) "outing" else "normal") }
+    var type by rememberSaveable(isDayScholar) { mutableStateOf(if (isDayScholar) "emergency" else "normal") }
     var regarding by rememberSaveable { mutableStateOf("outing") }
     var description by rememberSaveable { mutableStateOf("") }
     var state by rememberSaveable { mutableStateOf("") }
@@ -874,21 +874,18 @@ fun NewGatePassScreen() {
 
     Screen {
         Header(
-            if (isDayScholar) "Request an outing" else "Request gate pass",
+            if (isDayScholar) "Request an emergency gate pass" else "Request gate pass",
             when (type) {
                 "emergency" -> "Goes straight to the authority you choose — no faculty, HOD or parent OTP."
-                "outing" -> "For today only. Class faculty (parent OTP) → HOD → principal."
                 else -> "Goes to your class faculty, then HOD, then the principal."
             },
             back = true,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (isDayScholar) Chip("Outing", type == "outing") { type = "outing" }
-            else Chip("Normal gate pass", type == "normal") { type = "normal" }
+        if (!isDayScholar) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Normal gate pass", type == "normal") { type = "normal" }
             Chip("Emergency gate pass", type == "emergency") { type = "emergency" }
         }
-        if (type == "emergency") Card(Wide) { EmergencyRequestForm { Nav.back() } }
-        else if (type == "outing") Card(Wide) { OutingForm(parentPhone.orEmpty()) }
+        if (type == "emergency" || isDayScholar) Card(Wide) { EmergencyRequestForm { Nav.back() } }
         else Card(Wide, gap = 14.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Label("Regarding")

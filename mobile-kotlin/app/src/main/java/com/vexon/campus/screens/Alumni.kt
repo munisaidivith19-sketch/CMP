@@ -25,7 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Group
@@ -402,7 +402,7 @@ private fun MentorshipTab(isStudent: Boolean, isAlumni: Boolean) {
                     Small("Scheduled 1-on-1s", align = TextAlign.Center)
                 }
                 if (isStudent) Card(Modifier.weight(1f), onClick = { Nav.push("/alumni/sessions/book") }, horizontalAlignment = Alignment.CenterHorizontally, gap = 6.dp) {
-                    Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(24.dp), tint = C.primary)
+                    Icon(Icons.Rounded.Handshake, null, Modifier.size(24.dp), tint = C.primary)
                     Strong("Book Slot")
                     Small("Choose a mentor slot", align = TextAlign.Center)
                 }
@@ -592,7 +592,7 @@ fun AlumniProfileScreen(id: String) {
         if (profile["mentorshipAvailable"].bool) Card(Wide, gap = 12.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp), tint = C.primary)
+                    Icon(Icons.Rounded.Handshake, null, Modifier.size(18.dp), tint = C.primary)
                     H3("Mentorship Offering")
                 }
                 Small("${profile["activeMenteeCount"].int ?: 0} / ${profile["maxActiveMentees"].int ?: 3} mentees", color = C.muted)

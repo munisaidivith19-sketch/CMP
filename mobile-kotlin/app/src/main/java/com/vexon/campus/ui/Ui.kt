@@ -51,7 +51,9 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -559,10 +561,24 @@ fun EmptyState(icon: ImageVector? = null, title: String, text: String? = null, a
 }
 
 @Composable
+fun <T> rememberDebounced(value: T, ms: Long = 300L): T {
+    var debounced by remember { mutableStateOf(value) }
+    LaunchedEffect(value, ms) {
+        kotlinx.coroutines.delay(ms)
+        debounced = value
+    }
+    return debounced
+}
+
+@Composable
 fun ErrorState(error: Throwable?, onRetry: (() -> Unit)? = null) {
     val e = error as? com.vexon.campus.core.ApiException
     val message = e?.data["message"].str
-        ?: if (e?.isNetwork == true) "Cannot reach the JNN server. Check your connection." else "Could not load data"
+        ?: when {
+            e?.status in 502..504 -> "Server is waking up — please tap Try again in a moment."
+            e?.isNetwork == true -> "Cannot reach the JNN server. Check your connection."
+            else -> "Could not load data"
+        }
     Card(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, gap = 10.dp) {
         Strong(message, color = C.roseText, align = TextAlign.Center)
         if (onRetry != null) Button("Try again", onRetry, variant = Variant.Soft, small = true)

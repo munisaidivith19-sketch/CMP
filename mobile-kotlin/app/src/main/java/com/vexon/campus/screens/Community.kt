@@ -100,7 +100,7 @@ import kotlinx.serialization.json.JsonElement
 @Composable
 fun AnnouncementsScreen() {
     val me = me()
-    val q = Api.announcements(mapOf("limit" to 40))
+    val q = Api.announcements(mapOf("limit" to 20))
     var composing by remember { mutableStateOf(false) }
     val act = rememberMutation()
     // Same rules as the API: admin / principal pin anything, faculty / HOD only their own; admin or the author deletes.
@@ -329,24 +329,39 @@ fun EventDetailScreen(id: String) {
             }
             Body(e["description"].str)
         }
-        if (myStatus != null) StatusBadge(myStatus, "You are $myStatus")
-        if (me.role in STUDENT_ROLES) {
-            if (e["isPast"].bool) Small("This event has ended.", Wide, align = TextAlign.Center)
-            else Button(
-                if (myStatus != null) "Cancel registration" else if (full) "Join waitlist" else "Register",
-                {
-                    act.launch {
-                        if (myStatus != null) {
-                            Api.cancelRegistration(id)
-                            Dialogs.alert("Registration cancelled")
-                        } else {
-                            val res = Api.registerEvent(id)
-                            Dialogs.alert(if (res["status"].str == "waitlisted") "You’re on the waitlist" else "You’re registered! 🎉")
+        if (myStatus == "rejected") {
+            Badge("Not shortlisted", Tone.Neutral)
+        } else {
+            if (myStatus != null) StatusBadge(myStatus, if (myStatus == "pending") "Pending approval" else "You are $myStatus")
+            if (me.role in STUDENT_ROLES) {
+                if (e["isPast"].bool) Small("This event has ended.", Wide, align = TextAlign.Center)
+                else Button(
+                    when (myStatus) {
+                        "pending" -> "Withdraw request"
+                        null -> if (full) "Join waitlist" else "Register"
+                        else -> "Cancel registration"
+                    },
+                    {
+                        act.launch {
+                            if (myStatus != null) {
+                                Api.cancelRegistration(id)
+                                Dialogs.alert(if (myStatus == "pending") "Request withdrawn" else "Registration cancelled")
+                            } else {
+                                val res = Api.registerEvent(id)
+                                val st = res["status"].str
+                                Dialogs.alert(
+                                    when (st) {
+                                        "pending" -> "Registration submitted — awaiting organizer approval"
+                                        "waitlisted" -> "You’re on the waitlist"
+                                        else -> "You’re registered! 🎉"
+                                    }
+                                )
+                            }
                         }
-                    }
-                },
-                Wide, variant = if (myStatus != null) Variant.Danger else Variant.Primary, loading = act.isLoading,
-            )
+                    },
+                    Wide, variant = if (myStatus != null) Variant.Danger else Variant.Primary, loading = act.isLoading,
+                )
+            }
         }
         // Organiser, coordinators and staff (server-decided) see who registered; coordinators mark each day.
         if (e["canViewParticipants"].bool) EventParticipants(e)
@@ -358,7 +373,8 @@ fun EventDetailScreen(id: String) {
 @Composable
 fun DiscussionsScreen() {
     var search by rememberSaveable { mutableStateOf("") }
-    val q = Api.discussions(mapOf("q" to search.ifEmpty { null }, "limit" to 30))
+    val debouncedSearch = com.vexon.campus.ui.rememberDebounced(search.trim())
+    val q = Api.discussions(mapOf("q" to debouncedSearch.ifEmpty { null }, "limit" to 20))
     ListScreen(
         q, { it["items"].list },
         header = {

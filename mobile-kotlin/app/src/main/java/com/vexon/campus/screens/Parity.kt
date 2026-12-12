@@ -1240,15 +1240,25 @@ fun eventDays(start: String?, end: String?): List<LocalDate> {
     return generateSequence(s) { it.plusDays(1) }.takeWhile { !it.isAfter(e) }.take(30).toList().ifEmpty { listOf(s) }
 }
 
-/** A participant's state on one event day: attended / absent / pending / waitlisted. */
+/** A participant's state on one event day: attended / absent / pending / waitlisted / approval_pending / rejected. */
 fun statusOnDay(reg: JsonElement?, day: String): String {
-    if (reg["status"].str == "waitlisted") return "waitlisted"
+    val st = reg["status"].str
+    if (st == "pending") return "approval_pending"
+    if (st == "rejected") return "rejected"
+    if (st == "waitlisted") return "waitlisted"
     val rec = reg["attendanceDays"].list.firstOrNull { it["date"].str == day }
     if (rec != null) return if (rec["attended"].bool) "attended" else "absent"
-    return if (reg["status"].str == "attended") "attended" else "pending"
+    return if (st == "attended") "attended" else "pending"
 }
 
-private val DAY_TONE = mapOf("attended" to Tone.Success, "absent" to Tone.Danger, "pending" to Tone.Neutral, "waitlisted" to Tone.Warning)
+private val DAY_TONE = mapOf(
+    "attended" to Tone.Success,
+    "absent" to Tone.Danger,
+    "pending" to Tone.Neutral,
+    "waitlisted" to Tone.Warning,
+    "approval_pending" to Tone.Warning,
+    "rejected" to Tone.Danger,
+)
 
 /**
  * Same endpoints as the web. Present gives On Duty credit for that day's
@@ -1264,7 +1274,9 @@ fun EventParticipants(event: JsonElement) {
     var search by rememberSaveable { mutableStateOf("") }
     val q = Api.eventParticipants(id)
     val mark = rememberMutation()
+    val review = rememberMutation()
     val canMark = event["canMarkAttendance"].bool
+    val canReview = event["canEdit"].bool
     val all = q.data.list
     val needle = search.trim().lowercase()
     val rows = all.filter { needle.isEmpty() || it["user"]["name"].str.orEmpty().lowercase().contains(needle) || it["user"]["rollNo"].str.orEmpty().lowercase().contains(needle) }
@@ -1308,9 +1320,27 @@ fun EventParticipants(event: JsonElement) {
                                 maxLines = 1,
                             )
                         }
-                        Badge(s, DAY_TONE[s] ?: Tone.Neutral)
+                        Badge(
+                            when (s) {
+                                "approval_pending" -> "pending approval"
+                                "rejected" -> "not shortlisted"
+                                else -> s
+                            },
+                            DAY_TONE[s] ?: Tone.Neutral,
+                        )
                     }
-                    if (canMark && s != "waitlisted") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (s == "approval_pending" && canReview) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button("Approve", {
+                            review.launch(onError = { Dialogs.alert("Could not approve", errMsg(it)) }) {
+                                Api.reviewEventRegistration(id, u.id.orEmpty(), "approve")
+                            }
+                        }, Modifier.weight(1f), variant = Variant.Success, small = true, loading = review.isLoading)
+                        Button("Reject", {
+                            review.launch(onError = { Dialogs.alert("Could not reject", errMsg(it)) }) {
+                                Api.reviewEventRegistration(id, u.id.orEmpty(), "reject")
+                            }
+                        }, Modifier.weight(1f), variant = Variant.Danger, small = true, enabled = !review.isLoading)
+                    } else if (canMark && s !in setOf("waitlisted", "approval_pending", "rejected")) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button("Present", { set(r, true) }, Modifier.weight(1f), variant = if (s == "attended") Variant.Success else Variant.Outline, small = true, loading = mark.isLoading)
                         Button("Absent", { set(r, false) }, Modifier.weight(1f), variant = if (s == "absent") Variant.Danger else Variant.Outline, small = true, enabled = !mark.isLoading)
                     }

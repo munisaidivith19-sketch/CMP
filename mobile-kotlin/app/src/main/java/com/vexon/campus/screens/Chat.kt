@@ -425,8 +425,28 @@ fun ThreadScreen(id: String) {
         val body = text.trim()
         if (body.isEmpty()) return
         stopTyping()
-        send.launch(onError = { Dialogs.alert("Message not sent", errMsg(it)) }) {
-            val extra = replyTo?.id?.let { mapOf("replyTo" to it) } ?: emptyMap()
+        val extra = replyTo?.id?.let { mapOf("replyTo" to it) } ?: emptyMap()
+        if (!com.vexon.campus.core.NetworkState.isOnline.value) {
+            send.launch {
+                com.vexon.campus.core.OfflineOutbox.enqueue(id, body, replyTo?.id)
+                text = ""
+                replyTo = null
+                Dialogs.alert("Queued offline", "Message saved and will send automatically once you’re back online.")
+            }
+            return
+        }
+        send.launch(onError = { err ->
+            if ((err as? com.vexon.campus.core.ApiException)?.isNetwork == true) {
+                send.launch {
+                    com.vexon.campus.core.OfflineOutbox.enqueue(id, body, replyTo?.id)
+                    text = ""
+                    replyTo = null
+                    Dialogs.alert("Queued offline", "Connection dropped — message will send automatically when online.")
+                }
+            } else {
+                Dialogs.alert("Message not sent", errMsg(err))
+            }
+        }) {
             val sent = E2e.send(id, body, extra) { payload -> Api.sendMessage(id, payload) }
             ChatSync.requireSession(session)
             ChatSync.received(id, listOf(sent), session)

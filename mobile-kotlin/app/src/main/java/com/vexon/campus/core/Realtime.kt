@@ -144,12 +144,23 @@ object Realtime {
         s.connect()
     }
 
+    private val bgDisconnect = Runnable {
+        socket?.takeIf { it.connected() }?.disconnect()
+    }
+
     /** Android suspends background sockets; reconnect as soon as the app is foregrounded. */
     fun onForeground() {
+        main.removeCallbacks(bgDisconnect)
         socket?.takeIf { !it.connected() }?.let {
             auth["token"] = Auth.accessToken.orEmpty()
             it.connect()
         }
+    }
+
+    /** Disconnect socket transport after a 10s grace period when the app is backgrounded. */
+    fun onBackground() {
+        main.removeCallbacks(bgDisconnect)
+        main.postDelayed(bgDisconnect, 10_000L)
     }
 
     fun disconnect() {

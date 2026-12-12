@@ -28,6 +28,8 @@ data class QueryResult(
     val error: Throwable? = null,
     val isFetching: Boolean = false,
     val hasFetched: Boolean = false,
+    val savedAtMs: Long? = null,
+    val fromCache: Boolean = false,
 ) {
     /** First load: no data yet and a request in flight (RTK `isLoading`). */
     val isLoading get() = data == null && error == null && (isFetching || !hasFetched)
@@ -64,7 +66,8 @@ object QueryClient {
             try {
                 val data = fetcher()
                 e.stale = false
-                e.state.value = QueryResult(data = data, error = null, isFetching = false, hasFetched = true)
+                if (e.keepUnused) OfflineCache.write(e.key, data)
+                e.state.value = QueryResult(data = data, error = null, isFetching = false, hasFetched = true, savedAtMs = System.currentTimeMillis(), fromCache = false)
             } catch (t: kotlinx.coroutines.CancellationException) {
                 e.state.value = e.state.value.copy(isFetching = false)
                 throw t
@@ -82,6 +85,18 @@ object QueryClient {
 
     fun subscribe(e: Entry) {
         e.subscribers++
+        if (e.state.value.data == null && e.keepUnused) {
+            OfflineCache.read(e.key)?.let { cached ->
+                e.state.value = QueryResult(
+                    data = cached.json,
+                    error = null,
+                    isFetching = e.job?.isActive == true,
+                    hasFetched = true,
+                    savedAtMs = cached.savedAtMs,
+                    fromCache = true,
+                )
+            }
+        }
         if (e.stale || (e.state.value.data == null && e.job?.isActive != true)) fetch(e)
     }
 
@@ -118,6 +133,8 @@ object QueryClient {
         val old = entries.values.toList()
         entries.clear()
         old.forEach { it.job?.cancel() }
+        OfflineCache.clearAll()
+        OfflineOutbox.clearAll()
     }
 }
 
@@ -159,8 +176,11 @@ fun rememberQuery(
     if (pollMs > 0) {
         LaunchedEffect(entry, pollMs) {
             while (isActive) {
-                delay(pollMs)
-                QueryClient.fetch(entry)
+                val effectiveMs = if (NetworkState.isMetered.value) maxOf((pollMs * 5) / 2, 300_000L) else pollMs
+                delay(effectiveMs)
+                if (NetworkState.isForeground.value && NetworkState.isOnline.value) {
+                    QueryClient.fetch(entry)
+                }
             }
         }
     }

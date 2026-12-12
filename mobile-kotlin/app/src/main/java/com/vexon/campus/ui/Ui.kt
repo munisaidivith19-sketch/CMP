@@ -530,10 +530,21 @@ fun IconTile(icon: ImageVector, gradient: List<Color> = Grad.primary, size: Dp =
     }
 }
 
-/** Server image (uploads path or full URL). */
+/** Server image (uploads path or full URL). Respects Android Data Saver on cellular. */
 @Composable
 fun RemoteImage(path: String?, modifier: Modifier, description: String? = null, scale: ContentScale = ContentScale.Crop) {
-    AsyncImage(model = ServerConfig.assetUrl(path), contentDescription = description, contentScale = scale, modifier = modifier.background(C.primarySoft))
+    val url = ServerConfig.assetUrl(path)
+    var allowOnSaver by remember(url) { mutableStateOf(false) }
+    if (url != null && com.vexon.campus.core.NetworkState.isDataSaver && !allowOnSaver) {
+        Box(
+            modifier.background(C.primarySoft).clickable { allowOnSaver = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Small("Tap to load image", color = C.primary, align = TextAlign.Center)
+        }
+    } else {
+        AsyncImage(model = url, contentDescription = description, contentScale = scale, modifier = modifier.background(C.primarySoft))
+    }
 }
 
 /* ── Feedback states ────────────────────────────────────────────── */

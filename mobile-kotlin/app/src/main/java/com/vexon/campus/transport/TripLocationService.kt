@@ -114,10 +114,18 @@ class TripLocationService : Service() {
         return START_NOT_STICKY
     }
 
+    private var lastLat: Double? = null
+    private var lastLng: Double? = null
+    private var lastSentAtMs: Long = 0L
+
     @SuppressLint("MissingPermission")
     private fun startUpdates() {
         val client = LocationServices.getFusedLocationProviderClient(this)
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, SEND_EVERY_MS).setMinUpdateIntervalMillis(3_000).build()
+        val saver = com.vexon.campus.core.NetworkState.isBatterySaver
+        val intervalMs = if (saver) SEND_EVERY_MS * 2 else SEND_EVERY_MS
+        val minIntervalMs = if (saver) 6_000L else 3_000L
+        val priority = if (saver) Priority.PRIORITY_BALANCED_POWER_ACCURACY else Priority.PRIORITY_HIGH_ACCURACY
+        val request = LocationRequest.Builder(priority, intervalMs).setMinUpdateIntervalMillis(minIntervalMs).build()
         val cb = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) = result.locations.forEach(::offer)
         }
@@ -134,6 +142,17 @@ class TripLocationService : Service() {
     private fun offer(loc: Location) {
         val mocked = if (Build.VERSION.SDK_INT >= 31) loc.isMock else @Suppress("DEPRECATION") loc.isFromMockProvider
         if (mocked) return
+        val nowMs = System.currentTimeMillis()
+        val prevLat = lastLat
+        val prevLng = lastLng
+        if (prevLat != null && prevLng != null && loc.speed < 0.5f && nowMs - lastSentAtMs < 30_000L) {
+            val res = FloatArray(1)
+            Location.distanceBetween(prevLat, prevLng, loc.latitude, loc.longitude, res)
+            if (res[0] < 5f) return
+        }
+        lastLat = loc.latitude
+        lastLng = loc.longitude
+        lastSentAtMs = nowMs
         buffer.addLast(
             mapOf(
                 "lat" to loc.latitude,

@@ -54,11 +54,26 @@ fun errMsg(e: Throwable?, fallback: String = "Something went wrong"): String = w
 object Http {
     private val JSON = "application/json; charset=utf-8".toMediaType()
 
-    val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .callTimeout(20, TimeUnit.SECONDS)
-        .build()
+    val client: OkHttpClient by lazy {
+        val cacheDir = java.io.File(VexonApp.instance.cacheDir, "http_cache")
+        OkHttpClient.Builder()
+            .cache(okhttp3.Cache(cacheDir, 16L * 1024L * 1024L))
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /** Fire-and-forget ping on app launch so sleeping Render instances wake up early. */
+    fun wakeServer() {
+        val base = ServerConfig.apiUrl
+        if (base.isEmpty()) return
+        val req = Request.Builder().url("$base/api/health").get().build()
+        client.newCall(req).enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = Unit
+            override fun onResponse(call: Call, response: Response) { response.close() }
+        })
+    }
 
     /** Headers that tell the backend this is the Android app (refresh token in body, device label). */
     val mobileHeaders: Map<String, String> by lazy {

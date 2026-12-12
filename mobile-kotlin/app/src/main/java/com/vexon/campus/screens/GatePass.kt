@@ -254,15 +254,20 @@ fun PassQr(pass: JsonElement) {
     when {
         data == null && q.error != null -> Small(errMsg(q.error), Wide, C.danger, TextAlign.Center)
         data == null -> Loading()
-        else -> Column(Wide, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            QrImage(data["qr"].str, "Gate pass code")
-            T(data["code"].str, Type.code)
+        else -> {
             val deadline = data["exitDeadline"].str
-            Small(
-                if (deadline != null) "Tell this code to security at the gate · leave campus by ${Fmt.dateTime(deadline)}, or this pass expires"
-                else "Tell this code to security at the gate · valid until you use it",
-                align = TextAlign.Center,
-            )
+            val expired = deadline != null && Fmt.parse(deadline)?.isBefore(java.time.ZonedDateTime.now()) == true
+            if (expired) {
+                Small("Pass code expired — connect to internet to refresh", Wide, C.danger, TextAlign.Center)
+            } else Column(Wide, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                QrImage(data["qr"].str, "Gate pass code")
+                T(data["code"].str, Type.code)
+                Small(
+                    if (deadline != null) "Tell this code to security at the gate · leave campus by ${Fmt.dateTime(deadline)}, or this pass expires"
+                    else "Tell this code to security at the gate · valid until you use it",
+                    align = TextAlign.Center,
+                )
+            }
         }
     }
 }
